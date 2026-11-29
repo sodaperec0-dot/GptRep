@@ -481,6 +481,24 @@ class SessionManager(context: Context) {
         }
         set(value) = saveJson("cached_schedule_tomorrow", value)
 
+    val diaryScheduleSavedAt: Long
+        get() = prefs.getLong("diary_schedule_saved_at", 0L)
+
+    val diaryHomeworkSavedAt: Long
+        get() = prefs.getLong("diary_homework_saved_at", 0L)
+
+    private val studyNotesKey: String?
+        get() {
+            if (!isLoggedIn) return "study_notes_demo"
+            val student = studentId.takeIf { it > 0 }?.toString()
+                ?: profileId.takeIf(String::isNotBlank) ?: return null
+            return "study_notes_${selectedRegionId}_${customRegionUrl.orEmpty()}_$student"
+        }
+
+    internal var studyNotes: List<PersonalStudyNote>
+        get() = studyNotesKey?.let { getJson<List<PersonalStudyNote>>(it) }.orEmpty()
+        set(value) { studyNotesKey?.let { saveJson(it, value) } }
+
     var cachedWeekSchedule: Map<String, List<LessonScheduleItem>>?
         get() {
             val json = prefs.getString("cached_week_schedule", null) ?: return null
@@ -491,11 +509,17 @@ class SessionManager(context: Context) {
                 null
             }
         }
-        set(value) = saveJson("cached_week_schedule", value)
+        set(value) {
+            saveJson("cached_week_schedule", value)
+            prefs.edit().putLong("diary_schedule_saved_at", if (value != null) System.currentTimeMillis() else 0L).apply()
+        }
 
     var cachedHomeworkList: List<HomeworkItem>?
         get() = getJson("cached_homework_list")
-        set(value) = saveJson("cached_homework_list", value)
+        set(value) {
+            saveJson("cached_homework_list", value)
+            prefs.edit().putLong("diary_homework_saved_at", if (value != null) System.currentTimeMillis() else 0L).apply()
+        }
 
     var cachedSubjectSummaries: List<SubjectSummary>?
         get() = getJson("cached_subject_summaries")
@@ -676,6 +700,8 @@ class SessionManager(context: Context) {
             .remove("cached_schedule_today")
             .remove("cached_schedule_tomorrow")
             .remove("cached_week_schedule")
+            .remove("diary_schedule_saved_at")
+            .remove("diary_homework_saved_at")
             .remove("cached_homework_list")
             .remove("cached_subject_summaries")
             .remove("cached_gamification_profile")

@@ -19,7 +19,7 @@ import ru.mesh.expressive.data.repository.AutoCompleteResult
 import ru.mesh.expressive.data.repository.MeshRepository
 
 enum class MainTab {
-    DASHBOARD, SCHEDULE, HOMEWORK, MARKS, EXAMS, GIFTS, RATING, CLASSMATES, ATTENDANCE, MEALS, PORTFOLIO, SETTINGS, AUTH
+    DASHBOARD, SCHEDULE, HOMEWORK, MARKS, EXAMS, GIFTS, RATING, CLASSMATES, ATTENDANCE, MEALS, PORTFOLIO, DIARY_TOOLS, SETTINGS, AUTH
 }
 
 enum class DashboardDay {
@@ -45,6 +45,14 @@ class MeshMainViewModel(
         if (sessionManager.isLoggedIn) MainTab.DASHBOARD else MainTab.AUTH
     )
     val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
+
+    internal val diaryToolPage = MutableStateFlow(0)
+    internal val studyNotesRevision = MutableStateFlow(0)
+
+    internal fun openDiaryTools(page: Int) {
+        diaryToolPage.value = page
+        selectTab(MainTab.DIARY_TOOLS)
+    }
 
     private val _dashboardDay = MutableStateFlow(DashboardDay.TODAY)
     val dashboardDay: StateFlow<DashboardDay> = _dashboardDay.asStateFlow()

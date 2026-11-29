@@ -77,8 +77,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLink(intent: android.content.Intent?) {
-        val uri = intent?.data ?: return
         val vm = viewModelRef ?: return
+        if (intent?.getBooleanExtra("mesh_open_study_notes", false) == true) {
+            intent.removeExtra("mesh_open_study_notes")
+            vm.openDiaryTools(2)
+        }
+        val uri = intent?.data ?: return
         if (uri.scheme == "dnevnik-mes" || uri.scheme == "dnevnik-myschool" || uri.scheme == "diary-po" || uri.scheme == "gosuslugi-school") {
             intent.data = null
             vm.handleAuthDeepLink(uri)
@@ -303,6 +307,10 @@ fun MeshMainApp(
         }
     }
     val profile by viewModel.studentProfile.collectAsState()
+    val reminderContext = LocalContext.current.applicationContext
+    LaunchedEffect(profile?.id, viewModel.isLoggedIn) {
+        ru.mesh.expressive.service.StudyReminderJob.schedule(reminderContext, viewModel.sessionManager)
+    }
     val activeGpa by viewModel.activeGpa.collectAsState()
     val view = LocalView.current
     val context = LocalContext.current
@@ -813,6 +821,7 @@ fun MeshMainApp(
                                         MainTab.RATING -> "Рейтинг"
                                         MainTab.ATTENDANCE -> "Посещаемость"
                                         MainTab.MEALS -> "Москвёнок"
+                                        MainTab.DIARY_TOOLS -> "Инструменты"
                                         MainTab.SETTINGS -> "Настройки"
                                         MainTab.AUTH -> "Авторизация"
                                     },
@@ -856,6 +865,11 @@ fun MeshMainApp(
                                     }
                                 }
 
+                                if (currentTab != MainTab.DIARY_TOOLS) {
+                                    IconButton(onClick = { viewModel.openDiaryTools(0) }) {
+                                        Icon(Icons.Default.Search, contentDescription = "Поиск и учебные инструменты")
+                                    }
+                                }
                                 IconButton(
                                     onClick = { viewModel.selectTab(MainTab.SETTINGS) },
                                     modifier = Modifier.onGloballyPositioned { profileTargetRect = it.boundsInRoot() }
@@ -965,6 +979,7 @@ fun MeshMainApp(
                                 viewModel = viewModel,
                                 onAuthSuccess = { viewModel.selectTab(MainTab.DASHBOARD) }
                             )
+                            MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
                             MainTab.SETTINGS -> SettingsScreen(
                                 viewModel = viewModel,
                                 isMonetEnabled = isMonetEnabled,
@@ -1146,6 +1161,7 @@ private fun tabTitle(tab: MainTab): String = when (tab) {
     MainTab.RATING -> "Рейтинг класса"
     MainTab.ATTENDANCE -> "Посещаемость и справки"
     MainTab.MEALS -> "Москвёнок и буфет"
+    MainTab.DIARY_TOOLS -> "Инструменты"
     MainTab.SETTINGS -> "Настройки"
     MainTab.AUTH -> "Авторизация"
 }
@@ -1176,6 +1192,7 @@ private fun TabScreenContent(
             viewModel = viewModel,
             onAuthSuccess = { viewModel.selectTab(MainTab.DASHBOARD) }
         )
+        MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
         MainTab.SETTINGS -> SettingsScreen(
             viewModel = viewModel,
             isMonetEnabled = isMonetEnabled,

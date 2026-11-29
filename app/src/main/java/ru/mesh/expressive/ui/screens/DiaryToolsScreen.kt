@@ -1,0 +1,241 @@
+package ru.mesh.expressive.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import ru.mesh.expressive.ui.components.MeshCard
+import ru.mesh.expressive.ui.components.PersonalNotesList
+import ru.mesh.expressive.ui.components.MeshTextButton
+import ru.mesh.expressive.ui.components.meshCardShape
+import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
+import ru.mesh.expressive.util.diarySearchMatches
+import ru.mesh.expressive.util.homeworkDueDay
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private enum class DiaryKind(val label: String) {
+    LESSON("Уроки"), HOMEWORK("Задания"), MARK("Оценки"), FILE("Файлы")
+}
+
+private data class DiaryHit(
+    val kind: DiaryKind,
+    val title: String,
+    val subject: String,
+    val date: String,
+    val description: String,
+    val open: () -> Unit
+)
+
+private val diaryDateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru"))
+private val cacheDateFormat = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.forLanguageTag("ru"))
+
+@Composable
+internal fun DiaryToolsScreen(viewModel: MeshMainViewModel) {
+    val page by viewModel.diaryToolPage.collectAsState()
+    val pages = listOf("Поиск", "Завтра", "Отметки")
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = page, containerColor = MaterialTheme.colorScheme.background) {
+            pages.forEachIndexed { index, label ->
+                Tab(selected = page == index, onClick = { viewModel.diaryToolPage.value = index }, text = { Text(label) })
+            }
+        }
+        when (page) {
+            0 -> DiarySearch(viewModel)
+            1 -> TomorrowBrief(viewModel)
+            2 -> PersonalNotesList(viewModel)
+        }
+    }
+}
+
+@Composable
+private fun DiarySearch(viewModel: MeshMainViewModel) {
+    val focus = LocalFocusManager.current
+    val schedule by viewModel.weekSchedule.collectAsState()
+    val today by viewModel.scheduleToday.collectAsState()
+    val tomorrow by viewModel.scheduleTomorrow.collectAsState()
+    val homework by viewModel.homeworkList.collectAsState()
+    val subjects by viewModel.subjectSummaries.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf<DiaryKind?>(null) }
+    var filters by rememberSaveable { mutableStateOf(false) }
+    var subjectFilter by rememberSaveable { mutableStateOf("") }
+    var dateFilter by rememberSaveable { mutableStateOf("") }
+
+    val index = remember(schedule, today, tomorrow, subjects, homework) {
+        buildList {
+            val lessons = (schedule.values.flatten() + today + tomorrow)
+                .distinctBy { listOf(it.id, it.date, it.lessonNumber, it.subject) }
+            lessons.forEach { lesson ->
+                val date = lesson.date.substringBefore('T')
+                val open = { viewModel.openLessonDetails(lesson) }
+                val description = listOfNotNull(lesson.topic, lesson.homework, lesson.lessonFormName,
+                    "Контрольная работа".takeIf { lesson.isControlWork }, lesson.room, lesson.teacherName)
+                    .filter(String::isNotBlank).joinToString(" · ")
+                add(DiaryHit(DiaryKind.LESSON, lesson.subject, lesson.subject, date, description, open))
+                lesson.fileMaterials.forEach { file ->
+                    add(DiaryHit(DiaryKind.FILE, file.title, lesson.subject, date, file.typeName, open))
+                }
+            }
+            homework.forEach { item ->
+                val date = homeworkDueDay(item)?.toString().orEmpty()
+                val open = { viewModel.openHomeworkDetails(item) }
+                add(DiaryHit(DiaryKind.HOMEWORK, item.subject, item.subject, date, item.description, open))
+                item.attachments.map { it.name }.plus(item.teacherFiles.map { it.title })
+                    .filter(String::isNotBlank).distinct().forEach { name ->
+                        add(DiaryHit(DiaryKind.FILE, name, item.subject, date, item.description, open))
+                    }
+            }
+            subjects.flatMap { it.marks }.forEach { mark ->
+                val description = listOfNotNull(mark.topic, mark.controlFormName, mark.comment)
+                    .filter(String::isNotBlank).joinToString(" · ")
+                add(DiaryHit(DiaryKind.MARK, "${mark.subject} · ${mark.rawValue}", mark.subject,
+                    mark.date.substringBefore('T'), description, { viewModel.openMarkDetails(mark) }))
+            }
+        }.sortedByDescending { it.date }
+    }
+    val results = remember(index, query, kind, subjectFilter, dateFilter) {
+        index.filter { hit ->
+            (kind == null || hit.kind == kind) &&
+                (query.isBlank() || diarySearchMatches(query, "${hit.title} ${hit.subject} ${hit.description} ${hit.date}")) &&
+                (subjectFilter.isBlank() || diarySearchMatches(subjectFilter, hit.subject)) &&
+                (dateFilter.isBlank() || hit.date.startsWith(dateFilter.trim()))
+        }
+    }
+    val active = query.isNotBlank() || kind != null || subjectFilter.isNotBlank() || dateFilter.isNotBlank()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
+                label = { Text("Поиск по дневнику") }, placeholder = { Text("Предмет, тема или название файла") },
+                singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+        }
+        item {
+            val currentKind = kind
+            MeshTextButton(onClick = { filters = !filters }) {
+                val suffix = currentKind?.let { " · ${it.label}" }.orEmpty()
+                Text(if (filters) "Скрыть фильтры$suffix" else "Фильтры$suffix")
+            }
+        }
+        if (filters) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        MeshTextButton(onClick = { menu = true }) { Text(kind?.label ?: "Все типы") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            (listOf(null) + DiaryKind.entries).forEach { option ->
+                                DropdownMenuItem(text = { Text(option?.label ?: "Все типы") }, onClick = {
+                                    kind = option
+                                    menu = false
+                                })
+                            }
+                        }
+                    }
+                    OutlinedTextField(subjectFilter, { subjectFilter = it }, Modifier.fillMaxWidth(),
+                        label = { Text("Предмет") }, singleLine = true)
+                    OutlinedTextField(dateFilter, { dateFilter = it }, Modifier.fillMaxWidth(),
+                        label = { Text("Дата или месяц, ГГГГ-ММ-ДД") }, singleLine = true)
+                }
+            }
+        }
+        if (!active || results.isEmpty()) {
+            item {
+                Text(if (active) "В загруженных данных ничего не найдено"
+                    else "Поиск работает по данным, уже загруженным в дневник.", style = MaterialTheme.typography.bodyMedium)
+            }
+        } else {
+            item { Text("Найдено: ${results.size}", style = MaterialTheme.typography.labelLarge) }
+            items(results) { hit ->
+                DiaryResultCard(hit.title,
+                    listOf(hit.kind.label, hit.date, hit.description).filter(String::isNotBlank).joinToString(" · ")) {
+                    focus.clearFocus()
+                    hit.open()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TomorrowBrief(viewModel: MeshMainViewModel) {
+    val schedule by viewModel.weekSchedule.collectAsState()
+    val tomorrowLessons by viewModel.scheduleTomorrow.collectAsState()
+    val homework by viewModel.homeworkList.collectAsState()
+    val isOffline by viewModel.isOffline.collectAsState()
+    val date = LocalDate.now().plusDays(1)
+    val day = date.toString()
+    val lessons = (schedule[day] ?: tomorrowLessons.filter { it.date.substringBefore('T') == day })
+        .sortedBy { it.lessonNumber }
+    val assignments = homework.filter { homeworkDueDay(it) == date }
+    val session = viewModel.sessionManager
+    val zone = ZoneId.systemDefault()
+    fun timestamp(value: Long) = if (value > 0) {
+        Instant.ofEpochMilli(value).atZone(zone).format(cacheDateFormat)
+    } else "нет отметки"
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 116.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Text(date.format(diaryDateFormat).replaceFirstChar { it.titlecase() },
+                style = MaterialTheme.typography.headlineSmall)
+            Text(if (isOffline) "Офлайн · сохранённые данные" else "Сохранённые данные",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (session.isLoggedIn) {
+                Text("Кэш расписания: ${timestamp(session.diaryScheduleSavedAt)} · задания: ${timestamp(session.diaryHomeworkSavedAt)}",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        item {
+            Text("Уроки", style = MaterialTheme.typography.titleMedium)
+            if (lessons.isEmpty()) Text(if (schedule.containsKey(day)) "Занятий нет" else "Нет сохранённых уроков на эту дату")
+        }
+        items(lessons) { lesson ->
+            val subtitle = listOfNotNull(lesson.startTime.takeIf(String::isNotBlank),
+                lesson.room.takeIf(String::isNotBlank)?.let { "Каб. $it" },
+                "Отменён".takeIf { lesson.isCanceled }, lesson.teacherName.takeIf(String::isNotBlank)
+            ).joinToString(" · ")
+            DiaryResultCard("${lesson.lessonNumber}. ${lesson.subject}", subtitle) { viewModel.openLessonDetails(lesson) }
+        }
+        item {
+            Text("Задания к этому дню", style = MaterialTheme.typography.titleMedium)
+            if (assignments.isEmpty()) Text("Нет сохранённых заданий на эту дату")
+        }
+        items(assignments) { item ->
+            val description = if (item.isDone) "Выполнено · ${item.description}" else item.description
+            DiaryResultCard(item.subject, description) { viewModel.openHomeworkDetails(item) }
+        }
+    }
+}
+
+@Composable
+internal fun DiaryResultCard(title: String, subtitle: String, onClick: () -> Unit) {
+    val shape = meshCardShape()
+    Surface(onClick = onClick, shape = shape, color = androidx.compose.ui.graphics.Color.Transparent) {
+        MeshCard(modifier = Modifier.fillMaxWidth(), shape = shape) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

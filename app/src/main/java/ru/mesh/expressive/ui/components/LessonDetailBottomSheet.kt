@@ -822,6 +822,9 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp)
             ) {
+                val noteId = lesson.markId?.toString() ?: lesson.id.takeIf(String::isNotBlank)
+                val noteKey = noteId?.let { "mark:$it" }.orEmpty()
+                PersonalNoteAction(viewModel, ru.mesh.expressive.data.model.PersonalNoteTarget(noteKey, lesson.subject, lesson.subjectId))
                 // Grade & Subject header
                 Row(
                     modifier = Modifier.fillMaxWidth(),

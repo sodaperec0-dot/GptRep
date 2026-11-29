@@ -56,6 +56,8 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp)
             ) {
+                val noteKey = hw.id.takeIf(String::isNotBlank)?.let { "homework:$it" }.orEmpty()
+                PersonalNoteAction(viewModel, ru.mesh.expressive.data.model.PersonalNoteTarget(noteKey, hw.subject, hw.subjectId))
                 // Hero Header (M3 Expressive)
                 Surface(
                     shape = ExpressiveSheetCardShape,
