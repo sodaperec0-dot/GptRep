@@ -1,8 +1,9 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import ru.mesh.expressive.ui.components.ReMeshVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -14,10 +15,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButton
 import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
@@ -262,7 +259,7 @@ private fun PortfolioStudyCombinedTab(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.School,
+                                        imageVector = ReMeshIcons.School,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(22.dp)
@@ -284,7 +281,7 @@ private fun PortfolioStudyCombinedTab(
                             }
                         }
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            imageVector = ReMeshIcons.KeyboardArrowRight,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -525,7 +522,7 @@ private fun PortfolioOlympiadsTab(
                 ExpressiveEmptyState(
                     title = "Олимпиад пока нет",
                     subtitle = "После участия во ВсОШ, МОШ или других олимпиадах карточки и баллы появятся здесь",
-                    icon = Icons.Default.MilitaryTech
+                    icon = ReMeshIcons.MilitaryTech
                 )
             }
         } else {
@@ -585,7 +582,7 @@ private fun PortfolioAchievementsListTab(
                 ExpressiveEmptyState(
                     title = "Достижений в этой категории пока нет",
                     subtitle = "Потяните вниз для обновления данных портфолио",
-                    icon = Icons.Default.EmojiEvents
+                    icon = ReMeshIcons.EmojiEvents
                 )
             }
         } else {
@@ -659,7 +656,7 @@ private fun PortfolioEntityDetailsFullScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                Icon(ReMeshIcons.ArrowBack, contentDescription = "Назад")
             }
             Spacer(modifier = Modifier.width(4.dp))
             Text(
@@ -679,7 +676,7 @@ private fun PortfolioEntityDetailsFullScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Verified,
+                            imageVector = ReMeshIcons.Verified,
                             contentDescription = null,
                             tint = if (isDark) ScoreGreenDark else ScoreGreenLight,
                             modifier = Modifier.size(14.dp)
@@ -807,11 +804,11 @@ private fun PortfolioEntityDetailsFullScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Icon(
-                                            imageVector = if (toursExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                            imageVector = if (toursExpanded) ReMeshIcons.KeyboardArrowUp else ReMeshIcons.KeyboardArrowDown,
                                             contentDescription = null
                                         )
                                     }
-                                    AnimatedVisibility(visible = toursExpanded) {
+                                    ReMeshVisibility(visible = toursExpanded) {
                                         Column(
                                             modifier = Modifier.padding(top = 12.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -961,7 +958,7 @@ private fun PortfolioEntityDetailsFullScreen(
                             if (isBusy) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             } else {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(ReMeshIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -997,7 +994,7 @@ private fun RewardAccentCard(item: PortfolioAchievementItem, rewardNumber: Strin
                     .background(StarGold),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = Color.White)
+                Icon(ReMeshIcons.EmojiEvents, contentDescription = null, tint = Color.White)
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1062,7 +1059,7 @@ private fun PortfolioHeroCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.MilitaryTech,
+                        imageVector = ReMeshIcons.MilitaryTech,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(26.dp)
@@ -1142,7 +1139,7 @@ fun PortfolioAchievementCard(
 
                     if (item.isVerified) {
                         Icon(
-                            imageVector = Icons.Default.Verified,
+                            imageVector = ReMeshIcons.Verified,
                             contentDescription = "Подтверждено МЭШ",
                             tint = if (isDark) ScoreGreenDark else ScoreGreenLight,
                             modifier = Modifier.size(16.dp)
@@ -1151,7 +1148,7 @@ fun PortfolioAchievementCard(
                 }
 
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    imageVector = ReMeshIcons.KeyboardArrowRight,
                     contentDescription = "Подробнее",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1221,7 +1218,7 @@ fun PortfolioAchievementCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(12.dp))
+                                Icon(ReMeshIcons.AttachFile, contentDescription = null, modifier = Modifier.size(12.dp))
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text("${item.files.size}", style = MaterialTheme.typography.labelSmall)
                             }

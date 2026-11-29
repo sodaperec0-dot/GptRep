@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.MeshCard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -10,15 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.EventBusy
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocalHospital
-import androidx.compose.material.icons.filled.MeetingRoom
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,7 +71,7 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.EventBusy,
+                                        imageVector = ReMeshIcons.EventBusy,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(24.dp)
@@ -127,7 +119,7 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
-                                imageVector = Icons.Default.ChevronRight,
+                                imageVector = ReMeshIcons.ChevronRight,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
                             )
@@ -230,7 +222,7 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
                 ExpressiveEmptyState(
                     title = "Нет записей",
                     subtitle = "Информация от турникетов «Москвёнок» и пропуски уроков появятся здесь",
-                    icon = Icons.Default.Schedule
+                    icon = ReMeshIcons.Schedule
                 )
             }
         } else {
@@ -276,7 +268,7 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Default.EventBusy,
+                                imageVector = ReMeshIcons.EventBusy,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(22.dp)
@@ -493,7 +485,7 @@ fun DailyAttendanceTimelineCard(record: AttendanceDayRecord) {
                             verticalAlignment = Alignment.Top
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Info,
+                                imageVector = ReMeshIcons.Info,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
@@ -605,7 +597,7 @@ fun MoskvenokTurnstileRow(visit: SchoolVisitRecord) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Login,
+                    imageVector = ReMeshIcons.Login,
                     contentDescription = null,
                     tint = ScoreGreen,
                     modifier = Modifier.size(16.dp)
@@ -640,7 +632,7 @@ fun MoskvenokTurnstileRow(visit: SchoolVisitRecord) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = ReMeshIcons.Schedule,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)
@@ -680,7 +672,7 @@ fun MoskvenokTurnstileRow(visit: SchoolVisitRecord) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                    imageVector = ReMeshIcons.Logout,
                     contentDescription = null,
                     tint = if (visit.isCurrentlyInSchool) ScoreGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
@@ -718,7 +710,7 @@ fun EmiasCertificateCard(cert: EmiasRecord) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.LocalHospital,
+                        imageVector = ReMeshIcons.LocalHospital,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)

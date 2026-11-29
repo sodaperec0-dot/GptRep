@@ -1,10 +1,7 @@
 package ru.mesh.expressive.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
@@ -19,11 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.ui.theme.LocalMeshGlass
 import ru.mesh.expressive.ui.theme.PillShape
@@ -38,14 +33,7 @@ private fun meshShape(requested: Shape): Shape {
 
 @Composable
 private fun Modifier.meshPress(enabled: Boolean, source: MutableInteractionSource, minHeight: Int): Modifier {
-    val pressed by source.collectIsPressedAsState()
-    val animate = LocalSpringPhysicsEnabled.current
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled && animate) 0.97f else 1f,
-        animationSpec = tween(if (pressed) 100 else 160),
-        label = "meshButtonPress"
-    )
-    return this.heightIn(min = minHeight.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+    return heightIn(min = minHeight.dp).reMeshPress(source, if (enabled) 0.97f else 1f)
 }
 
 @Composable

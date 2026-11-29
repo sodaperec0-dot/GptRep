@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
@@ -17,8 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -117,7 +116,7 @@ fun <T> M3ConnectedButtonGroup(
                     ) {
                         Row {
                             Icon(
-                                imageVector = Icons.Default.Check,
+                                imageVector = ReMeshIcons.Check,
                                 contentDescription = null,
                                 tint = contentColor,
                                 modifier = Modifier.size(16.dp)

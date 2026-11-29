@@ -1,10 +1,11 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
-import androidx.compose.animation.AnimatedVisibility
+import ru.mesh.expressive.ui.components.ReMeshVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -18,9 +19,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Subject
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
@@ -319,7 +317,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                         ru.mesh.expressive.ui.components.ExpressiveEmptyState(
                             title = "Здесь ничего нет",
                             subtitle = "В выбранном учебном периоде выставленных оценок нет",
-                            icon = Icons.Default.Inbox
+                            icon = ReMeshIcons.Inbox
                         )
                     }
                 } else {
@@ -349,7 +347,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
             onDismissRequest = { showGpaInfoDialog = false },
             icon = {
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = ReMeshIcons.Info,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
@@ -453,13 +451,13 @@ fun FixableMarksGroupCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { isExpanded = !isExpanded },
+                    .expressiveBounceClick(scaleDown = 0.985f) { isExpanded = !isExpanded },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.PriorityHigh,
+                        imageVector = ReMeshIcons.PriorityHigh,
                         contentDescription = null,
                         tint = redContent,
                         modifier = Modifier.size(18.dp)
@@ -491,7 +489,7 @@ fun FixableMarksGroupCard(
                         modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
+                            imageVector = ReMeshIcons.KeyboardArrowDown,
                             contentDescription = if (isExpanded) "Свернуть" else "Развернуть",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.rotate(arrowRotation)
@@ -500,7 +498,7 @@ fun FixableMarksGroupCard(
                 }
             }
 
-            AnimatedVisibility(visible = isExpanded) {
+            ReMeshVisibility(visible = isExpanded) {
                 Column(
                     modifier = Modifier.padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -613,7 +611,7 @@ fun DateMarksGroupCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.CalendarMonth,
+                        imageVector = ReMeshIcons.CalendarMonth,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
@@ -823,7 +821,7 @@ fun SubjectMarksCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(meshCardShape())
-            .clickable { isExpanded = !isExpanded }
+            .expressiveBounceClick(scaleDown = 0.985f) { isExpanded = !isExpanded }
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -885,7 +883,7 @@ fun SubjectMarksCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Verified,
+                                    imageVector = ReMeshIcons.Verified,
                                     contentDescription = null,
                                     tint = finalFgColor,
                                     modifier = Modifier.size(16.dp)
@@ -956,14 +954,14 @@ fun SubjectMarksCard(
                     }
 
                     Icon(
-                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        imageVector = if (isExpanded) ReMeshIcons.ExpandLess else ReMeshIcons.ExpandMore,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            AnimatedVisibility(visible = isExpanded) {
+            ReMeshVisibility(visible = isExpanded) {
                 Column(modifier = Modifier.padding(top = 16.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Spacer(modifier = Modifier.height(12.dp))
@@ -983,7 +981,7 @@ fun SubjectMarksCard(
                             onClick = onOpenCalculator,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(ReMeshIcons.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Что, если…")
                         }

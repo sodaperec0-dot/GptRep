@@ -1,8 +1,7 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -28,8 +27,6 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -230,26 +227,21 @@ fun ExpressiveIconButton(
     val screenHeightPx = LocalConfiguration.current.screenHeightDp * density.density
 
     val animProgress = remember { Animatable(0f) }
+    val animate = reMeshMotionEnabled()
 
-    LaunchedEffect(isDropletOpen, targetExpanded) {
+    LaunchedEffect(isDropletOpen, targetExpanded, animate) {
         if (!isDropletOpen) return@LaunchedEffect
         if (targetExpanded) {
             animProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.85f,
-                    stiffness = 700f
-                )
+                animationSpec = reMeshTween(245, animate)
             )
             delay(2100L)
             targetExpanded = false
         } else {
             animProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium
-                )
+                animationSpec = reMeshTween(185, animate)
             )
             isDropletOpen = false
             anchorCenterInPopupX = -1
@@ -282,6 +274,7 @@ fun ExpressiveIconButton(
 
     Box(
         modifier = modifier
+            .reMeshPress(interactionSource, if (enabled) 0.94f else 1f)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .onGloballyPositioned { coords ->
                 val bounds = coords.boundsInWindow()
@@ -508,7 +501,7 @@ private fun LiquidDropletStageSample(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.SmartToy,
+                    imageVector = ReMeshIcons.SmartToy,
                     contentDescription = null,
                     tint = if (progress <= 0.01f) MaterialTheme.colorScheme.onSurface else dropletContentColor
                 )
@@ -598,7 +591,7 @@ fun ExpressiveIconButtonRightEdgePreview() {
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.SmartToy,
+                                    imageVector = ReMeshIcons.SmartToy,
                                     contentDescription = null,
                                     tint = onDropletColor
                                 )

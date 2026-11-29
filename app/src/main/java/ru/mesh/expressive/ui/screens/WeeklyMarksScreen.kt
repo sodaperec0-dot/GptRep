@@ -1,16 +1,12 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Subject
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,7 +46,7 @@ internal fun MarksModeSelector(mode: MarksViewMode, onModeChanged: (MarksViewMod
         selectedItem = mode,
         onItemSelected = onModeChanged,
         label = { if (it == MarksViewMode.BY_DATE) "Неделя" else "Предметы" },
-        icon = { if (it == MarksViewMode.BY_DATE) Icons.Default.CalendarMonth else Icons.AutoMirrored.Filled.Subject }
+        icon = { if (it == MarksViewMode.BY_DATE) ReMeshIcons.CalendarMonth else ReMeshIcons.Subject }
     )
 }
 
@@ -116,7 +112,7 @@ internal fun WeeklyMarksScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     IconButton(enabled = page > 0, onClick = { scope.launch { pager.animateScrollToPage(page - 1) } }) {
-                                        Icon(Icons.Default.ChevronLeft, "Предыдущая неделя")
+                                        Icon(ReMeshIcons.ChevronLeft, "Предыдущая неделя")
                                     }
                                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(weekLabel(monday), style = MaterialTheme.typography.titleMedium,
@@ -128,7 +124,7 @@ internal fun WeeklyMarksScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     IconButton(enabled = page < lastPage, onClick = { scope.launch { pager.animateScrollToPage(page + 1) } }) {
-                                        Icon(Icons.Default.ChevronRight, "Следующая неделя")
+                                        Icon(ReMeshIcons.ChevronRight, "Следующая неделя")
                                     }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -160,10 +156,10 @@ internal fun WeeklyMarksScreen(
                                     if (dayNumber in days.indices) {
                                         Row {
                                             IconButton(enabled = dayNumber > 0, onClick = { dayNumber-- }) {
-                                                Icon(Icons.Default.ChevronLeft, "Предыдущий день")
+                                                Icon(ReMeshIcons.ChevronLeft, "Предыдущий день")
                                             }
                                             IconButton(enabled = dayNumber < days.lastIndex, onClick = { dayNumber++ }) {
-                                                Icon(Icons.Default.ChevronRight, "Следующий день")
+                                                Icon(ReMeshIcons.ChevronRight, "Следующий день")
                                             }
                                         }
                                     } else if (page != lastPage) {
@@ -181,7 +177,7 @@ internal fun WeeklyMarksScreen(
                                 title = if (dayNumber == -1) "Нет оценок за неделю" else "Нет оценок за день",
                                 subtitle = if (offline) "В сохранённых данных за этот период оценок нет"
                                     else if (dayNumber == -1) "Листайте недели, чтобы посмотреть другие даты" else "Нажмите «Вся неделя», чтобы увидеть другие дни",
-                                icon = Icons.Default.CalendarMonth
+                                icon = ReMeshIcons.CalendarMonth
                             )
                         }
                     }

@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
 import androidx.compose.animation.*
@@ -9,8 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import androidx.compose.runtime.*
@@ -195,7 +194,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Icon(
-                                        imageVector = Icons.Default.Star,
+                                        imageVector = ReMeshIcons.Star,
                                         contentDescription = null,
                                         tint = StarGold,
                                         modifier = Modifier.size(32.dp)
@@ -219,7 +218,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                 )
                             ) {
                                 Icon(
-                                    imageVector = if (gamification.dailyGiftAvailable) Icons.Default.CardGiftcard else Icons.Default.Check,
+                                    imageVector = if (gamification.dailyGiftAvailable) ReMeshIcons.CardGiftcard else ReMeshIcons.Check,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -275,9 +274,9 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                             icon = {
                                 Icon(
                                     imageVector = when (tab) {
-                                        GiftsTabMode.SHOWCASE -> Icons.Default.CardGiftcard
-                                        GiftsTabMode.FEED -> Icons.Default.CardGiftcard
-                                        GiftsTabMode.LEADERBOARD -> Icons.Default.EmojiEvents
+                                        GiftsTabMode.SHOWCASE -> ReMeshIcons.CardGiftcard
+                                        GiftsTabMode.FEED -> ReMeshIcons.CardGiftcard
+                                        GiftsTabMode.LEADERBOARD -> ReMeshIcons.EmojiEvents
                                     },
                                     contentDescription = null
                                 )
@@ -317,7 +316,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.CardGiftcard,
+                                            imageVector = ReMeshIcons.CardGiftcard,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSecondary,
                                             modifier = Modifier.size(26.dp)
@@ -473,7 +472,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                             ExpressiveEmptyState(
                                 title = "Заданий пока нет",
                                 subtitle = if (hideCompletedQuests && works.isNotEmpty()) "Все выполненные задания скрыты настройкой" else "Новые задания за звезды появятся при появлении ЦДЗ",
-                                icon = Icons.Default.Star
+                                icon = ReMeshIcons.Star
                             )
                         }
                     } else {
@@ -562,7 +561,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Check,
+                                                            imageVector = ReMeshIcons.Check,
                                                             contentDescription = null,
                                                             tint = ScoreGreen,
                                                             modifier = Modifier.size(14.dp)
@@ -587,7 +586,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Star,
+                                                            imageVector = ReMeshIcons.Star,
                                                             contentDescription = null,
                                                             tint = StarGold,
                                                             modifier = Modifier.size(14.dp)
@@ -612,7 +611,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Icon(
-                                                            imageVector = Icons.Default.PlayArrow,
+                                                            imageVector = ReMeshIcons.PlayArrow,
                                                             contentDescription = null,
                                                             tint = StarGold,
                                                             modifier = Modifier.size(14.dp)
@@ -696,9 +695,9 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                     },
                                     leadingIcon = {
                                         when (mode) {
-                                            FeedFilterMode.ALL_SCHOOL -> Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            FeedFilterMode.MINE -> Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            FeedFilterMode.BY_PERSON -> Icon(Icons.Default.Group, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            FeedFilterMode.ALL_SCHOOL -> Icon(ReMeshIcons.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            FeedFilterMode.MINE -> Icon(ReMeshIcons.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            FeedFilterMode.BY_PERSON -> Icon(ReMeshIcons.Group, contentDescription = null, modifier = Modifier.size(18.dp))
                                         }
                                     },
                                     shape = PillShape,
@@ -794,7 +793,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                         modifier = Modifier.fillMaxWidth(),
                                         placeholder = { Text("Или введите PID / имя вручную...") },
                                         leadingIcon = {
-                                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                                            Icon(ReMeshIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp))
                                         },
                                         trailingIcon = {
                                             if (customPidText.isNotBlank()) {
@@ -802,7 +801,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                                     customPidText = ""
                                                     selectedPersonPid = null
                                                 }) {
-                                                    Icon(Icons.Default.Close, contentDescription = "Очистить", modifier = Modifier.size(18.dp))
+                                                    Icon(ReMeshIcons.Close, contentDescription = "Очистить", modifier = Modifier.size(18.dp))
                                                 }
                                             }
                                         },
@@ -839,7 +838,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                             ExpressiveEmptyState(
                                 title = "Подарков не найдено",
                                 subtitle = emptySub,
-                                icon = Icons.Default.CardGiftcard
+                                icon = ReMeshIcons.CardGiftcard
                             )
                         }
                     } else {
@@ -879,7 +878,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                             )
                                         } else {
                                             Icon(
-                                                imageVector = Icons.Default.CardGiftcard,
+                                                imageVector = ReMeshIcons.CardGiftcard,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(28.dp)
@@ -997,7 +996,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                             ExpressiveEmptyState(
                                 title = "Рейтинг пуст",
                                 subtitle = "В этом месяце подарки еще не отправлялись",
-                                icon = Icons.Default.EmojiEvents
+                                icon = ReMeshIcons.EmojiEvents
                             )
                         }
                     } else {
@@ -1070,7 +1069,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Icon(
-                                                    imageVector = Icons.Default.Star,
+                                                    imageVector = ReMeshIcons.Star,
                                                     contentDescription = null,
                                                     tint = StarGold,
                                                     modifier = Modifier.size(18.dp)
@@ -1091,7 +1090,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                                 }
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Default.CardGiftcard,
+                                                    imageVector = ReMeshIcons.CardGiftcard,
                                                     contentDescription = "Подарить",
                                                     tint = MaterialTheme.colorScheme.primary
                                                 )
@@ -1110,7 +1109,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
     if (autoResultDialogText != null) {
         AlertDialog(
             onDismissRequest = { autoResultDialogText = null },
-            icon = { Icon(Icons.Default.DoneAll, contentDescription = null, tint = ScoreGreen, modifier = Modifier.size(36.dp)) },
+            icon = { Icon(ReMeshIcons.DoneAll, contentDescription = null, tint = ScoreGreen, modifier = Modifier.size(36.dp)) },
             title = { Text("Авто-сдача заданий", fontWeight = FontWeight.Bold) },
             text = { Text(autoResultDialogText!!) },
             confirmButton = {
@@ -1124,7 +1123,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
     if (claimResultDialogText != null) {
         AlertDialog(
             onDismissRequest = { claimResultDialogText = null },
-            icon = { Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = StarGold, modifier = Modifier.size(36.dp)) },
+            icon = { Icon(ReMeshIcons.CardGiftcard, contentDescription = null, tint = StarGold, modifier = Modifier.size(36.dp)) },
             title = { Text("Ежедневный подарок", fontWeight = FontWeight.Bold) },
             text = { Text(claimResultDialogText!!) },
             confirmButton = {
@@ -1183,7 +1182,7 @@ fun ShowcaseGiftCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.CardGiftcard,
+                        imageVector = ReMeshIcons.CardGiftcard,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(40.dp)
@@ -1216,7 +1215,7 @@ fun ShowcaseGiftCard(
                 )
                 Spacer(modifier = Modifier.width(3.dp))
                 Icon(
-                    imageVector = Icons.Default.Star,
+                    imageVector = ReMeshIcons.Star,
                     contentDescription = null,
                     tint = StarGold,
                     modifier = Modifier.size(15.dp)

@@ -1,8 +1,7 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,7 +32,7 @@ internal fun HomeworkChecklist(viewModel: MeshMainViewModel, id: String) {
                     Checkbox(step.done, { done -> save(steps.map { if (it.id == step.id) it.copy(done = done) else it }) })
                     Text(step.text, Modifier.weight(1f))
                     IconButton(onClick = { save(steps.filterNot { it.id == step.id }) }) {
-                        Icon(Icons.Default.Delete, "Удалить шаг")
+                        Icon(ReMeshIcons.Delete, "Удалить шаг")
                     }
                 }
             }

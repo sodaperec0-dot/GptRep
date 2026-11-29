@@ -1,13 +1,11 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButton
 import androidx.compose.runtime.*
@@ -48,7 +46,7 @@ fun TeacherAttachmentsSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.AttachFile,
+                imageVector = ReMeshIcons.AttachFile,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.primary
@@ -161,7 +159,7 @@ fun TeacherAttachmentsSection(
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Download,
+                                    ReMeshIcons.Download,
                                     contentDescription = "Скачать",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
@@ -177,7 +175,7 @@ fun TeacherAttachmentsSection(
                                 modifier = Modifier.height(34.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Visibility,
+                                    ReMeshIcons.Visibility,
                                     contentDescription = null,
                                     modifier = Modifier.size(15.dp)
                                 )
@@ -197,7 +195,7 @@ fun TeacherAttachmentsSection(
                             modifier = Modifier.height(34.dp)
                         ) {
                             Icon(
-                                Icons.Default.Download,
+                                ReMeshIcons.Download,
                                 contentDescription = null,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -214,12 +212,12 @@ fun TeacherAttachmentsSection(
 
 private fun getFileVisuals(extension: String): Pair<ImageVector, Color> {
     return when (extension.lowercase()) {
-        "pdf" -> Icons.Default.PictureAsPdf to Color(0xFFE53935)
-        "odt", "doc", "docx" -> Icons.Default.Description to Color(0xFF1E88E5)
-        "xls", "xlsx", "csv" -> Icons.Default.TableChart to Color(0xFF43A047)
-        "ppt", "pptx" -> Icons.Default.Slideshow to Color(0xFFFB8C00)
-        "zip", "rar", "7z", "tar", "gz" -> Icons.Default.FolderZip to Color(0xFF8E24AA)
-        "png", "jpg", "jpeg", "webp", "gif" -> Icons.Default.Image to Color(0xFF00ACC1)
-        else -> Icons.AutoMirrored.Filled.InsertDriveFile to Color(0xFF5C6BC0)
+        "pdf" -> ReMeshIcons.PictureAsPdf to Color(0xFFE53935)
+        "odt", "doc", "docx" -> ReMeshIcons.Description to Color(0xFF1E88E5)
+        "xls", "xlsx", "csv" -> ReMeshIcons.TableChart to Color(0xFF43A047)
+        "ppt", "pptx" -> ReMeshIcons.Slideshow to Color(0xFFFB8C00)
+        "zip", "rar", "7z", "tar", "gz" -> ReMeshIcons.FolderZip to Color(0xFF8E24AA)
+        "png", "jpg", "jpeg", "webp", "gif" -> ReMeshIcons.Image to Color(0xFF00ACC1)
+        else -> ReMeshIcons.InsertDriveFile to Color(0xFF5C6BC0)
     }
 }

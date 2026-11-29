@@ -1,7 +1,8 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
+import ru.mesh.expressive.ui.components.ReMeshVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -16,10 +17,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButton
@@ -107,7 +104,7 @@ fun ExamsScreen(viewModel: MeshMainViewModel) {
             )
         }
 
-        AnimatedVisibility(visible = isExamsLoading) {
+        ReMeshVisibility(visible = isExamsLoading) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -266,7 +263,7 @@ private fun ExamsResultsTab(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AssignmentTurnedIn,
+                            imageVector = ReMeshIcons.AssignmentTurnedIn,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(44.dp)
@@ -374,7 +371,7 @@ private fun ExamsHeroSummaryCard(exams: List<GovExamItem>) {
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.School,
+                            imageVector = ReMeshIcons.School,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(26.dp)
@@ -559,7 +556,7 @@ private fun GovExamCard(
                 }
 
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    imageVector = ReMeshIcons.KeyboardArrowRight,
                     contentDescription = "Подробнее",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -574,7 +571,7 @@ private fun GovExamCard(
                     modifier = Modifier.height(34.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Download,
+                        imageVector = ReMeshIcons.Download,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -878,7 +875,7 @@ private fun GovExamDetailBottomSheet(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(ReMeshIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (isDownloading) "Скачивание бланков..." else "Скачать бланки и результаты")
@@ -959,7 +956,7 @@ private fun ExamsPrepTab(
                 ExpressiveEmptyState(
                     title = "Список предметов подготовки пуст",
                     subtitle = "Потяните вниз для загрузки каталога ЕГЭ и ОГЭ из библиотеки МЭШ",
-                    icon = Icons.Default.MenuBook
+                    icon = ReMeshIcons.MenuBook
                 )
             }
         } else {
@@ -989,7 +986,7 @@ private fun ExamsPrepTab(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.MenuBook,
+                                        imageVector = ReMeshIcons.MenuBook,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(22.dp)
@@ -1014,7 +1011,7 @@ private fun ExamsPrepTab(
                             }
                         }
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            imageVector = ReMeshIcons.KeyboardArrowRight,
                             contentDescription = "Открыть задания",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1073,7 +1070,7 @@ private fun PrepExamBottomSheet(
                         onClick = onBackToTasks,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад к заданиям")
+                        Icon(ReMeshIcons.ArrowBack, contentDescription = "Назад к заданиям")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                 }
@@ -1147,7 +1144,7 @@ private fun PrepExamBottomSheet(
                                             }
                                         }
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            imageVector = ReMeshIcons.KeyboardArrowRight,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1216,9 +1213,9 @@ private fun PrepExamBottomSheet(
                                         ) {
                                             Icon(
                                                 imageVector = when (kind) {
-                                                    "Видеоразбор" -> Icons.Default.PlayCircle
-                                                    "Рабочая тетрадь" -> Icons.Default.Description
-                                                    else -> Icons.Default.Quiz
+                                                    "Видеоразбор" -> ReMeshIcons.PlayCircle
+                                                    "Рабочая тетрадь" -> ReMeshIcons.Description
+                                                    else -> ReMeshIcons.Quiz
                                                 },
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary
@@ -1238,7 +1235,7 @@ private fun PrepExamBottomSheet(
                                                 )
                                             }
                                             Icon(
-                                                imageVector = Icons.Default.OpenInNew,
+                                                imageVector = ReMeshIcons.OpenInNew,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1332,7 +1329,7 @@ private fun ExamsRatingTab(
                 ExpressiveEmptyState(
                     title = "Недостаточно данных для рейтинга",
                     subtitle = "После появления результатов экзаменов или оценок здесь появится аналитика по предметам",
-                    icon = Icons.Default.EmojiEvents
+                    icon = ReMeshIcons.EmojiEvents
                 )
             }
         } else {

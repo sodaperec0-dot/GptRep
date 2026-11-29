@@ -1,13 +1,12 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButton
@@ -69,7 +68,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.Assignment,
+                                        imageVector = ReMeshIcons.Assignment,
                                         contentDescription = null,
                                         tint = if (hw.isDone) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(22.dp)
@@ -105,7 +104,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (hw.isDone) Icons.Default.Check else Icons.Default.Schedule,
+                                        imageVector = if (hw.isDone) ReMeshIcons.Check else ReMeshIcons.Schedule,
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = if (hw.isDone) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
@@ -155,7 +154,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.EditNote,
+                                    ReMeshIcons.EditNote,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -188,7 +187,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         if (targetText.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.School,
+                                    ReMeshIcons.School,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -206,7 +205,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         if (dueText.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.Timer,
+                                    ReMeshIcons.Timer,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.tertiary
@@ -224,7 +223,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         if (assignedFormatted.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.AccessTime,
+                                    ReMeshIcons.AccessTime,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -263,7 +262,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.Quiz,
+                                    ReMeshIcons.Quiz,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.tertiary
@@ -328,7 +327,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                     Icon(
-                                        Icons.Default.Quiz,
+                                        ReMeshIcons.Quiz,
                                         contentDescription = null,
                                         modifier = Modifier.size(20.dp),
                                         tint = MaterialTheme.colorScheme.tertiary
@@ -438,7 +437,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                     )
                 ) {
                     Icon(
-                        if (hw.isDone) Icons.Default.Close else Icons.Default.Check,
+                        if (hw.isDone) ReMeshIcons.Close else ReMeshIcons.Check,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )

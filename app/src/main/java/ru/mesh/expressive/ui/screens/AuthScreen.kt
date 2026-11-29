@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
 import android.annotation.SuppressLint
@@ -32,12 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
@@ -108,7 +103,7 @@ fun AuthScreen(
                                 onAuthSuccess()
                             }
                         }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                            Icon(ReMeshIcons.ArrowBack, contentDescription = "Назад")
                         }
                     },
                     actions = {
@@ -117,11 +112,11 @@ fun AuthScreen(
                                 screenState = AuthScreenState.OAUTH_WAITING
                                 viewModel.startOAuthLogin(context, useEsia = lastUseEsia)
                             }) {
-                                Icon(Icons.Default.OpenInBrowser, contentDescription = "Открыть в браузере")
+                                Icon(ReMeshIcons.OpenInBrowser, contentDescription = "Открыть в браузере")
                             }
                         }
                         ExpressiveIconButton(tooltipText = "Инструкция", onClick = { showHowItWorksDialog = true }) {
-                            Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Инструкция")
+                            Icon(ReMeshIcons.HelpOutline, contentDescription = "Инструкция")
                         }
                     }
                 )
@@ -268,7 +263,7 @@ fun AuthScreen(
             onDismissRequest = { showHowItWorksDialog = false },
             icon = {
                 Icon(
-                    imageVector = Icons.Default.Shield,
+                    imageVector = ReMeshIcons.Shield,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp)
@@ -384,7 +379,7 @@ private fun OAuthWaitingView(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.ErrorOutline,
+                        imageVector = ReMeshIcons.ErrorOutline,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(48.dp)
@@ -425,7 +420,7 @@ private fun OAuthWaitingView(
                         shape = PillShape,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(ReMeshIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(if (error != null) "Повторить" else "Открыть снова")
                     }
@@ -528,7 +523,7 @@ private fun WelcomeLandingView(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (selectedRegion.isCollege) Icons.Default.School else Icons.Default.Public,
+                        imageVector = if (selectedRegion.isCollege) ReMeshIcons.School else ReMeshIcons.Public,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(22.dp)
@@ -555,7 +550,7 @@ private fun WelcomeLandingView(
                     )
                 }
                 Icon(
-                    imageVector = Icons.Default.UnfoldMore,
+                    imageVector = ReMeshIcons.UnfoldMore,
                     contentDescription = "Выбрать регион",
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
@@ -578,7 +573,7 @@ private fun WelcomeLandingView(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.School,
+                    imageVector = ReMeshIcons.School,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(46.dp)
@@ -622,7 +617,7 @@ private fun WelcomeLandingView(
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(ReMeshIcons.Login, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (selectedRegion.usesMosRuOAuth) "Войти через mos.ru" else "Войти через Госуслуги (ЕСИА)",
@@ -639,7 +634,7 @@ private fun WelcomeLandingView(
                         .height(50.dp),
                     shape = PillShape
                 ) {
-                    Icon(Icons.Default.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(ReMeshIcons.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Логин региона (${selectedRegion.shortName})",
@@ -799,12 +794,12 @@ private fun RegionPickerContent(
             onValueChange = { searchQuery = it },
             placeholder = { Text("Регион, код или домен", maxLines = 1) },
             leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = null)
+                Icon(ReMeshIcons.Search, contentDescription = null)
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Очистить поиск")
+                        Icon(ReMeshIcons.Close, contentDescription = "Очистить поиск")
                     }
                 }
             },
@@ -833,7 +828,7 @@ private fun RegionPickerContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Language,
+                        imageVector = ReMeshIcons.Language,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier.size(22.dp)
@@ -853,7 +848,7 @@ private fun RegionPickerContent(
                         )
                     }
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        imageVector = ReMeshIcons.ArrowForward,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onTertiaryContainer
                     )
@@ -921,7 +916,7 @@ private fun RegionPickerContent(
                         }
                         if (isSelected) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                imageVector = ReMeshIcons.CheckCircle,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -984,7 +979,7 @@ private fun RegionPickerContent(
                             )
                         }
                         Icon(
-                            imageVector = if (showCustomInput) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            imageVector = if (showCustomInput) ReMeshIcons.ExpandLess else ReMeshIcons.ExpandMore,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1054,7 +1049,7 @@ private fun InAppAuthWebView(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ErrorOutline,
+                        imageVector = ReMeshIcons.ErrorOutline,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(48.dp)

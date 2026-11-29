@@ -1,12 +1,11 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.ui.components.MeshTextButton
 import ru.mesh.expressive.ui.layout.*
@@ -52,10 +51,10 @@ internal fun DockLayoutEditor(spec: String, save: (String) -> Unit, close: () ->
                             }
                         }
                         IconButton(onClick = { move(index, -1) }, enabled = index > 0) {
-                            Text("↑", modifier = Modifier.semantics { contentDescription = "Переместить вверх" })
+                            Icon(ReMeshIcons.ArrowUpward, contentDescription = "Переместить вверх")
                         }
                         IconButton(onClick = { move(index, 1) }, enabled = index < tabs.lastIndex) {
-                            Text("↓", modifier = Modifier.semantics { contentDescription = "Переместить вниз" })
+                            Icon(ReMeshIcons.ArrowDownward, contentDescription = "Переместить вниз")
                         }
                     }
                 }

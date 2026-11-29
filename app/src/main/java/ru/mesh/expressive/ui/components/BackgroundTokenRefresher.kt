@@ -1,12 +1,9 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
@@ -58,7 +55,7 @@ fun TokenRefreshOverlay(
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = ReMeshIcons.Close,
                             contentDescription = "Посмотреть кэш",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -99,7 +96,7 @@ fun TokenRefreshOverlay(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.FolderOpen,
+                        imageVector = ReMeshIcons.FolderOpen,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -120,7 +117,7 @@ fun ReAuthDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Default.LockReset,
+                imageVector = ReMeshIcons.LockReset,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(32.dp)

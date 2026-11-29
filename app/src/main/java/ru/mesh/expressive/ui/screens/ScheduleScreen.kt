@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
@@ -19,8 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
 import androidx.compose.runtime.*
@@ -221,8 +220,8 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(currentMonthYear.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
-                            IconButton(onClick = { weekOffset--; userManuallySelectedDay = true; selectedDayIndex = 0 }) { Icon(Icons.Default.ChevronLeft, contentDescription = "Предыдущая неделя") }
-                            IconButton(onClick = { weekOffset++; userManuallySelectedDay = true; selectedDayIndex = 0 }) { Icon(Icons.Default.ChevronRight, contentDescription = "Следующая неделя") }
+                            IconButton(onClick = { weekOffset--; userManuallySelectedDay = true; selectedDayIndex = 0 }) { Icon(ReMeshIcons.ChevronLeft, contentDescription = "Предыдущая неделя") }
+                            IconButton(onClick = { weekOffset++; userManuallySelectedDay = true; selectedDayIndex = 0 }) { Icon(ReMeshIcons.ChevronRight, contentDescription = "Следующая неделя") }
                         }
                         if (!isCurrentWeek || !isCurrentDay) {
                             OutlinedButton(onClick = { weekOffset = if (isNextWeekAuto) 1 else 0; userManuallySelectedDay = false; selectedDayIndex = defaultSelectedDayIndex }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) { Text(if (isSunday) "К следующему понедельнику" else "К сегодняшнему дню") }
@@ -278,7 +277,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                     ru.mesh.expressive.ui.components.ExpressiveEmptyState(
                         title = "Здесь ничего нет",
                         subtitle = "На выбранный день уроков в расписании нет",
-                        icon = Icons.Default.CalendarToday
+                        icon = ReMeshIcons.CalendarToday
                     )
                 }
             } else {
@@ -379,7 +378,7 @@ fun DetailedLessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(compactShape)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = onClick) else Modifier),
             shape = compactShape,
             containerColor = compactColor
         ) {
@@ -483,7 +482,7 @@ fun DetailedLessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(meshCardShape())
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = onClick) else Modifier),
             containerColor = if (lesson.isOngoing)
                 MaterialTheme.colorScheme.primaryContainer
             else

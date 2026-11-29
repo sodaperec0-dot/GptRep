@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.components.MeshCard
 import androidx.compose.animation.AnimatedVisibility
@@ -14,10 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
@@ -219,7 +216,7 @@ fun DashboardContent(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Info,
+                                    imageVector = ReMeshIcons.Info,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onTertiaryContainer
                                 )
@@ -239,7 +236,7 @@ fun DashboardContent(
                                 }
                             }
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                imageVector = ReMeshIcons.ArrowForward,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onTertiaryContainer
                             )
@@ -277,8 +274,8 @@ fun DashboardContent(
                     "SUMMARY" -> {
             item(key = "quick_summary") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MeshQuickStat("Средний балл", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", "Текущий период", Icons.Default.Grade, Modifier.weight(1f)) { onNavigate(MainTab.MARKS) }
-                    MeshQuickStat("Домашние задания", homeworkList.count { !it.isDone }.toString(), "Не выполнено", Icons.Default.EditNote, Modifier.weight(1f)) { onNavigate(MainTab.HOMEWORK) }
+                    MeshQuickStat("Средний балл", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", "Текущий период", ReMeshIcons.Grade, Modifier.weight(1f)) { onNavigate(MainTab.MARKS) }
+                    MeshQuickStat("Домашние задания", homeworkList.count { !it.isDone }.toString(), "Не выполнено", ReMeshIcons.EditNote, Modifier.weight(1f)) { onNavigate(MainTab.HOMEWORK) }
                 }
             }
                     }
@@ -295,7 +292,7 @@ fun DashboardContent(
             val currentSchedule = if (dashboardDay == DashboardDay.TODAY) scheduleToday else scheduleTomorrow
             if (currentSchedule.isEmpty()) {
                 item(key = "schedule_empty") {
-                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Уроков нет", "На выбранный день нет занятий", Icons.Default.EventBusy)
+                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Уроков нет", "На выбранный день нет занятий", ReMeshIcons.EventBusy)
                 }
             } else {
                 itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${dashboardDay.name}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->
@@ -309,7 +306,7 @@ fun DashboardContent(
             }
             if (displayedHw.isEmpty()) {
                 item(key = "homework_empty") {
-                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Нет заданий", if (homeworkList.isEmpty()) "Домашних заданий не найдено" else "Все задания выполнены", Icons.Default.CheckCircleOutline)
+                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Нет заданий", if (homeworkList.isEmpty()) "Домашних заданий не найдено" else "Все задания выполнены", ReMeshIcons.CheckCircleOutline)
                 }
             } else {
                 itemsIndexed(items = displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
@@ -321,8 +318,8 @@ fun DashboardContent(
             item(key = "services_header") { Text("Школьные сервисы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             item(key = "services") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MeshQuickStat("Москвёнок", String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub), "Баланс питания", Icons.Default.Restaurant, Modifier.weight(1f)) { onNavigate(MainTab.MEALS) }
-                    MeshQuickStat("Посещаемость", "Входы", "Проходы и пропуски", Icons.Default.CheckCircle, Modifier.weight(1f)) { onNavigate(MainTab.ATTENDANCE) }
+                    MeshQuickStat("Москвёнок", String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub), "Баланс питания", ReMeshIcons.Restaurant, Modifier.weight(1f)) { onNavigate(MainTab.MEALS) }
+                    MeshQuickStat("Посещаемость", "Входы", "Проходы и пропуски", ReMeshIcons.CheckCircle, Modifier.weight(1f)) { onNavigate(MainTab.ATTENDANCE) }
                 }
             }
                     }
@@ -468,7 +465,7 @@ fun LessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(compactShape)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = onClick) else Modifier),
             shape = compactShape,
             containerColor = compactColor
         ) {
@@ -598,7 +595,7 @@ fun LessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(meshCardShape())
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = onClick) else Modifier),
             containerColor = if (isOngoing)
                 MaterialTheme.colorScheme.primaryContainer
             else

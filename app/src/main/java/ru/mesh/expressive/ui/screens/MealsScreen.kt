@@ -1,15 +1,11 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import androidx.compose.runtime.Composable
@@ -67,7 +63,7 @@ fun MealsScreen(viewModel: MeshMainViewModel) {
                         }
 
                         Icon(
-                            imageVector = Icons.Default.CreditCard,
+                            imageVector = ReMeshIcons.CreditCard,
                             contentDescription = null,
                             tint = MoskvionokBlue,
                             modifier = Modifier.size(36.dp)
@@ -109,7 +105,7 @@ fun MealsScreen(viewModel: MeshMainViewModel) {
                         )
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Add,
+                            imageVector = ReMeshIcons.Add,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -138,7 +134,7 @@ fun MealsScreen(viewModel: MeshMainViewModel) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Restaurant,
+                            imageVector = ReMeshIcons.Restaurant,
                             contentDescription = null,
                             tint = if (meals.hotMealSubscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp)
@@ -188,7 +184,7 @@ fun MealsScreen(viewModel: MeshMainViewModel) {
                 ru.mesh.expressive.ui.components.ExpressiveEmptyState(
                     title = "Здесь ничего нет",
                     subtitle = "История покупок и операций пуста",
-                    icon = Icons.Default.Restaurant
+                    icon = ReMeshIcons.Restaurant
                 )
             }
         } else {

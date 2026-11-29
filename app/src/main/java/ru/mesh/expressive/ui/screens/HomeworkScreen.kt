@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.MeshCard
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -11,8 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -143,7 +142,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                     ExpressiveEmptyState(
                         title = "Здесь ничего нет",
                         subtitle = emptySubtitle,
-                        icon = if (filter == "Невыполненные") Icons.Default.CheckCircleOutline else Icons.Default.Inbox
+                        icon = if (filter == "Невыполненные") ReMeshIcons.CheckCircleOutline else ReMeshIcons.Inbox
                     )
                 }
             } else {
@@ -178,7 +177,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (hw.isDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                    imageVector = if (hw.isDone) ReMeshIcons.CheckCircle else ReMeshIcons.RadioButtonUnchecked,
                                     contentDescription = if (hw.isDone) "Выполнено" else "Отметить",
                                     tint = if (hw.isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                     modifier = Modifier.size(24.dp)
@@ -254,7 +253,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.OpenInNew,
+                                                imageVector = ReMeshIcons.OpenInNew,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                                 modifier = Modifier.size(12.dp)

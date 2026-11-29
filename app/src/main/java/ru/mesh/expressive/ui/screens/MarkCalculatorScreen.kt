@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
@@ -20,12 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
@@ -141,7 +136,7 @@ fun MarkCalculatorContent(
                 navigationIcon = {
                     ExpressiveIconButton(tooltipText = "Назад", onClick = onBack) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = ReMeshIcons.ArrowBack,
                             contentDescription = "Назад"
                         )
                     }
@@ -173,7 +168,7 @@ fun MarkCalculatorContent(
                     if (hasChanges) {
                         ExpressiveIconButton(tooltipText = "Сбросить песочницу", onClick = resetAll) {
                             Icon(
-                                imageVector = Icons.Default.RestartAlt,
+                                imageVector = ReMeshIcons.RestartAlt,
                                 contentDescription = "Сбросить песочницу",
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -181,7 +176,7 @@ fun MarkCalculatorContent(
                     }
                     ExpressiveIconButton(tooltipText = "Пороги округления", onClick = { showLimitsDialog = true }) {
                         Icon(
-                            imageVector = Icons.Default.Tune,
+                            imageVector = ReMeshIcons.Tune,
                             contentDescription = "Пороги округления"
                         )
                     }
@@ -323,7 +318,7 @@ fun MarkCalculatorContent(
                                                 color = fg
                                             )
                                             Icon(
-                                                imageVector = Icons.Default.Close,
+                                                imageVector = ReMeshIcons.Close,
                                                 contentDescription = "Удалить",
                                                 tint = fg.copy(alpha = 0.75f),
                                                 modifier = Modifier.size(14.dp)
@@ -430,7 +425,7 @@ fun MarkCalculatorContent(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Shield,
+                                        imageVector = ReMeshIcons.Shield,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)

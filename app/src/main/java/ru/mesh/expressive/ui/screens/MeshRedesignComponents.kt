@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.util.roomLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -7,8 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
@@ -110,12 +109,12 @@ internal fun MeshProgressHero(title: String, value: String, subtitle: String, pr
 internal fun MeshAppearanceShortcut(onClick: () -> Unit) {
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Icon(ReMeshIcons.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
             Column(Modifier.weight(1f)) {
                 Text("Оформление приложения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text("Classic, Expressive, Liquid Glass и свой CSS", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Icon(ReMeshIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
 }
@@ -133,7 +132,7 @@ private fun PresetPreview(preset: String, selected: Boolean, modifier: Modifier,
                 Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(accent.copy(alpha = 0.35f)))
             }
             Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-            if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Выбрано", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) else Spacer(Modifier.height(16.dp))
+            if (selected) Icon(ReMeshIcons.CheckCircle, contentDescription = "Выбрано", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) else Spacer(Modifier.height(16.dp))
         }
     }
 }

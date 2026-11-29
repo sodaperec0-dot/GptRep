@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,11 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
@@ -193,7 +189,7 @@ fun UpdateAvailableDialog(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.SystemUpdate,
+                        imageVector = ReMeshIcons.SystemUpdate,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(28.dp)
@@ -307,7 +303,7 @@ fun UpdateAvailableDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Security,
+                                imageVector = ReMeshIcons.Security,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.size(18.dp)
@@ -351,9 +347,9 @@ fun UpdateAvailableDialog(
             ) {
                 Icon(
                     imageVector = when {
-                        needsPermission -> Icons.Default.Security
-                        !releaseInfo.apkDownloadUrl.isNullOrBlank() -> Icons.Default.Download
-                        else -> Icons.AutoMirrored.Filled.ArrowForward
+                        needsPermission -> ReMeshIcons.Security
+                        !releaseInfo.apkDownloadUrl.isNullOrBlank() -> ReMeshIcons.Download
+                        else -> ReMeshIcons.ArrowForward
                     },
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)

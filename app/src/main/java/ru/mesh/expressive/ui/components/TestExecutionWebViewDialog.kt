@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -12,12 +13,6 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
@@ -76,7 +71,7 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
                         },
                         navigationIcon = {
                             ExpressiveIconButton(tooltipText = "Закрыть", onClick = { viewModel.closeTestExecution() }) {
-                                Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                                Icon(ReMeshIcons.Close, contentDescription = "Закрыть")
                             }
                         },
                         actions = {
@@ -299,7 +294,7 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
                                 AiCopyTasksIcon()
                             }
                             ExpressiveIconButton(tooltipText = "Обновить", onClick = { webViewRef?.reload() }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                                Icon(ReMeshIcons.Refresh, contentDescription = "Обновить")
                             }
                             ExpressiveIconButton(tooltipText = "В браузере", onClick = {
                                 try {
@@ -307,7 +302,7 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
                                     context.startActivity(intent)
                                 } catch (_: Exception) {}
                             }) {
-                                Icon(Icons.Default.OpenInBrowser, contentDescription = "В браузере")
+                                Icon(ReMeshIcons.OpenInBrowser, contentDescription = "В браузере")
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -616,7 +611,7 @@ fun AiCopyTasksIcon(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Default.SmartToy,
+            imageVector = ReMeshIcons.SmartToy,
             contentDescription = "Копировать задания в JSON для ИИ",
             modifier = Modifier
                 .size(21.dp)
@@ -631,7 +626,7 @@ fun AiCopyTasksIcon(modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.ContentCopy,
+                imageVector = ReMeshIcons.ContentCopy,
                 contentDescription = null,
                 modifier = Modifier.size(9.dp)
             )

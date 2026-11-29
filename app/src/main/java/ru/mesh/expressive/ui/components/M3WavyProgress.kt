@@ -11,8 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +28,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -207,38 +204,9 @@ fun Modifier.expressiveBounceClick(
     scaleDown: Float = 0.94f,
     onClick: () -> Unit
 ): Modifier = composed {
-    val isSpringEnabled = LocalSpringPhysicsEnabled.current
-    var isPressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && isSpringEnabled) scaleDown else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-        label = "bounceScale"
-    )
-
-    this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-        .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onClick
-        )
-        .then(
-            if (isSpringEnabled) {
-                Modifier.pointerInput(Unit) {
-                    while (true) {
-                        awaitPointerEventScope {
-                            awaitFirstDown(requireUnconsumed = false)
-                            isPressed = true
-                            waitForUpOrCancellation()
-                            isPressed = false
-                        }
-                    }
-                }
-            } else Modifier
-        )
+    val interaction = remember { MutableInteractionSource() }
+    this.reMeshPress(interaction, scaleDown)
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
 }
 
 @Preview(showBackground = true)

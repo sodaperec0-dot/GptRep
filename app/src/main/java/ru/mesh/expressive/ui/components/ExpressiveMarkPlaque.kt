@@ -1,17 +1,12 @@
 package ru.mesh.expressive.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,31 +16,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import ru.mesh.expressive.data.model.MarkItem
 import ru.mesh.expressive.ui.theme.*
-
-/**
- * Тактильный пружинный клик Material 3 Expressive.
- * Мягкое сжатие до 0.94f и плавный отклик пружины (damping = 0.85f, stiffness = 700f).
- */
-fun Modifier.expressiveBounceClick(
-    onClick: (() -> Unit)? = null
-): Modifier = if (onClick == null) this else this.then(
-    Modifier.pointerInput(Unit) {
-        // Handled via stateful composable wrapper or pointer input
-    }
-)
 
 /**
  * Конвертер веса оценки в суперскрипт (например: вес 2 -> "²", вес 3 -> "³").
@@ -79,8 +59,11 @@ fun ExpressiveMarkPlaque(
     onClick: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
-    val coroutineScope = rememberCoroutineScope()
-    val scaleAnim = remember { Animatable(1f) }
+    val haptics = LocalHapticFeedbackEnabled.current
+    val clickModifier = if (onClick == null) Modifier else Modifier.expressiveBounceClick(scaleDown = 0.94f) {
+        if (haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+    }
 
     val isDark = isSystemInDarkTheme()
     val isPt = mark.isPoint || !mark.pointDate.isNullOrBlank() || mark.rawValue.endsWith(".") || mark.rawValue == "."
@@ -166,36 +149,8 @@ fun ExpressiveMarkPlaque(
     Surface(
         modifier = modifier
             .size(size)
-            .graphicsLayer {
-                scaleX = scaleAnim.value
-                scaleY = scaleAnim.value
-            }
             .clip(RoundedCornerShape(cornerRadius))
-            .pointerInput(onClick) {
-                if (onClick != null) {
-                    detectTapGestures(
-                        onPress = {
-                            coroutineScope.launch {
-                                scaleAnim.animateTo(
-                                    targetValue = 0.93f,
-                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 1200f)
-                                )
-                            }
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val success = tryAwaitRelease()
-                            coroutineScope.launch {
-                                scaleAnim.animateTo(
-                                    targetValue = 1f,
-                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 700f)
-                                )
-                            }
-                            if (success) {
-                                onClick()
-                            }
-                        }
-                    )
-                }
-            },
+            .then(clickModifier),
         shape = RoundedCornerShape(cornerRadius),
         color = bgColor,
         border = borderColor?.let { BorderStroke(1.dp, it) }

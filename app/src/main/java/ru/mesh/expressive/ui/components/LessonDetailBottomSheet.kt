@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -16,8 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButton
@@ -121,7 +120,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.MenuBook,
+                                        imageVector = ReMeshIcons.MenuBook,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(22.dp)
@@ -195,7 +194,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
                                                 Icon(
-                                                    Icons.Default.Assignment,
+                                                    ReMeshIcons.Assignment,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(14.dp),
                                                     tint = MaterialTheme.colorScheme.onErrorContainer
@@ -222,7 +221,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
                                                 Icon(
-                                                    Icons.Default.Schedule,
+                                                    ReMeshIcons.Schedule,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(14.dp),
                                                     tint = MaterialTheme.colorScheme.primary
@@ -249,7 +248,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
                                                 Icon(
-                                                    Icons.Default.MeetingRoom,
+                                                    ReMeshIcons.MeetingRoom,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(14.dp),
                                                     tint = MaterialTheme.colorScheme.secondary
@@ -276,7 +275,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
                                                 Icon(
-                                                    Icons.Default.Person,
+                                                    ReMeshIcons.Person,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(14.dp),
                                                     tint = MaterialTheme.colorScheme.onSecondaryContainer
@@ -319,7 +318,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        Icons.Default.MenuBook,
+                                        ReMeshIcons.MenuBook,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = MaterialTheme.colorScheme.primary
@@ -380,7 +379,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        Icons.Default.EditNote,
+                                        ReMeshIcons.EditNote,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = MaterialTheme.colorScheme.secondary
@@ -401,7 +400,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
-                                                Icons.Default.ChevronRight,
+                                                ReMeshIcons.ChevronRight,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
                                                 tint = MaterialTheme.colorScheme.onSecondaryContainer
@@ -455,7 +454,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.AddAPhoto,
+                                    ReMeshIcons.AddAPhoto,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -487,7 +486,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                     modifier = Modifier.padding(vertical = 2.dp)
                                 ) {
                                     Icon(
-                                        Icons.Default.CheckCircle,
+                                        ReMeshIcons.CheckCircle,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                         tint = ScoreGreen
@@ -532,7 +531,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                     .height(48.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.PhotoLibrary,
+                                    ReMeshIcons.PhotoLibrary,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -563,7 +562,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.CameraAlt,
+                                    ReMeshIcons.CameraAlt,
                                     contentDescription = "Сделать фото",
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -589,7 +588,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                 contentColor = MaterialTheme.colorScheme.error
                             ) {
                                 Icon(
-                                    Icons.Default.BrokenImage,
+                                    ReMeshIcons.BrokenImage,
                                     contentDescription = "Ломанный файл",
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -609,7 +608,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.Quiz,
+                                    ReMeshIcons.Quiz,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.tertiary
@@ -930,7 +929,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.Default.HourglassTop,
+                                ReMeshIcons.HourglassTop,
                                 contentDescription = null,
                                 tint = if (isDark) Color(0xFFFFB74D) else Color(0xFFE65100),
                                 modifier = Modifier.size(28.dp)
@@ -965,7 +964,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                     ) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                Icons.Default.Comment,
+                                ReMeshIcons.Comment,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                                 tint = MaterialTheme.colorScheme.primary
@@ -992,7 +991,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                     ) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                Icons.Default.AccessTime,
+                                ReMeshIcons.AccessTime,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1023,7 +1022,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.PhotoLibrary,
+                                    ReMeshIcons.PhotoLibrary,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -1083,7 +1082,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
                                                 Icon(
-                                                    Icons.Default.InsertDriveFile,
+                                                    ReMeshIcons.InsertDriveFile,
                                                     contentDescription = null,
                                                     tint = MaterialTheme.colorScheme.primary
                                                 )
@@ -1106,7 +1105,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    imageVector = if (isImage) Icons.Default.ZoomIn else Icons.Default.OpenInNew,
+                                                    imageVector = if (isImage) ReMeshIcons.ZoomIn else ReMeshIcons.OpenInNew,
                                                     contentDescription = null,
                                                     tint = Color.White,
                                                     modifier = Modifier.size(16.dp)
@@ -1164,7 +1163,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                                         .statusBarsPadding()
                                         .padding(16.dp)
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                                    Icon(ReMeshIcons.Close, contentDescription = "Закрыть")
                                 }
                             }
                         }
@@ -1182,7 +1181,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.History,
+                                    ReMeshIcons.History,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -1262,7 +1261,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
-                                                imageVector = Icons.Default.ArrowForward,
+                                                imageVector = ReMeshIcons.ArrowForward,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.size(16.dp)

@@ -1,11 +1,9 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
@@ -32,10 +30,10 @@ internal fun DashboardLayoutEditor(encoded: String, onSave: (String) -> Unit, on
                             Checkbox(checked = id in draft.visible, onCheckedChange = { draft = draft.toggle(id) })
                             Text(layoutLabels[id] ?: id, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             IconButton(onClick = { draft = draft.move(id, -1) }, enabled = i > 0) {
-                                Icon(Icons.Default.KeyboardArrowUp, "Выше: ${layoutLabels[id]}")
+                                Icon(ReMeshIcons.KeyboardArrowUp, "Выше: ${layoutLabels[id]}")
                             }
                             IconButton(onClick = { draft = draft.move(id, 1) }, enabled = i < draft.order.lastIndex) {
-                                Icon(Icons.Default.KeyboardArrowDown, "Ниже: ${layoutLabels[id]}")
+                                Icon(ReMeshIcons.KeyboardArrowDown, "Ниже: ${layoutLabels[id]}")
                             }
                         }
                     }

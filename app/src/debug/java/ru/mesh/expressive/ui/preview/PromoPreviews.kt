@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.preview
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -20,17 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Grade
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -161,7 +151,7 @@ fun PromoCdzTopBarPreview() {
                 },
                 navigationIcon = {
                     ExpressiveIconButton(tooltipText = "Закрыть", onClick = {}) {
-                        Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                        Icon(ReMeshIcons.Close, contentDescription = "Закрыть")
                     }
                 },
                 actions = {
@@ -169,10 +159,10 @@ fun PromoCdzTopBarPreview() {
                         AiCopyTasksIcon()
                     }
                     ExpressiveIconButton(tooltipText = "Обновить", onClick = {}) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                        Icon(ReMeshIcons.Refresh, contentDescription = "Обновить")
                     }
                     ExpressiveIconButton(tooltipText = "В браузере", onClick = {}) {
-                        Icon(Icons.Default.OpenInBrowser, contentDescription = "В браузере")
+                        Icon(ReMeshIcons.OpenInBrowser, contentDescription = "В браузере")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -580,7 +570,7 @@ fun PromoMealsPinkPreview() {
                                     )
                                 }
                                 Icon(
-                                    imageVector = Icons.Default.CreditCard,
+                                    imageVector = ReMeshIcons.CreditCard,
                                     contentDescription = null,
                                     tint = Color(0xFF70C5FF),
                                     modifier = Modifier.size(36.dp)
@@ -601,7 +591,7 @@ fun PromoMealsPinkPreview() {
                                 shape = PillShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF70C5FF), contentColor = Color(0xFF062742))
                             ) {
-                                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(imageVector = ReMeshIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.size(8.dp))
                                 Text("Пополнить через MosPay (СБП)", fontWeight = FontWeight.Bold)
                             }
@@ -622,7 +612,7 @@ fun PromoMealsPinkPreview() {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                                Icon(ReMeshIcons.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                                 Spacer(modifier = Modifier.size(12.dp))
                                 Column {
                                     Text("Горячее школьное питание", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

@@ -1,5 +1,6 @@
 package ru.mesh.expressive
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
@@ -22,10 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.*
@@ -61,7 +58,8 @@ import ru.mesh.expressive.data.repository.MeshRepository
 import ru.mesh.expressive.ui.components.TokenRefreshOverlay
 import ru.mesh.expressive.ui.components.ReAuthDialog
 
-import ru.mesh.expressive.ui.components.expressiveBounceClick
+import ru.mesh.expressive.ui.components.reMeshMotionEnabled
+import ru.mesh.expressive.ui.components.reMeshTween
 import ru.mesh.expressive.ui.screens.*
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
@@ -347,11 +345,16 @@ fun MeshMainApp(
         }
     }
 
+    val appMotion = reMeshMotionEnabled()
     var pagerTab by remember(pagerState) { mutableStateOf(currentTab) }
     LaunchedEffect(currentTab, pagerState) {
         val targetIndex = dockTabs.indexOf(currentTab)
         if (targetIndex >= 0 && pagerState.settledPage != targetIndex) {
-            pagerState.scrollToPage(targetIndex)
+            if (appMotion && pagerTab in dockTabs) {
+                pagerState.animateScrollToPage(targetIndex, animationSpec = reMeshTween(260))
+            } else {
+                pagerState.scrollToPage(targetIndex)
+            }
         }
         pagerTab = currentTab
     }
@@ -375,27 +378,27 @@ fun MeshMainApp(
 
     val schoolServices = remember(dockTabs) {
         val shortcuts = (defaultDockTabs + MainTab.TOMORROW).filterNot(dockTabs::contains).map {
-            DrawerEntry(it, dockLabels.getValue(it), dockIcons(it).first)
+            DrawerEntry(it, dockLabels.getValue(it), dockIcon(it))
         }
         shortcuts + listOf(
-            DrawerEntry(MainTab.MEALS, "Питание «Москвёнок»", Icons.Default.Restaurant),
-            DrawerEntry(MainTab.ATTENDANCE, "Посещаемость и ЕМИАС", Icons.Default.CheckCircle),
-            DrawerEntry(MainTab.CLASSMATES, "Мой класс", Icons.Default.Groups)
+            DrawerEntry(MainTab.MEALS, "Питание «Москвёнок»", ReMeshIcons.Restaurant),
+            DrawerEntry(MainTab.ATTENDANCE, "Посещаемость и ЕМИАС", ReMeshIcons.CheckCircle),
+            DrawerEntry(MainTab.CLASSMATES, "Мой класс", ReMeshIcons.Groups)
         )
     }
 
     val achievementServices = remember {
         listOf(
-            DrawerEntry(MainTab.PORTFOLIO, "Портфолио и Экзамены", Icons.Default.MilitaryTech),
-            DrawerEntry(MainTab.GIFTS, "Подарки и Звёзды", Icons.Default.CardGiftcard),
-            DrawerEntry(MainTab.RATING, "Рейтинг успеваемости", Icons.Default.EmojiEvents)
+            DrawerEntry(MainTab.PORTFOLIO, "Портфолио и Экзамены", ReMeshIcons.MilitaryTech),
+            DrawerEntry(MainTab.GIFTS, "Подарки и Звёзды", ReMeshIcons.CardGiftcard),
+            DrawerEntry(MainTab.RATING, "Рейтинг успеваемости", ReMeshIcons.EmojiEvents)
         )
     }
 
     val systemServices = remember(viewModel.isLoggedIn) {
         listOf(
-            DrawerEntry(MainTab.SETTINGS, "Настройки", Icons.Default.Settings),
-            DrawerEntry(MainTab.AUTH, if (viewModel.isLoggedIn) "Сменить аккаунт" else "Вход mos.ru", Icons.Default.AccountCircle)
+            DrawerEntry(MainTab.SETTINGS, "Настройки", ReMeshIcons.Settings),
+            DrawerEntry(MainTab.AUTH, if (viewModel.isLoggedIn) "Сменить аккаунт" else "Вход mos.ru", ReMeshIcons.AccountCircle)
         )
     }
 
@@ -492,7 +495,7 @@ fun MeshMainApp(
                                     },
                                     navigationIcon = {
                                         IconButton(onClick = {}) {
-                                            Icon(Icons.Default.Menu, contentDescription = null)
+                                            Icon(ReMeshIcons.Menu, contentDescription = null)
                                         }
                                     },
                                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -860,7 +863,7 @@ fun MeshMainApp(
                                     onClick = { coroutineScope.launch { drawerState.open() } },
                                     modifier = Modifier.onGloballyPositioned { menuTargetRect = it.boundsInRoot() }
                                 ) {
-                                    Icon(Icons.Default.Menu, contentDescription = "Меню")
+                                    Icon(ReMeshIcons.Menu, contentDescription = "Меню")
                                 }
                             },
                             actions = {
@@ -876,7 +879,7 @@ fun MeshMainApp(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
-                                                Icons.Default.CloudOff,
+                                                ReMeshIcons.CloudOff,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(13.dp),
                                                 tint = MaterialTheme.colorScheme.onErrorContainer
@@ -893,7 +896,7 @@ fun MeshMainApp(
 
                                 if (currentTab != MainTab.DIARY_TOOLS) {
                                     IconButton(onClick = { viewModel.openDiaryTools(0) }) {
-                                        Icon(Icons.Default.Search, contentDescription = "Поиск и учебные инструменты")
+                                        Icon(ReMeshIcons.Search, contentDescription = "Поиск и учебные инструменты")
                                     }
                                 }
                                 IconButton(
@@ -924,7 +927,7 @@ fun MeshMainApp(
                                             )
                                         } else {
                                             Icon(
-                                                imageVector = Icons.Default.AccountCircle,
+                                                imageVector = ReMeshIcons.AccountCircle,
                                                 contentDescription = "Профиль",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(26.dp)
@@ -966,30 +969,33 @@ fun MeshMainApp(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                if (currentTab in dockTabs) {
-                    HorizontalPager(
-                        state = pagerState,
-                        userScrollEnabled = uiOptions[UiOption.DOCK_SWIPE] == 0 &&
-                            (currentTab != MainTab.MARKS || marksMode != MarksViewMode.BY_DATE),
-                        beyondBoundsPageCount = 1,
-                        key = { dockTabs[it].name },
-                        modifier = Modifier.fillMaxSize()
-                    ) { page ->
-                        TabScreenContent(dockTabs[page], viewModel, isMonetEnabled, onToggleMonet)
-                    }
-                } else {
-                    AnimatedContent(
-                        targetState = currentTab,
-                        transitionSpec = {
-                            if (glassMotion) {
-                                (fadeIn(tween(260)) + scaleIn(tween(320), initialScale = 0.97f)) togetherWith
-                                    (fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 1.015f))
-                            } else {
-                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-                            }
-                        },
-                        label = "SecondaryScreen"
-                    ) { tab ->
+                AnimatedContent(
+                    targetState = currentTab.takeUnless(dockTabs::contains),
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        if (appMotion) {
+                            val distance = if (glassMotion) 16.dp else 10.dp
+                            val offset = with(density) { distance.roundToPx() }
+                            (fadeIn(reMeshTween(230)) + slideInVertically(reMeshTween(270)) { offset }) togetherWith
+                                fadeOut(reMeshTween(155))
+                        } else {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        }
+                    },
+                    label = "ReMeshScreen"
+                ) { tab ->
+                    if (tab == null) {
+                        HorizontalPager(
+                            state = pagerState,
+                            userScrollEnabled = currentTab == pagerTab && currentTab in dockTabs && uiOptions[UiOption.DOCK_SWIPE] == 0 &&
+                                (currentTab != MainTab.MARKS || marksMode != MarksViewMode.BY_DATE),
+                            beyondBoundsPageCount = 1,
+                            key = { dockTabs[it].name },
+                            modifier = Modifier.fillMaxSize()
+                        ) { page ->
+                            TabScreenContent(dockTabs[page], viewModel, isMonetEnabled, onToggleMonet)
+                        }
+                    } else {
                         TabScreenContent(tab, viewModel, isMonetEnabled, onToggleMonet)
                     }
                 }
@@ -1238,18 +1244,18 @@ fun DrawerMenuItem(
     )
 }
 
-private fun dockIcons(tab: MainTab): Pair<ImageVector, ImageVector> = when (tab) {
-    MainTab.DASHBOARD -> Icons.Filled.Home to Icons.Outlined.Home
-    MainTab.SCHEDULE -> Icons.Filled.CalendarToday to Icons.Outlined.CalendarToday
-    MainTab.TOMORROW -> Icons.Filled.EventAvailable to Icons.Outlined.EventAvailable
-    MainTab.HOMEWORK -> Icons.Filled.EditNote to Icons.Outlined.EditNote
-    MainTab.MARKS -> Icons.Filled.Grade to Icons.Outlined.Grade
-    MainTab.DIARY_TOOLS -> Icons.Filled.Search to Icons.Outlined.Search
-    MainTab.ATTENDANCE -> Icons.Filled.CheckCircle to Icons.Outlined.CheckCircle
-    MainTab.PORTFOLIO -> Icons.Filled.MilitaryTech to Icons.Outlined.MilitaryTech
-    MainTab.MEALS -> Icons.Filled.Restaurant to Icons.Outlined.Restaurant
-    MainTab.SETTINGS -> Icons.Filled.Settings to Icons.Outlined.Settings
-    else -> Icons.Filled.MoreHoriz to Icons.Outlined.MoreHoriz
+private fun dockIcon(tab: MainTab): ImageVector = when (tab) {
+    MainTab.DASHBOARD -> ReMeshIcons.Home
+    MainTab.SCHEDULE -> ReMeshIcons.CalendarToday
+    MainTab.TOMORROW -> ReMeshIcons.EventAvailable
+    MainTab.HOMEWORK -> ReMeshIcons.EditNote
+    MainTab.MARKS -> ReMeshIcons.Grade
+    MainTab.DIARY_TOOLS -> ReMeshIcons.Search
+    MainTab.ATTENDANCE -> ReMeshIcons.CheckCircle
+    MainTab.PORTFOLIO -> ReMeshIcons.MilitaryTech
+    MainTab.MEALS -> ReMeshIcons.Restaurant
+    MainTab.SETTINGS -> ReMeshIcons.Settings
+    else -> ReMeshIcons.MoreHoriz
 }
 
 @Composable
@@ -1260,7 +1266,7 @@ fun ExpressiveFloatingDock(
     onOpenMenu: (() -> Unit)? = null,
     dockTabs: List<MainTab> = defaultDockTabs
 ) {
-    val tabs = remember(dockTabs) { dockTabs.map { Triple(it, dockIcons(it), dockLabels.getValue(it)) } }
+    val tabs = remember(dockTabs) { dockTabs.map { Triple(it, dockIcon(it), dockLabels.getValue(it)) } }
     val uiOptions = LocalUiCustomization.current
     val panelStyle = uiOptions[UiOption.DOCK_APPEARANCE]
     val dockShape = if (panelStyle == 1) MaterialTheme.shapes.medium else MaterialTheme.shapes.extraLarge
@@ -1273,14 +1279,18 @@ fun ExpressiveFloatingDock(
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current && panelStyle != 2) LocalMeshGlassOpacity.current else 1f),
         tonalElevation = 0.dp
     ) {
-        tabs.forEach { (tab, icons, label) ->
+        tabs.forEach { (tab, image, label) ->
             val selected = currentTab == tab
+            val animate = reMeshMotionEnabled()
+            val iconScale by animateFloatAsState(if (selected) 1.08f else 1f,
+                animationSpec = reMeshTween(205, animate), label = "dockIconScale")
             NavigationBarItem(
                 selected = selected,
                 onClick = { onTabSelected(tab) },
                 icon = {
                     Icon(
-                        imageVector = if (selected) icons.first else icons.second,
+                        imageVector = image,
+                        modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                         contentDescription = if (labels != 0) label else null
                     )
                 },
@@ -1301,7 +1311,7 @@ fun ExpressiveFloatingDock(
             NavigationBarItem(
                 selected = tabs.none { it.first == currentTab },
                 onClick = onOpenMenu,
-                icon = { Icon(Icons.Default.MoreHoriz, contentDescription = if (labels != 0) "Ещё" else null) },
+                icon = { Icon(ReMeshIcons.MoreHoriz, contentDescription = if (labels != 0) "Ещё" else null) },
                 label = if (labels == 2) null else ({ Text("Ещё") }), alwaysShowLabel = labels == 0,
                 colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)
             )
@@ -1375,16 +1385,16 @@ fun ExpressiveDockRedesignPreview() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Filled.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                                    Icon(ReMeshIcons.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
                                     Text("Расписание", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                             }
                             IconButton(onClick = {}) {
-                                Icon(Icons.Outlined.Home, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(ReMeshIcons.Home, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Box {
                                 IconButton(onClick = {}) {
-                                    Icon(Icons.Outlined.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(ReMeshIcons.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -1396,7 +1406,7 @@ fun ExpressiveDockRedesignPreview() {
                                 )
                             }
                             IconButton(onClick = {}) {
-                                Icon(Icons.Outlined.Grade, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(ReMeshIcons.Grade, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -1426,10 +1436,10 @@ fun ExpressiveDockRedesignPreview() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val items = listOf(
-                                Triple("Главная", Icons.Outlined.Home, false),
-                                Triple("Уроки", Icons.Filled.CalendarToday, true),
-                                Triple("ДЗ", Icons.Outlined.EditNote, false),
-                                Triple("Оценки", Icons.Outlined.Grade, false)
+                                Triple("Главная", ReMeshIcons.Home, false),
+                                Triple("Уроки", ReMeshIcons.CalendarToday, true),
+                                Triple("ДЗ", ReMeshIcons.EditNote, false),
+                                Triple("Оценки", ReMeshIcons.Grade, false)
                             )
                             items.forEach { (label, icon, active) ->
                                 Column(
@@ -1488,7 +1498,7 @@ fun ExpressiveDockRedesignPreview() {
                             color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.Home, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                                Icon(ReMeshIcons.Home, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                             }
                         }
                         // Активный таб — полная пилюля в primary + onPrimary (расширенный)
@@ -1505,7 +1515,7 @@ fun ExpressiveDockRedesignPreview() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Filled.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
+                                Icon(ReMeshIcons.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Уроки", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary, maxLines = 1)
                             }
@@ -1519,7 +1529,7 @@ fun ExpressiveDockRedesignPreview() {
                             color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                                Icon(ReMeshIcons.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.error,
@@ -1543,7 +1553,7 @@ fun ExpressiveDockRedesignPreview() {
                             color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.Grade, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                                Icon(ReMeshIcons.Grade, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                             }
                         }
                     }

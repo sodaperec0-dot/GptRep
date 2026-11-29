@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -20,11 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButton
@@ -222,7 +218,7 @@ fun SettingsScreen(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.PhotoCamera,
+                                        imageVector = ReMeshIcons.PhotoCamera,
                                         contentDescription = "Сменить аватар",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(12.dp)
@@ -267,7 +263,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
-                                imageVector = if (viewModel.isLoggedIn) Icons.AutoMirrored.Filled.Logout else Icons.AutoMirrored.Filled.Login,
+                                imageVector = if (viewModel.isLoggedIn) ReMeshIcons.Logout else ReMeshIcons.Login,
                                 contentDescription = if (viewModel.isLoggedIn) "Выйти" else "Войти",
                                 modifier = Modifier.size(20.dp)
                             )
@@ -296,7 +292,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            Icon(ReMeshIcons.PhotoCamera, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Аватар", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
@@ -314,7 +310,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                Icon(ReMeshIcons.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Класс", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
@@ -331,7 +327,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                Icon(ReMeshIcons.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Токен", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
@@ -348,11 +344,11 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Внешний вид и интерфейс")
-                SettingsActionRow(icon = Icons.Default.Palette, title = "Кастомизация",
+                SettingsActionRow(icon = ReMeshIcons.Palette, title = "Кастомизация",
                     subtitle = "Цвет, текст, карточки, панель, движение и виджет", onClick = { showCustomization = true })
-                SettingsActionRow(icon = Icons.Default.Home, title = "Настроить главную", subtitle = "Порядок и видимость блоков", onClick = { showDashboardEditor = true })
+                SettingsActionRow(icon = ReMeshIcons.Home, title = "Настроить главную", subtitle = "Порядок и видимость блоков", onClick = { showDashboardEditor = true })
                 SettingsActionRow(
-                    icon = Icons.Default.Widgets, title = "Добавить виджет",
+                    icon = ReMeshIcons.Widgets, title = "Добавить виджет",
                     subtitle = "Следующий урок на главном экране Android",
                     onClick = {
                         val manager = android.appwidget.AppWidgetManager.getInstance(context)
@@ -362,9 +358,9 @@ fun SettingsScreen(
                         }
                     }
                 )
-                SettingsActionRow(icon = Icons.Default.Menu, title = "Настроить нижнюю панель", subtitle = "Порядок и выбор вкладок", onClick = { showDockEditor = true })
+                SettingsActionRow(icon = ReMeshIcons.Menu, title = "Настроить нижнюю панель", subtitle = "Порядок и выбор вкладок", onClick = { showDockEditor = true })
                 SettingsToggleRow(
-                    icon = Icons.Default.OpenInFull,
+                    icon = ReMeshIcons.OpenInFull,
                     title = "Детали на весь экран",
                     subtitle = "Открывать уроки, задания и оценки отдельным экраном",
                     isChecked = fullScreenDetails,
@@ -391,7 +387,7 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 1, count = 7) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingsIconBadge(icon = Icons.Default.DarkMode)
+                        SettingsIconBadge(icon = ReMeshIcons.DarkMode)
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text("Тема оформления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -413,7 +409,7 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 2, count = 7) {
                     SettingsToggleRow(
-                        icon = Icons.Default.Contrast,
+                        icon = ReMeshIcons.Contrast,
                         title = "AMOLED чёрный",
                         subtitle = "Чистый чёрный фон (#000000) для OLED-экранов в тёмной теме",
                         isChecked = isAmoledDark,
@@ -422,7 +418,7 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 3, count = 7) {
                     SettingsToggleRow(
-                        icon = Icons.Default.Palette,
+                        icon = ReMeshIcons.Palette,
                         title = "Monet Dynamic Color",
                         subtitle = if (classicUiEnabled) "Применяется в режиме Material Expressive" else "Цвета под обои устройства (Material You)",
                         isChecked = isMonetEnabled,
@@ -432,16 +428,16 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 4, count = 7) {
                     SettingsToggleRow(
-                        icon = Icons.Default.TouchApp,
-                        title = "Пружинная физика анимаций",
-                        subtitle = "Эффект упругости Material Expressive при нажатиях",
+                        icon = ReMeshIcons.TouchApp,
+                        title = "Плавные анимации",
+                        subtitle = "Переходы, раскрытие карточек и отклик на нажатие",
                         isChecked = enableSpringPhysics,
                         onCheckedChange = { viewModel.toggleEnableSpringPhysics(it) }
                     )
                 }
                 ExpressiveSegmentedCard(index = 5, count = 7) {
                     SettingsToggleRow(
-                        icon = Icons.Default.Vibration,
+                        icon = ReMeshIcons.Vibration,
                         title = "Тактильный отклик (Вибрация)",
                         subtitle = "Мягкий виброотклик при переключении экранов и действий",
                         isChecked = hapticFeedbackEnabled,
@@ -462,7 +458,7 @@ fun SettingsScreen(
                 SettingsSectionHeader("Навигация и экран запуска")
                 ExpressiveSegmentedCard(index = 0, count = 1) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingsIconBadge(icon = Icons.Default.Home)
+                        SettingsIconBadge(icon = ReMeshIcons.Home)
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text("Стартовый экран", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -498,7 +494,7 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Расписание и Задания")
                 SettingsToggleRow(
-                    icon = Icons.Default.Schedule,
+                    icon = ReMeshIcons.Schedule,
                     title = "Шкала учебного дня",
                     subtitle = "Время начала, перемены и текущий урок",
                     isChecked = scheduleTimeline,
@@ -506,7 +502,7 @@ fun SettingsScreen(
                 )
                 ExpressiveSegmentedCard(index = 0, count = 4) {
                     SettingsToggleRow(
-                        icon = Icons.Default.ViewAgenda,
+                        icon = ReMeshIcons.ViewAgenda,
                         title = "Компактный вид расписания",
                         subtitle = "Уменьшенные карточки уроков для плотного отображения",
                         isChecked = isCompactSchedule,
@@ -515,7 +511,7 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 1, count = 4) {
                     SettingsToggleRow(
-                        icon = Icons.Default.EventBusy,
+                        icon = ReMeshIcons.EventBusy,
                         title = "Скрывать пустые дни",
                         subtitle = "Не показывать в полоске дни без запланированных уроков",
                         isChecked = hideEmptyScheduleDays,
@@ -524,7 +520,7 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 2, count = 4) {
                     SettingsToggleRow(
-                        icon = Icons.Default.FilterListOff,
+                        icon = ReMeshIcons.FilterListOff,
                         title = "Скрывать кружки и внеурочку",
                         subtitle = "Скрыть доп. образование (AE) и внеурочную деятельность (EC)",
                         isChecked = hideExtraActivities,
@@ -533,7 +529,7 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 3, count = 4) {
                     SettingsToggleRow(
-                        icon = Icons.Default.CheckCircleOutline,
+                        icon = ReMeshIcons.CheckCircleOutline,
                         title = "Скрывать сделанную домашку",
                         subtitle = "Не показывать уже выполненные домашние задания в списке",
                         isChecked = hideCompletedHomework,
@@ -549,7 +545,7 @@ fun SettingsScreen(
                 SettingsSectionHeader("Оценки и Цели успеваемости")
                 ExpressiveSegmentedCard(index = 0, count = 3) {
                     SettingsToggleRow(
-                        icon = Icons.Default.Calculate,
+                        icon = ReMeshIcons.Calculate,
                         title = "Средневзвешенный балл",
                         subtitle = "Учитывать коэффициенты веса контрольных и экзаменов",
                         isChecked = showWeightedGpa,
@@ -559,7 +555,7 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 1, count = 3) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingsIconBadge(icon = Icons.Default.CalendarMonth)
+                        SettingsIconBadge(icon = ReMeshIcons.CalendarMonth)
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text("Оценочные периоды", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -592,7 +588,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SettingsIconBadge(icon = Icons.Default.Grade)
+                            SettingsIconBadge(icon = ReMeshIcons.Grade)
                             Spacer(modifier = Modifier.width(14.dp))
                             Text("Целевой средний балл", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
@@ -619,7 +615,7 @@ fun SettingsScreen(
                 SettingsSectionHeader("Звезды и Автоматизация")
                 ExpressiveSegmentedCard(index = 0, count = 2) {
                     SettingsToggleRow(
-                        icon = Icons.Default.Star,
+                        icon = ReMeshIcons.Star,
                         title = "Режим бесконечных звезд",
                         subtitle = "Разблокирует все визуальные награды профиля (Dev)",
                         isChecked = gamification.infiniteStarsOverride,
@@ -628,7 +624,7 @@ fun SettingsScreen(
                 }
                 ExpressiveSegmentedCard(index = 1, count = 2) {
                     SettingsToggleRow(
-                        icon = Icons.Default.CheckCircleOutline,
+                        icon = ReMeshIcons.CheckCircleOutline,
                         title = "Скрывать сданные задания",
                         subtitle = "Оставлять в списке только активные задания за звезды",
                         isChecked = hideCompletedQuests,
@@ -647,7 +643,7 @@ fun SettingsScreen(
                 SettingsSectionHeader("Уведомления об оценках")
                 ExpressiveSegmentedCard(index = 0, count = 1) {
                     SettingsToggleRow(
-                        icon = Icons.Default.NotificationsActive,
+                        icon = ReMeshIcons.NotificationsActive,
                         title = "Уведомления об оценках",
                         subtitle = "Фоновый мониторинг выставления, исправлений и точек",
                         isChecked = notifyConfig.enabled,
@@ -672,7 +668,7 @@ fun SettingsScreen(
                     SettingsSectionHeader("События")
                     ExpressiveSegmentedCard(index = 0, count = 6) {
                         SettingsToggleRow(
-                            icon = Icons.Default.AddTask,
+                            icon = ReMeshIcons.AddTask,
                             title = "Новые оценки",
                             subtitle = "При выставлении новой оценки в журнал",
                             isChecked = notifyConfig.notifyNew,
@@ -681,7 +677,7 @@ fun SettingsScreen(
                     }
                     ExpressiveSegmentedCard(index = 1, count = 6) {
                         SettingsToggleRow(
-                            icon = Icons.Default.EditNote,
+                            icon = ReMeshIcons.EditNote,
                             title = "Исправления и изменения",
                             subtitle = "Когда оценка изменена или закрыта точка (2. → 5*)",
                             isChecked = notifyConfig.notifyChanged,
@@ -690,7 +686,7 @@ fun SettingsScreen(
                     }
                     ExpressiveSegmentedCard(index = 2, count = 6) {
                         SettingsToggleRow(
-                            icon = Icons.Default.FiberManualRecord,
+                            icon = ReMeshIcons.FiberManualRecord,
                             title = "Выставление точки",
                             subtitle = "Уведомлять о новой точке и дате её сдачи",
                             isChecked = notifyConfig.notifyPoint,
@@ -699,7 +695,7 @@ fun SettingsScreen(
                     }
                     ExpressiveSegmentedCard(index = 3, count = 6) {
                         SettingsToggleRow(
-                            icon = Icons.Default.Alarm,
+                            icon = ReMeshIcons.Alarm,
                             title = "Истекающие точки",
                             subtitle = "Напоминание за 2 дня до дедлайна сдачи",
                             isChecked = notifyConfig.notifyPointExpiring,
@@ -708,7 +704,7 @@ fun SettingsScreen(
                     }
                     ExpressiveSegmentedCard(index = 4, count = 6) {
                         SettingsToggleRow(
-                            icon = Icons.Default.Verified,
+                            icon = ReMeshIcons.Verified,
                             title = "Итоговые оценки",
                             subtitle = "При выставлении оценки за четверть или год",
                             isChecked = notifyConfig.notifyFinal,
@@ -717,7 +713,7 @@ fun SettingsScreen(
                     }
                     ExpressiveSegmentedCard(index = 5, count = 6) {
                         SettingsToggleRow(
-                            icon = Icons.Default.Cake,
+                            icon = ReMeshIcons.Cake,
                             title = "Дни рождения одноклассников",
                             subtitle = "Уведомлять в день рождения учеников класса",
                             isChecked = notifyConfig.notifyBirthdays,
@@ -766,7 +762,7 @@ fun SettingsScreen(
                     SettingsSectionHeader("Формат и расписание")
                     ExpressiveSegmentedCard(index = 0, count = 5) {
                         SettingsToggleRow(
-                            icon = Icons.Default.Subject,
+                            icon = ReMeshIcons.Subject,
                             title = "Детали работы и вес",
                             subtitle = "Показывать форму контроля, тему и вес оценки",
                             isChecked = notifyConfig.showDetails,
@@ -775,7 +771,7 @@ fun SettingsScreen(
                     }
                     ExpressiveSegmentedCard(index = 1, count = 5) {
                         SettingsToggleRow(
-                            icon = Icons.Default.TrendingUp,
+                            icon = ReMeshIcons.TrendingUp,
                             title = "Сдвиг среднего балла",
                             subtitle = "Показывать изменение балла предмета (4.33 → 4.50)",
                             isChecked = notifyConfig.showGpaDelta,
@@ -784,7 +780,7 @@ fun SettingsScreen(
                     }
                     ExpressiveSegmentedCard(index = 2, count = 5) {
                         SettingsToggleRow(
-                            icon = Icons.Default.NightsStay,
+                            icon = ReMeshIcons.NightsStay,
                             title = "Тихие часы (22:00 – 08:00)",
                             subtitle = "Не присылать уведомления ночью",
                             isChecked = notifyConfig.quietHours,
@@ -827,7 +823,7 @@ fun SettingsScreen(
                             shape = PillShape,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(ReMeshIcons.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Отправить тестовое уведомление")
                         }
@@ -844,11 +840,11 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Обновления и синхронизация")
                 ExpressiveSegmentedCard(index = 0, count = 1) {
-                    SettingsToggleRow(icon = Icons.Default.SystemUpdate, title = "Автоматически скачивать APK", subtitle = "Проверка GptRep при открытии и каждые 30 минут в активном приложении. Android может запросить подтверждение установки.", isChecked = autoDownloadUpdates, onCheckedChange = viewModel::setAutoDownloadUpdates)
+                    SettingsToggleRow(icon = ReMeshIcons.SystemUpdate, title = "Автоматически скачивать APK", subtitle = "Проверка GptRep при открытии и каждые 30 минут в активном приложении. Android может запросить подтверждение установки.", isChecked = autoDownloadUpdates, onCheckedChange = viewModel::setAutoDownloadUpdates)
                 }
                 ExpressiveSegmentedCard(index = 0, count = 2) {
                     SettingsActionRow(
-                        icon = Icons.Default.SystemUpdate,
+                        icon = ReMeshIcons.SystemUpdate,
                         title = if (isCheckingUpdate) "Проверка..." else "Проверить обновления",
                         subtitle = "Свежие сборки и релизы на GitHub",
                         accentIcon = true,
@@ -866,7 +862,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SettingsIconBadge(icon = Icons.Default.Sync)
+                            SettingsIconBadge(icon = ReMeshIcons.Sync)
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text("Период авто-обновления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -893,7 +889,7 @@ fun SettingsScreen(
                         shape = PillShape,
                         enabled = !isRefreshing
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(ReMeshIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (isRefreshing) "Обновление..." else "Обновить данные сейчас")
                     }
@@ -907,7 +903,7 @@ fun SettingsScreen(
                 SettingsSectionHeader("Помощь")
                 ExpressiveSegmentedCard(index = 0, count = 1) {
                     SettingsActionRow(
-                        icon = Icons.Default.School,
+                        icon = ReMeshIcons.School,
                         title = "Обучение и подсказки",
                         subtitle = "Пройти интерактивный гид по приложению заново",
                         onClick = {
@@ -926,7 +922,7 @@ fun SettingsScreen(
                 SettingsSectionHeader("Система")
                 ExpressiveSegmentedCard(index = 0, count = 4) {
                     SettingsToggleRow(
-                        icon = Icons.Default.VpnLock,
+                        icon = ReMeshIcons.VpnLock,
                         title = "Обход VPN для МЭШ",
                         subtitle = "Пускать запросы напрямую, чтобы МЭШ и Госуслуги работали при включённом VPN",
                         isChecked = bypassVpnForNetwork,
@@ -955,7 +951,7 @@ fun SettingsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.BugReport,
+                                    imageVector = ReMeshIcons.BugReport,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.size(20.dp)
@@ -1010,7 +1006,7 @@ fun SettingsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.DeleteSweep,
+                                    imageVector = ReMeshIcons.DeleteSweep,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.size(20.dp)
@@ -1073,7 +1069,7 @@ fun SettingsScreen(
     if (showClassInfoDialog) {
         AlertDialog(
             onDismissRequest = { showClassInfoDialog = false },
-            icon = { Icon(Icons.Default.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
+            icon = { Icon(ReMeshIcons.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
             title = { Text("Параметры класса", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1107,7 +1103,7 @@ fun SettingsScreen(
         val token = viewModel.currentAuthToken.orEmpty()
         AlertDialog(
             onDismissRequest = { showTokenDialog = false },
-            icon = { Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
+            icon = { Icon(ReMeshIcons.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
             title = { Text("Активный токен МЭШ", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
@@ -1136,7 +1132,7 @@ fun SettingsScreen(
                     },
                     shape = PillShape
                 ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(ReMeshIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Скопировать")
                 }
@@ -1152,7 +1148,7 @@ fun SettingsScreen(
     if (showResetConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp)) },
+            icon = { Icon(ReMeshIcons.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp)) },
             title = { Text("Сбросить данные?", fontWeight = FontWeight.Bold) },
             text = { Text("Вы выйдете из аккаунта, а локальные настройки и кэш будут полностью удалены.") },
             confirmButton = {
@@ -1180,7 +1176,7 @@ fun SettingsScreen(
             onDismissRequest = { if (!isAvatarLoading) showAvatarDialog = false },
             icon = {
                 Icon(
-                    imageVector = Icons.Default.Face,
+                    imageVector = ReMeshIcons.Face,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp)
@@ -1262,7 +1258,7 @@ fun SettingsScreen(
                         enabled = !isAvatarLoading
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PhotoCamera,
+                            imageVector = ReMeshIcons.PhotoCamera,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1287,7 +1283,7 @@ fun SettingsScreen(
                             enabled = !isAvatarLoading
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DeleteOutline,
+                                imageVector = ReMeshIcons.DeleteOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1385,7 +1381,7 @@ private fun SnowSettingsCard(
 
     ExpressiveSegmentedCard(index = index, count = count) {
         SettingsToggleRow(
-            icon = Icons.Default.AcUnit,
+            icon = ReMeshIcons.AcUnit,
             title = "Снегопад",
             subtitle = "Атмосферный снег в оформлении интерфейса",
             isChecked = isSnowEnabled,
@@ -1428,7 +1424,7 @@ private fun SnowSettingsCard(
                     selectedItem = selectedShapeOption,
                     onItemSelected = { viewModel.setSnowShape(it.first) },
                     label = { it.second },
-                    icon = { if (it.first == "SNOWFLAKE") Icons.Default.AcUnit else Icons.Default.Circle },
+                    icon = { if (it.first == "SNOWFLAKE") ReMeshIcons.AcUnit else ReMeshIcons.Circle },
                     showCheckmark = true,
                     scrollable = false
                 )
@@ -1482,7 +1478,7 @@ private fun SnowSettingsCard(
                     exit = fadeOut() + shrinkVertically()
                 ) {
                     SettingsToggleRow(
-                        icon = Icons.Default.Layers,
+                        icon = ReMeshIcons.Layers,
                         title = "Перекрывать карточки",
                         subtitle = "Деликатный полупрозрачный слой поверх интерфейса",
                         isChecked = snowOverCards,
@@ -1619,7 +1615,7 @@ private fun SettingsActionRow(
             }
         }
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+            imageVector = ReMeshIcons.ArrowForward,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
@@ -1767,7 +1763,7 @@ fun SettingsRedesignGreenMonetPreview() {
                             )
                         }
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            imageVector = ReMeshIcons.ArrowForward,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -1796,7 +1792,7 @@ fun SettingsRedesignGreenMonetPreview() {
                                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    Icon(ReMeshIcons.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                 }
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column {
@@ -1817,7 +1813,7 @@ fun SettingsRedesignGreenMonetPreview() {
                     }
                     ExpressiveSegmentedToggleRow(
                         index = 1, count = 4,
-                        icon = Icons.Default.Palette,
+                        icon = ReMeshIcons.Palette,
                         title = "Monet Dynamic Color",
                         subtitle = "Цвета под обои устройства",
                         isChecked = true,
@@ -1825,14 +1821,14 @@ fun SettingsRedesignGreenMonetPreview() {
                     )
                     ExpressiveSegmentedToggleRow(
                         index = 2, count = 4,
-                        icon = Icons.Default.Contrast,
+                        icon = ReMeshIcons.Contrast,
                         title = "AMOLED чёрный",
                         subtitle = "Чистый чёрный фон (#000000)",
                         isChecked = false
                     )
                     ExpressiveSegmentedToggleRow(
                         index = 3, count = 4,
-                        icon = Icons.Default.TouchApp,
+                        icon = ReMeshIcons.TouchApp,
                         title = "Пружинная физика",
                         subtitle = "Упругие переходы Material Expressive",
                         isChecked = true
@@ -1849,7 +1845,7 @@ fun SettingsRedesignGreenMonetPreview() {
                     )
                     ExpressiveSegmentedToggleRow(
                         index = 0, count = 2,
-                        icon = Icons.Default.NotificationsActive,
+                        icon = ReMeshIcons.NotificationsActive,
                         title = "Уведомления об оценках",
                         subtitle = "Мгновенный пуш о новых баллах",
                         isChecked = true,
@@ -1857,7 +1853,7 @@ fun SettingsRedesignGreenMonetPreview() {
                     )
                     ExpressiveSegmentedToggleRow(
                         index = 1, count = 2,
-                        icon = Icons.Default.Calculate,
+                        icon = ReMeshIcons.Calculate,
                         title = "Учитывать просроченные точки",
                         subtitle = "Строгий расчёт GPA по формуле МЭШ",
                         isChecked = true

@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.components
 
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -9,10 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
 import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
@@ -147,19 +144,19 @@ fun OnboardingGuideOverlay(
             SpotlightGuideStep(
                 title = "Боковое меню",
                 description = "Нажмите на иконку меню в левом верхнем углу, чтобы открыть все разделы: Рейтинг параллели, Мой класс, Посещаемость, Москвёнок (питание) и Настройки.",
-                icon = Icons.Default.Menu,
+                icon = ReMeshIcons.Menu,
                 arrowDirection = ArrowDirection.TOP_LEFT
             ),
             SpotlightGuideStep(
                 title = "Профиль и успеваемость",
                 description = "В правом верхнем углу находится ваш профиль. Здесь можно посмотреть карточку учащегося, средний балл и перейти в настройки.",
-                icon = Icons.Default.AccountCircle,
+                icon = ReMeshIcons.AccountCircle,
                 arrowDirection = ArrowDirection.TOP_RIGHT
             ),
             SpotlightGuideStep(
                 title = "Плавающий Док навигации",
                 description = "Внизу экрана расположен удобный док для быстрого переключения в 1 касание между Главной, Расписанием, ДЗ, Оценками и Подарками.",
-                icon = Icons.Default.Dashboard,
+                icon = ReMeshIcons.Dashboard,
                 arrowDirection = ArrowDirection.BOTTOM_CENTER
             )
         )
@@ -447,7 +444,7 @@ fun OnboardingGuideOverlay(
                                     shape = PillShape,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Icon(ReMeshIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Назад", style = MaterialTheme.typography.labelMedium)
                                 }
@@ -467,7 +464,7 @@ fun OnboardingGuideOverlay(
                                 Text(if (isLastStep) "Готово" else "Далее", style = MaterialTheme.typography.labelMedium)
                                 if (!isLastStep) {
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Icon(ReMeshIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp))
                                 }
                             }
                         }

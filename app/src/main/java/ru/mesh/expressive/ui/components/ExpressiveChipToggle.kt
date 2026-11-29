@@ -2,7 +2,6 @@ package ru.mesh.expressive.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -41,6 +40,7 @@ fun <T> ExpressiveChipSegmentedToggle(
     label: (T) -> String,
     icon: ((T) -> ImageVector)? = null
 ) {
+    val animate = reMeshMotionEnabled()
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticFeedbackEnabled.current
     val density = LocalDensity.current
@@ -73,13 +73,13 @@ fun <T> ExpressiveChipSegmentedToggle(
                 launch {
                     animLeft.animateTo(
                         targetValue = targetLeft,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 450f)
+                        animationSpec = reMeshTween(235, animate)
                     )
                 }
                 launch {
                     animWidth.animateTo(
                         targetValue = targetWidth,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 450f)
+                        animationSpec = reMeshTween(235, animate)
                     )
                 }
             }
@@ -111,7 +111,7 @@ fun <T> ExpressiveChipSegmentedToggle(
                             coroutineScope.launch {
                                 animLeft.animateTo(
                                     targetValue = targetLeft,
-                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 450f)
+                                    animationSpec = reMeshTween(235, animate)
                                 )
                             }
                         }
@@ -121,7 +121,7 @@ fun <T> ExpressiveChipSegmentedToggle(
                         coroutineScope.launch {
                             animLeft.animateTo(
                                 targetValue = targetLeft,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 450f)
+                                animationSpec = reMeshTween(235, animate)
                             )
                         }
                     },
@@ -145,7 +145,7 @@ fun <T> ExpressiveChipSegmentedToggle(
                             coroutineScope.launch {
                                 animWidth.animateTo(
                                     targetValue = targetW,
-                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 450f)
+                                    animationSpec = reMeshTween(235, animate)
                                 )
                             }
                         }
@@ -182,7 +182,7 @@ fun <T> ExpressiveChipSegmentedToggle(
                     val isSelected = index == activeVisualIndex
                     val textColor by animateColorAsState(
                         targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f),
+                        animationSpec = reMeshTween(175, animate),
                         label = "chipTextColor"
                     )
 
