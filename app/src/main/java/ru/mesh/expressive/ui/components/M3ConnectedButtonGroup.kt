@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -62,46 +64,19 @@ fun <T> M3ConnectedButtonGroup(
 ) {
     val haptic = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
-    val isDark = isSystemInDarkTheme()
+    val hapticsEnabled = LocalHapticFeedbackEnabled.current
 
     val itemContent: @Composable (Int, T) -> Unit = { index, item ->
         val isSelected = item == selectedItem
         val isFirst = index == 0
         val isLast = index == items.size - 1
 
-        val shape: Shape = when {
-            items.size == 1 -> RoundedCornerShape(percent = 50)
-            vertical && isFirst -> RoundedCornerShape(
-                topStart = CornerSize(50),
-                topEnd = CornerSize(50),
-                bottomStart = CornerSize(8.dp),
-                bottomEnd = CornerSize(8.dp)
-            )
-            vertical && isLast -> RoundedCornerShape(
-                topStart = CornerSize(8.dp),
-                topEnd = CornerSize(8.dp),
-                bottomStart = CornerSize(50),
-                bottomEnd = CornerSize(50)
-            )
-            isFirst -> RoundedCornerShape(
-                topStart = CornerSize(50),
-                bottomStart = CornerSize(50),
-                topEnd = CornerSize(8.dp),
-                bottomEnd = CornerSize(8.dp)
-            )
-            isLast -> RoundedCornerShape(
-                topStart = CornerSize(8.dp),
-                bottomStart = CornerSize(8.dp),
-                topEnd = CornerSize(50),
-                bottomEnd = CornerSize(50)
-            )
-            else -> RoundedCornerShape(8.dp)
-        }
+        val shape = MaterialTheme.shapes.medium
 
         val containerColor by animateColorAsState(
             targetValue = when {
                 isSelected -> MaterialTheme.colorScheme.primary
-                else -> if (isDark) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh
+                else -> MaterialTheme.colorScheme.surface
             },
             animationSpec = spring(dampingRatio = 0.85f, stiffness = 700f),
             label = "m3_btn_bg"
@@ -119,14 +94,14 @@ fun <T> M3ConnectedButtonGroup(
         Surface(
             onClick = {
                 if (!isSelected) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onItemSelected(item)
                 }
             },
-            modifier = if (vertical) Modifier.fillMaxWidth().height(42.dp) else Modifier.height(40.dp),
+            modifier = (if (vertical) Modifier.fillMaxWidth() else Modifier).heightIn(min = 48.dp).semantics { selected = isSelected },
             shape = shape,
             color = containerColor,
-            border = null
+            border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -175,7 +150,7 @@ fun <T> M3ConnectedButtonGroup(
 
                 Text(
                     text = label(item),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = contentColor,
                     maxLines = 1
@@ -187,7 +162,7 @@ fun <T> M3ConnectedButtonGroup(
     if (vertical) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items.forEachIndexed { index, item ->
                 itemContent(index, item)
@@ -204,7 +179,7 @@ fun <T> M3ConnectedButtonGroup(
 
         Row(
             modifier = modifier.then(rowModifier),
-            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEachIndexed { index, item ->

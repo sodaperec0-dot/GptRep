@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,6 +42,7 @@ fun <T> ExpressiveChipSegmentedToggle(
     icon: ((T) -> ImageVector)? = null
 ) {
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticFeedbackEnabled.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val selectedIndex = items.indexOf(selectedItem).coerceIn(0, (items.size - 1).coerceAtLeast(0))
@@ -84,10 +87,10 @@ fun <T> ExpressiveChipSegmentedToggle(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(20.dp))
             .pointerInput(items, selectedIndex) {
                 detectHorizontalDragGestures(
                     onDragStart = { _ ->
@@ -102,7 +105,7 @@ fun <T> ExpressiveChipSegmentedToggle(
                             coroutineScope.launch {
                                 animLeft.snapTo(dragLeftPx)
                             }
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onItemSelected(items[finalIndex])
                         } else {
                             coroutineScope.launch {
@@ -137,7 +140,7 @@ fun <T> ExpressiveChipSegmentedToggle(
 
                         if (closest != hoveredIndex && closest in items.indices) {
                             hoveredIndex = closest
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val targetW = itemBounds[closest]?.second ?: targetWidth
                             coroutineScope.launch {
                                 animWidth.animateTo(
@@ -165,7 +168,7 @@ fun <T> ExpressiveChipSegmentedToggle(
                         .offset { IntOffset(displayLeft.roundToInt(), 0) }
                         .width(density.run { animWidth.value.toDp() })
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.primary)
                 )
             }
@@ -192,17 +195,19 @@ fun <T> ExpressiveChipSegmentedToggle(
                                     itemBounds[index] = Pair(x, w)
                                 }
                             }
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable(
                                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                indication = null
+                                indication = androidx.compose.foundation.LocalIndication.current
                             ) {
                                 if (selectedIndex != index) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onItemSelected(item)
                                 }
                             }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .semantics { selected = index == selectedIndex }
+                            .heightIn(min = 42.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(

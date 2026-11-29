@@ -1237,7 +1237,10 @@ fun ExpressiveFloatingDock(
         )
     }
     NavigationBar(
-        modifier = modifier.fillMaxWidth().then(if (LocalMeshGlass.current) Modifier.padding(horizontal = 10.dp, vertical = 4.dp).clip(MaterialTheme.shapes.extraLarge) else Modifier),
+        modifier = modifier.fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraLarge),
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f),
         tonalElevation = 0.dp
     ) {
@@ -1253,7 +1256,7 @@ fun ExpressiveFloatingDock(
                     )
                 },
                 label = {
-                    Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(label, maxLines = 1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 },
                 alwaysShowLabel = true,
                 colors = NavigationBarItemDefaults.colors(

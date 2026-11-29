@@ -14,6 +14,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
@@ -206,6 +209,15 @@ fun MeshExpressiveTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = Typography().let { base ->
+                base.copy(
+                    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
+                    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+                    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+                    bodyMedium = base.bodyMedium.copy(lineHeight = 21.sp),
+                    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+                )
+            },
             shapes = if (classicStyle || glassStyle || tokens.cardRadius != null) {
                 val radius = tokens.cardRadius ?: if (glassStyle) 24 else 16
                 Shapes(

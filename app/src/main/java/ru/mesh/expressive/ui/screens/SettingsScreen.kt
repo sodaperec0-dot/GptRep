@@ -26,6 +26,10 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import ru.mesh.expressive.ui.components.MeshButton as Button
+import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButton
+import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
+import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1277,7 +1281,8 @@ private fun ExpressiveSegmentedCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else segmentedItemShape(index, count),
-        color = containerColor
+        color = containerColor,
+        border = if (LocalMeshModern.current) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)) else null
     ) {
         Column(
             modifier = Modifier
