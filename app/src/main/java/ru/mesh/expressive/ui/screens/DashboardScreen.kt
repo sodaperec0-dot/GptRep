@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,37 +106,19 @@ fun DashboardContent(
     onToggleHomework: (String) -> Unit,
     vacationsCard: @Composable () -> Unit = {}
 ) {
-    val nextSchoolDayInfo = remember {
-        val cal = java.util.Calendar.getInstance()
-        val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
-        val daysToAdd = when (dow) {
-            java.util.Calendar.FRIDAY -> 3
-            java.util.Calendar.SATURDAY -> 2
-            java.util.Calendar.SUNDAY -> 1
-            else -> 1
+    val today by produceState(initialValue = java.time.LocalDate.now()) {
+        while (true) {
+            value = java.time.LocalDate.now()
+            kotlinx.coroutines.delay(30_000)
         }
-        val targetCal = (cal.clone() as java.util.Calendar).apply {
-            add(java.util.Calendar.DAY_OF_MONTH, daysToAdd)
-        }
-        val sdfIso = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
-        val sdfReadable = java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru"))
-        val sdfTomorrow = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(
-            java.util.Date(System.currentTimeMillis() + 86400000L)
-        )
-        val isWeekendJump = dow == java.util.Calendar.FRIDAY || dow == java.util.Calendar.SATURDAY || dow == java.util.Calendar.SUNDAY
-        val dayTitle = if (isWeekendJump) "на понедельник" else "на завтра"
-        val tomorrowFormatted = java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru")).format(
-            java.util.Date(System.currentTimeMillis() + 86400000L)
-        )
-        Triple(
-            Triple(sdfIso.format(targetCal.time), sdfReadable.format(targetCal.time), sdfTomorrow),
-            tomorrowFormatted,
-            dayTitle
-        )
     }
-
-    val (dateTriples, tomorrowFormatted, dayTitle) = nextSchoolDayInfo
-    val (targetIso, targetReadable, tomorrowIso) = dateTriples
+    val dates = remember(today) { ru.mesh.expressive.util.dashboardDates(today) }
+    val formatter = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")) }
+    val targetIso = dates.nextSchoolDay.toString()
+    val targetReadable = dates.nextSchoolDay.format(formatter)
+    val tomorrowIso = dates.tomorrow.toString()
+    val tomorrowFormatted = dates.tomorrow.format(formatter)
+    val dayTitle = if (dates.includesWeekend) "на ближайшие дни" else "на завтра"
 
     val tomorrowHw = remember(homeworkList, targetIso, tomorrowIso, targetReadable, tomorrowFormatted) {
         homeworkList.filter { hw ->
@@ -151,8 +134,9 @@ fun DashboardContent(
         }
     }
 
+    val dashboardScoreGreen = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) ScoreGreenDark else ScoreGreenLight
     val hasTomorrowHw = tomorrowHw.isNotEmpty()
-    val sectionTitle = if (hasTomorrowHw) "Домашка $dayTitle" else "Ближайшие задания"
+    val sectionTitle = if (hasTomorrowHw) "Задания $dayTitle" else "Ближайшие задания"
     val displayedHw = if (hasTomorrowHw) tomorrowHw.take(3) else homeworkList.filter { !it.isDone }.take(3)
 
     ExpressivePullToRefreshBox(
@@ -255,7 +239,7 @@ fun DashboardContent(
             item(key = "profile_header") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveHeroShape,
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
@@ -263,15 +247,15 @@ fun DashboardContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val initials = "${profile.firstName.firstOrNull() ?: 'М'}${profile.lastName.firstOrNull() ?: 'Э'}"
                     // 7-Sided Cookie Avatar
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
-                            .clip(M3Cookie7Shape(7))
+                            .size(40.dp)
+                            .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center
                     ) {
@@ -279,7 +263,7 @@ fun DashboardContent(
                             text = initials,
                             color = MaterialTheme.colorScheme.onPrimary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
+                            fontSize = 16.sp
                         )
                     }
 
@@ -288,7 +272,7 @@ fun DashboardContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (profile.firstName.isNotBlank()) "Привет, ${profile.firstName}!" else "Дневник МЭШ",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -364,14 +348,14 @@ fun DashboardContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Ср. балл",
+                                    text = "Средний балл",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Icon(
                                     imageVector = Icons.Default.TrendingUp,
                                     contentDescription = null,
-                                    tint = ScoreGreen,
+                                    tint = dashboardScoreGreen,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -380,7 +364,7 @@ fun DashboardContent(
                                 text = if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (activeGpa > 0.0) ScoreGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (activeGpa > 0.0) dashboardScoreGreen else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 

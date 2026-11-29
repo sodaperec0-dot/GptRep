@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                 handleDeepLink(intent)
             }
 
+            val classicUiEnabled by mainViewModel.classicUiEnabled.collectAsState()
             val themeMode by mainViewModel.themeMode.collectAsState()
             val isAmoledDark by mainViewModel.isAmoledDark.collectAsState()
             val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -139,7 +140,8 @@ class MainActivity : ComponentActivity() {
             MeshExpressiveTheme(
                 darkTheme = useDarkTheme,
                 dynamicColor = isMonetEnabled,
-                amoledDark = isAmoledDark
+                amoledDark = isAmoledDark,
+                classicStyle = classicUiEnabled
             ) {
                 CompositionLocalProvider(
                     ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides enableSpringPhysics,
@@ -1199,196 +1201,42 @@ fun ExpressiveFloatingDock(
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
     val tabs = remember {
         listOf(
             Triple(MainTab.DASHBOARD, Icons.Filled.Home to Icons.Outlined.Home, "Главная"),
             Triple(MainTab.SCHEDULE, Icons.Filled.CalendarToday to Icons.Outlined.CalendarToday, "Уроки"),
-            Triple(MainTab.HOMEWORK, Icons.Filled.EditNote to Icons.Outlined.EditNote, "ДЗ"),
+            Triple(MainTab.HOMEWORK, Icons.Filled.EditNote to Icons.Outlined.EditNote, "Задания"),
             Triple(MainTab.MARKS, Icons.Filled.Grade to Icons.Outlined.Grade, "Оценки")
         )
     }
-
-    val currentTabState by rememberUpdatedState(currentTab)
-    val onTabSelectedState by rememberUpdatedState(onTabSelected)
-    var dockWidth by remember { mutableFloatStateOf(0f) }
-    var isDragging by remember { mutableStateOf(false) }
-
-    val spatialSpring = remember { spring<Float>(dampingRatio = 0.85f, stiffness = 500f) }
-    val dpSpring = remember { spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.85f, stiffness = 500f) }
-    val colorSpring = remember { spring<Color>(dampingRatio = 1f, stiffness = 900f) }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+    NavigationBar(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .onGloballyPositioned { coords ->
-                    dockWidth = coords.size.width.toFloat()
-                }
-                .pointerInput(Unit) {
-                    val dragThresholdPx = density.run { 10.dp.toPx() }
-                    awaitPointerEventScope {
-                        while (true) {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val touchStartX = down.position.x
-                            var dragActive = false
-
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-
-                                val dx = change.position.x - touchStartX
-                                val uptime = change.uptimeMillis - down.uptimeMillis
-
-                                if (!dragActive && (uptime > 150L || kotlin.math.abs(dx) > dragThresholdPx)) {
-                                    dragActive = true
-                                    isDragging = true
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                }
-
-                                if (dragActive) {
-                                    change.consume()
-                                    if (dockWidth > 0f) {
-                                        val slotWidth = dockWidth / tabs.size.toFloat()
-                                        val slotIndex = (change.position.x / slotWidth).toInt().coerceIn(0, tabs.lastIndex)
-                                        val targetTab = tabs[slotIndex].first
-                                        if (targetTab != currentTabState) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onTabSelectedState(targetTab)
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (dragActive) {
-                                isDragging = false
-                            }
-                        }
-                    }
+        tabs.forEach { (tab, icons, label) ->
+            val selected = currentTab == tab
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onTabSelected(tab) },
+                icon = {
+                    Icon(
+                        imageVector = if (selected) icons.first else icons.second,
+                        contentDescription = null
+                    )
                 },
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEachIndexed { index, (tab, icons, label) ->
-                val isSelected = currentTab == tab
-                val isFirst = index == 0
-                val isLast = index == tabs.lastIndex
-
-                val segmentWeight by animateFloatAsState(
-                    targetValue = if (isSelected) 2.1f else 1f,
-                    animationSpec = spatialSpring,
-                    label = "dockWeight_$index"
+                label = {
+                    Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                },
+                alwaysShowLabel = true,
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                val startRadius by animateDpAsState(
-                    targetValue = if (isSelected || isFirst) 28.dp else 12.dp,
-                    animationSpec = dpSpring,
-                    label = "dockStartRadius_$index"
-                )
-                val endRadius by animateDpAsState(
-                    targetValue = if (isSelected || isLast) 28.dp else 12.dp,
-                    animationSpec = dpSpring,
-                    label = "dockEndRadius_$index"
-                )
-                val containerColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    animationSpec = colorSpring,
-                    label = "dockBg_$index"
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = colorSpring,
-                    label = "dockFg_$index"
-                )
-                val shadowElevation by animateDpAsState(
-                    targetValue = when {
-                        isSelected && isDragging -> 8.dp
-                        isSelected -> 4.dp
-                        else -> 1.dp
-                    },
-                    animationSpec = dpSpring,
-                    label = "dockElev_$index"
-                )
-                val activeScale by animateFloatAsState(
-                    targetValue = if (isSelected && isDragging) 1.04f else 1f,
-                    animationSpec = spatialSpring,
-                    label = "dockScale_$index"
-                )
-
-                val segmentShape = RoundedCornerShape(
-                    topStart = startRadius,
-                    bottomStart = startRadius,
-                    topEnd = endRadius,
-                    bottomEnd = endRadius
-                )
-
-                Surface(
-                    modifier = Modifier
-                        .weight(segmentWeight)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            scaleX = activeScale
-                            scaleY = activeScale
-                        }
-                        .clip(segmentShape)
-                        .clickable { onTabSelected(tab) },
-                    shape = segmentShape,
-                    color = containerColor,
-                    shadowElevation = shadowElevation
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = if (isSelected) 14.dp else 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isSelected) icons.first else icons.second,
-                                contentDescription = label,
-                                tint = contentColor,
-                                modifier = Modifier.size(if (isSelected) 20.dp else 22.dp)
-                            )
-                            AnimatedVisibility(
-                                visible = isSelected,
-                                enter = fadeIn(animationSpec = spring(dampingRatio = 1f, stiffness = 1600f)) +
-                                    expandHorizontally(animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f)),
-                                exit = fadeOut(animationSpec = spring(dampingRatio = 1f, stiffness = 1600f)) +
-                                    shrinkHorizontally(animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f))
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = contentColor,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            )
         }
     }
 }

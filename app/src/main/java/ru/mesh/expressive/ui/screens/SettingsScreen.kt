@@ -66,6 +66,7 @@ fun SettingsScreen(
     val autoRefreshMinutes by viewModel.autoRefreshMinutes.collectAsState()
     val gamification by viewModel.gamificationProfile.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val classicUiEnabled by viewModel.classicUiEnabled.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
     val isAmoledDark by viewModel.isAmoledDark.collectAsState()
     val studyPeriodMode by viewModel.studyPeriodMode.collectAsState()
@@ -329,7 +330,16 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Внешний вид и интерфейс")
-                ExpressiveSegmentedCard(index = 0, count = 6) {
+                ExpressiveSegmentedCard(index = 0, count = 7) {
+                    SettingsToggleRow(
+                        icon = Icons.Default.Palette,
+                        title = "МЭШ Classic",
+                        subtitle = "Спокойная синяя палитра. Выключите для Material Expressive и Monet.",
+                        isChecked = classicUiEnabled,
+                        onCheckedChange = { viewModel.setClassicUiEnabled(it) }
+                    )
+                }
+                ExpressiveSegmentedCard(index = 1, count = 7) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SettingsIconBadge(icon = Icons.Default.DarkMode)
                         Spacer(modifier = Modifier.width(14.dp))
@@ -351,7 +361,7 @@ fun SettingsScreen(
                         scrollable = false
                     )
                 }
-                ExpressiveSegmentedCard(index = 1, count = 6) {
+                ExpressiveSegmentedCard(index = 2, count = 7) {
                     SettingsToggleRow(
                         icon = Icons.Default.Contrast,
                         title = "AMOLED чёрный",
@@ -360,17 +370,17 @@ fun SettingsScreen(
                         onCheckedChange = { viewModel.toggleAmoledDark(it) }
                     )
                 }
-                ExpressiveSegmentedCard(index = 2, count = 6) {
+                ExpressiveSegmentedCard(index = 3, count = 7) {
                     SettingsToggleRow(
                         icon = Icons.Default.Palette,
                         title = "Monet Dynamic Color",
-                        subtitle = "Адаптивные цвета под обои устройства (Material You)",
+                        subtitle = if (classicUiEnabled) "Применяется в режиме Material Expressive" else "Цвета под обои устройства (Material You)",
                         isChecked = isMonetEnabled,
                         accentIcon = true,
                         onCheckedChange = onToggleMonet
                     )
                 }
-                ExpressiveSegmentedCard(index = 3, count = 6) {
+                ExpressiveSegmentedCard(index = 4, count = 7) {
                     SettingsToggleRow(
                         icon = Icons.Default.TouchApp,
                         title = "Пружинная физика анимаций",
@@ -379,7 +389,7 @@ fun SettingsScreen(
                         onCheckedChange = { viewModel.toggleEnableSpringPhysics(it) }
                     )
                 }
-                ExpressiveSegmentedCard(index = 4, count = 6) {
+                ExpressiveSegmentedCard(index = 5, count = 7) {
                     SettingsToggleRow(
                         icon = Icons.Default.Vibration,
                         title = "Тактильный отклик (Вибрация)",
@@ -390,8 +400,8 @@ fun SettingsScreen(
                 }
                 SnowSettingsCard(
                     viewModel = viewModel,
-                    index = 5,
-                    count = 6
+                    index = 6,
+                    count = 7
                 )
             }
         }

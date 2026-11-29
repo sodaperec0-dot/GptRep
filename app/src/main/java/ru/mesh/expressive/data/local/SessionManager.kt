@@ -366,6 +366,10 @@ class SessionManager(context: Context) {
         get() = prefs.getBoolean("hide_completed_homework", false)
         set(value) = prefs.edit().putBoolean("hide_completed_homework", value).apply()
 
+    var classicUiEnabled: Boolean
+        get() = prefs.getBoolean("classic_ui_enabled", true)
+        set(value) = prefs.edit().putBoolean("classic_ui_enabled", value).apply()
+
     var themeMode: String
         get() = prefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM"
         set(value) = prefs.edit().putString("theme_mode", value).apply()

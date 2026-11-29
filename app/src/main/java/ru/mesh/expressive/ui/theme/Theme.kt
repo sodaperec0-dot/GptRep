@@ -64,14 +64,44 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerLowest = MdSurfaceContainerLowestDark
 )
 
+private val ClassicLight = lightColorScheme(
+    primary = Color(0xFF245DA7), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCEAFF), onPrimaryContainer = Color(0xFF123A70),
+    secondary = Color(0xFF526581), secondaryContainer = Color(0xFFE3EAF5),
+    onSecondaryContainer = Color(0xFF23354C),
+    background = Color(0xFFF2F5F9), onBackground = Color(0xFF202B3D),
+    surface = Color.White, onSurface = Color(0xFF202B3D),
+    surfaceVariant = Color(0xFFE6EBF2), onSurfaceVariant = Color(0xFF526071),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF8FAFD),
+    surfaceContainer = Color(0xFFF2F5F9), surfaceContainerHigh = Color(0xFFEAF0F7),
+    surfaceContainerHighest = Color(0xFFE0E8F2), outline = Color(0xFF788698),
+    outlineVariant = Color(0xFFDCE3ED)
+)
+
+private val ClassicDark = darkColorScheme(
+    primary = Color(0xFFA9C7FF), onPrimary = Color(0xFF10396C),
+    primaryContainer = Color(0xFF203E66), onPrimaryContainer = Color(0xFFDCEAFF),
+    secondary = Color(0xFFB6C6DD), secondaryContainer = Color(0xFF293A50),
+    onSecondaryContainer = Color(0xFFDCE7F8),
+    background = Color(0xFF101722), onBackground = Color(0xFFE8EDF5),
+    surface = Color(0xFF182331), onSurface = Color(0xFFE8EDF5),
+    surfaceVariant = Color(0xFF303E50), onSurfaceVariant = Color(0xFFBAC8D9),
+    surfaceContainerLowest = Color(0xFF0D141E), surfaceContainerLow = Color(0xFF141E2A),
+    surfaceContainer = Color(0xFF1A2635), surfaceContainerHigh = Color(0xFF233244),
+    surfaceContainerHighest = Color(0xFF2D3D50), outline = Color(0xFF899AB0),
+    outlineVariant = Color(0xFF3D4B5D)
+)
+
 @Composable
 fun MeshExpressiveTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true, // Monet Dynamic Color enabled by default on Android 12+
     amoledDark: Boolean = false,
+    classicStyle: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val baseColorScheme = when {
+        classicStyle -> if (darkTheme) ClassicDark else ClassicLight
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

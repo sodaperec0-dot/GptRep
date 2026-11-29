@@ -102,6 +102,9 @@ class MeshMainViewModel(
     private val _hideCompletedHomework = MutableStateFlow(sessionManager.hideCompletedHomework)
     val hideCompletedHomework: StateFlow<Boolean> = _hideCompletedHomework.asStateFlow()
 
+    private val _classicUiEnabled = MutableStateFlow(sessionManager.classicUiEnabled)
+    val classicUiEnabled: StateFlow<Boolean> = _classicUiEnabled.asStateFlow()
+
     private val _themeMode = MutableStateFlow(sessionManager.themeMode)
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
@@ -752,6 +755,11 @@ class MeshMainViewModel(
     fun toggleHideCompletedHomework(enabled: Boolean) {
         sessionManager.hideCompletedHomework = enabled
         _hideCompletedHomework.value = enabled
+    }
+
+    fun setClassicUiEnabled(enabled: Boolean) {
+        sessionManager.classicUiEnabled = enabled
+        _classicUiEnabled.value = enabled
     }
 
     fun setThemeMode(mode: String) {
