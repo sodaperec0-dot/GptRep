@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.MeshCard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -51,15 +52,14 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
         // 1. Запланированные пропуски (Hero Card)
         if (attendance.plannedAbsences.isNotEmpty()) {
             item {
-                Card(
+                val heroShape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape
+                MeshCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(ExpressiveHeroShape)
+                        .clip(heroShape)
                         .clickable { showPlannedSheet = true },
-                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
+                    shape = heroShape,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Row(
                         modifier = Modifier
@@ -139,12 +139,8 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
 
         // 2. Статистика посещаемости (Честные факты)
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
+            MeshCard(
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -393,12 +389,8 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
 
 @Composable
 fun DailyAttendanceTimelineCard(record: AttendanceDayRecord) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+    MeshCard(
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Header Row: Date + Badges
@@ -715,12 +707,8 @@ fun MoskvenokTurnstileRow(visit: SchoolVisitRecord) {
 
 @Composable
 fun EmiasCertificateCard(cert: EmiasRecord) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+    MeshCard(
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

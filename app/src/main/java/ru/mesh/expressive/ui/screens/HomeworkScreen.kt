@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.MeshCard
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -136,10 +137,10 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                     else
                         MaterialTheme.colorScheme.surfaceContainerLow
 
-                    Card(
+                    MeshCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = hwColor)
+                        containerColor = hwColor
                     ) {
                         Row(
                             modifier = Modifier

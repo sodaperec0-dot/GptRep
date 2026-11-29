@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.meshCardShape
+import ru.mesh.expressive.ui.components.MeshCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -456,18 +458,13 @@ fun LessonCard(
             MaterialTheme.colorScheme.primaryContainer
         else
             MaterialTheme.colorScheme.surfaceContainerLow
-        Card(
+        MeshCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(compactShape)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
             shape = compactShape,
-            colors = CardDefaults.cardColors(
-                containerColor = if (isOngoing)
-                    MaterialTheme.colorScheme.primaryContainer
-                else
-                    MaterialTheme.colorScheme.surfaceContainerLow
-            )
+            containerColor = compactColor
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (isOngoing) {
@@ -591,18 +588,15 @@ fun LessonCard(
     }
     } else {
         // Standard view: cabinet moved to time row, teacher removed completely
-        Card(
+        MeshCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(ExpressiveCardShape)
+                .clip(meshCardShape())
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-            colors = CardDefaults.cardColors(
-                containerColor = if (isOngoing)
-                    MaterialTheme.colorScheme.primaryContainer
-                else
-                    MaterialTheme.colorScheme.surfaceContainerLow
-            )
+            containerColor = if (isOngoing)
+                MaterialTheme.colorScheme.primaryContainer
+            else
+                MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (isOngoing) {
@@ -765,17 +759,14 @@ fun HomeworkCard(
     onClick: () -> Unit = {},
     onToggle: () -> Unit
 ) {
-    Card(
+    MeshCard(
         modifier = Modifier
             .fillMaxWidth()
             .expressiveBounceClick(onClick = onClick),
-        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (homework.isDone)
-                MaterialTheme.colorScheme.surfaceContainerLowest
-            else
-                MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        containerColor = if (homework.isDone)
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        else
+            MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Row(
             modifier = Modifier

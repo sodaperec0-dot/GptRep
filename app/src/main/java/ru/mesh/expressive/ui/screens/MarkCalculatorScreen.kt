@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
 import androidx.compose.animation.AnimatedVisibility
@@ -205,11 +206,7 @@ fun MarkCalculatorContent(
             )
 
             // 2. Quick Add Sandbox
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            MeshCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -340,11 +337,7 @@ fun MarkCalculatorContent(
 
             // 3. Outcomes Matrix & Safety Margin
             if (simResult.goalHints.isNotEmpty() || simResult.safetyMargin != null) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                MeshCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -430,11 +423,7 @@ fun MarkCalculatorContent(
             }
 
             // 4. Interactive Existing Marks
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            MeshCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)

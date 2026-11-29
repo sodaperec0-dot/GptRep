@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.meshCardShape
+import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
 import androidx.compose.animation.AnimatedVisibility
@@ -487,12 +489,9 @@ fun FixableMarksGroupCard(
     val redContent = if (isDark) Color(0xFFFF7C83) else Color(0xFFC62828)
     val redPillBg = if (isDark) Color(0xFFE94255).copy(alpha = 0.22f) else Color(0xFFFFEBEE)
 
-    Card(
+    MeshCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = cardBg
-        ),
+        containerColor = cardBg,
         border = BorderStroke(1.dp, redContent.copy(alpha = if (isDark) 0.3f else 0.2f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -648,12 +647,8 @@ fun DateMarksGroupCard(
     marks: List<MarkItem>,
     onMarkClick: ((MarkItem) -> Unit)? = null
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+    MeshCard(
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -868,15 +863,11 @@ fun SubjectMarksCard(
 
     val (finalBgColor, finalFgColor) = getAttestationColors(finalVal, isDark)
 
-    Card(
+    MeshCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ExpressiveCardShape)
-            .clickable { isExpanded = !isExpanded },
-        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+            .clip(meshCardShape())
+            .clickable { isExpanded = !isExpanded }
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

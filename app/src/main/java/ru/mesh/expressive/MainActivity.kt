@@ -910,9 +910,9 @@ fun MeshMainApp(
                     .padding(top = topPad)
                     .then(if (LocalMeshGlass.current && currentTab != MainTab.AUTH) Modifier.background(
                         androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
+                            androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.primaryContainer, 0.65f),
                             MaterialTheme.colorScheme.background,
-                            MaterialTheme.colorScheme.tertiaryContainer
+                            androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.tertiaryContainer, 0.65f)
                         ))
                     ) else Modifier)
             ) {

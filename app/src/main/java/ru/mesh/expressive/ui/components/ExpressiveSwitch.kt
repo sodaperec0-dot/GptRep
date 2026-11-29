@@ -27,11 +27,12 @@ fun ExpressiveSwitch(
     enabled: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticFeedbackEnabled.current
     Switch(
         checked = checked,
         onCheckedChange = if (onCheckedChange != null) {
             { next ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(next)
             }
         } else null,

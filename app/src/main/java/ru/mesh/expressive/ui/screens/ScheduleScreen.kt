@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.meshCardShape
+import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
 import androidx.compose.animation.animateColorAsState
@@ -301,18 +303,13 @@ fun DetailedLessonCard(
             MaterialTheme.colorScheme.primaryContainer
         else
             MaterialTheme.colorScheme.surfaceContainerLow
-        Card(
+        MeshCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(compactShape)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
             shape = compactShape,
-            colors = CardDefaults.cardColors(
-                containerColor = if (lesson.isOngoing)
-                    MaterialTheme.colorScheme.primaryContainer
-                else
-                    MaterialTheme.colorScheme.surfaceContainerLow
-            )
+            containerColor = compactColor
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
@@ -419,18 +416,15 @@ fun DetailedLessonCard(
         }
     } else {
         // Standard detailed view: room moved to time line, teacher removed
-        Card(
+        MeshCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(ExpressiveCardShape)
+                .clip(meshCardShape())
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
-            colors = CardDefaults.cardColors(
-                containerColor = if (lesson.isOngoing)
-                    MaterialTheme.colorScheme.primaryContainer
-                else
-                    MaterialTheme.colorScheme.surfaceContainerLow
-            )
+            containerColor = if (lesson.isOngoing)
+                MaterialTheme.colorScheme.primaryContainer
+            else
+                MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
