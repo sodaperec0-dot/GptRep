@@ -75,7 +75,7 @@ fun ClassmatesScreen(viewModel: MeshMainViewModel) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveHeroShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
@@ -185,7 +185,7 @@ fun ClassmatesScreen(viewModel: MeshMainViewModel) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
                     ) {
                         Row(
@@ -260,7 +260,7 @@ fun ClassmatesScreen(viewModel: MeshMainViewModel) {
                             .fillMaxWidth()
                             .clip(ExpressiveCardShape)
                             .clickable { selectedClassmateForModal = classmate },
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         colors = CardDefaults.cardColors(
                             containerColor = if (classmate.isCurrentUser)
                                 MaterialTheme.colorScheme.primaryContainer

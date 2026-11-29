@@ -42,29 +42,16 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     var filter by remember { mutableStateOf("На завтра") }
     val filters = listOf("На завтра", "Все", "Невыполненные", "с ЦДЗ")
 
-    val tomorrowDateFormatted = remember {
-        java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru")).format(java.util.Date(System.currentTimeMillis() + 86400000L))
-    }
-
-    val nextSchoolDateInfo = remember {
-        val cal = java.util.Calendar.getInstance()
-        val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
-        val daysToAdd = when (dow) {
-            java.util.Calendar.FRIDAY -> 3
-            java.util.Calendar.SATURDAY -> 2
-            java.util.Calendar.SUNDAY -> 1
-            else -> 1
+    val today by produceState(initialValue = java.time.LocalDate.now()) {
+        while (true) {
+            value = java.time.LocalDate.now()
+            kotlinx.coroutines.delay(30_000)
         }
-        val targetCal = (cal.clone() as java.util.Calendar).apply {
-            add(java.util.Calendar.DAY_OF_MONTH, daysToAdd)
-        }
-        val sdfIso = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
-        val sdfReadable = java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru"))
-        val sdfTomorrow = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(
-            java.util.Date(System.currentTimeMillis() + 86400000L)
-        )
-        Triple(sdfIso.format(targetCal.time), sdfReadable.format(targetCal.time), sdfTomorrow)
     }
+    val dates = remember(today) { ru.mesh.expressive.util.dashboardDates(today) }
+    val dateFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")) }
+    val tomorrowDateFormatted = dates.tomorrow.format(dateFormat)
+    val nextSchoolDateInfo = Triple(dates.nextSchoolDay.toString(), dates.nextSchoolDay.format(dateFormat), dates.tomorrow.toString())
 
     val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
 
@@ -103,70 +90,27 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
         ) {
-            // Compact Header
             item(key = "homework_header") {
-                val uncompletedCount = remember(homeworkList) { homeworkList.count { !it.isDone } }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Домашние задания",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        val taskText = when {
-                            uncompletedCount == 0 && totalCount > 0 -> "Все задания выполнены"
-                            totalCount == 0 -> "Нет активных заданий"
-                            uncompletedCount % 10 == 1 && uncompletedCount % 100 != 11 -> "$uncompletedCount осталось сдать"
-                            uncompletedCount % 10 in 2..4 && uncompletedCount % 100 !in 12..14 -> "$uncompletedCount осталось сдать"
-                            else -> "$uncompletedCount осталось сдать"
-                        }
-                        Text(
-                            text = taskText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    if (totalCount > 0) {
-                        Surface(
-                            shape = PillShape,
-                            color = if (uncompletedCount > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = if (uncompletedCount > 0) "$uncompletedCount из $totalCount" else "$totalCount",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (uncompletedCount > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+                val remaining = homeworkList.count { !it.isDone }
+                MeshProgressHero("Домашние задания", "${totalCount - remaining} из $totalCount", if (totalCount == 0) "Заданий пока нет" else "Осталось выполнить: $remaining", if (totalCount > 0) (totalCount - remaining).toFloat() / totalCount else 0f)
             }
 
-            // Filters M3 Connected Button Group
             item(key = "homework_filters") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    M3ConnectedButtonGroup(
-                        items = filters,
-                        selectedItem = filter,
-                        onItemSelected = { filter = it },
-                        label = { it },
-                        showCheckmark = true,
-                        scrollable = true
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    filters.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { option ->
+                                val selected = option == filter
+                                Surface(onClick = { filter = option }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+                                    Box(Modifier.padding(10.dp), contentAlignment = Alignment.Center) {
+                                        Text(if (option == "На завтра" && dates.includesWeekend) "На ближайшие дни" else option, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -194,7 +138,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = hwColor)
                     ) {
                         Row(

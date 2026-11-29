@@ -197,207 +197,33 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp)
         ) {
-            // Compact Weekly Calendar Strip (Chips)
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveCardShape,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        // Month, Week Navigation & Quick Today Action Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(start = 2.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CalendarToday,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = currentMonthYear,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-
-                                Spacer(modifier = Modifier.width(4.dp))
-                                ExpressiveIconButton(tooltipText = "Предыдущая неделя", onClick = {
-                                        weekOffset--
-                                        userManuallySelectedDay = true
-                                        selectedDayIndex = 0
-                                    },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronLeft,
-                                        contentDescription = "Предыдущая неделя",
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                ExpressiveIconButton(tooltipText = "Следующая неделя", onClick = {
-                                        weekOffset++
-                                        userManuallySelectedDay = true
-                                        selectedDayIndex = 0
-                                    },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = "Следующая неделя",
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            val isCurrentActiveWeek = weekOffset == (if (isNextWeekAuto) 1 else 0)
-                            val isCurrentActiveDay = if (isSunday) selectedDayIndex == 0 else selectedDayIndex == todayDayOfWeekIndex
-                            if (!isCurrentActiveWeek || !isCurrentActiveDay) {
-                                Surface(
-                                    shape = PillShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier
-                                        .clip(PillShape)
-                                        .expressiveBounceClick {
-                                            weekOffset = if (isNextWeekAuto) 1 else 0
-                                            userManuallySelectedDay = false
-                                            selectedDayIndex = defaultSelectedDayIndex
-                                        }
-                                ) {
-                                    Text(
-                                        text = if (isSunday) "К след. ПН" else if (!isCurrentActiveWeek) "К текущей" else "Сегодня",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
+            item(key = "week_calendar") {
+                val isCurrentWeek = weekOffset == (if (isNextWeekAuto) 1 else 0)
+                val isCurrentDay = if (isSunday) selectedDayIndex == 0 else selectedDayIndex == todayDayOfWeekIndex
+                val hapticsEnabled = ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled.current
+                Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(currentMonthYear.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
+                            IconButton(onClick = { weekOffset--; userManuallySelectedDay = true; selectedDayIndex = 0 }) { Icon(Icons.Default.ChevronLeft, contentDescription = "Предыдущая неделя") }
+                            IconButton(onClick = { weekOffset++; userManuallySelectedDay = true; selectedDayIndex = 0 }) { Icon(Icons.Default.ChevronRight, contentDescription = "Следующая неделя") }
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Material 3 Connected Button Group for Weekdays (Пн–Сб)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            displayedWeekDays.forEachIndexed { index, day ->
-                                val isSelected = day.dayIndex == selectedDayIndex
-                                val isFirst = index == 0
-                                val isLast = index == displayedWeekDays.size - 1
-                                val isToday = day.isToday
-                                val isDark = isSystemInDarkTheme()
-
-                                val shape: Shape = when {
-                                    displayedWeekDays.size == 1 -> RoundedCornerShape(percent = 50)
-                                    isFirst -> RoundedCornerShape(
-                                        topStart = CornerSize(50),
-                                        bottomStart = CornerSize(50),
-                                        topEnd = CornerSize(8.dp),
-                                        bottomEnd = CornerSize(8.dp)
-                                    )
-                                    isLast -> RoundedCornerShape(
-                                        topStart = CornerSize(8.dp),
-                                        bottomStart = CornerSize(8.dp),
-                                        topEnd = CornerSize(50),
-                                        bottomEnd = CornerSize(50)
-                                    )
-                                    else -> RoundedCornerShape(8.dp)
-                                }
-
-                                val chipBgColor by animateColorAsState(
-                                    targetValue = when {
-                                        isSelected -> MaterialTheme.colorScheme.primary
-                                        isToday -> if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
-                                        else -> if (isDark) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 700f),
-                                    label = "chipBg"
-                                )
-
-                                val dayNameColor by animateColorAsState(
-                                    targetValue = when {
-                                        isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                                        isToday -> if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    label = "dayNameColor"
-                                )
-
-                                val dayNumColor by animateColorAsState(
-                                    targetValue = when {
-                                        isSelected -> MaterialTheme.colorScheme.onPrimary
-                                        isToday -> if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
-                                        else -> MaterialTheme.colorScheme.onSurface
-                                    },
-                                    label = "dayNumColor"
-                                )
-
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(40.dp)
-                                        .clip(shape)
-                                        .clickable {
-                                            if (!isSelected) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                userManuallySelectedDay = true
-                                                selectedDayIndex = day.dayIndex
-                                            }
-                                        },
-                                    shape = shape,
-                                    color = chipBgColor,
-                                    border = null
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center
-                                        ) {
-                                            if (isToday && !isSelected) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary)
-                                                )
-                                                Spacer(modifier = Modifier.width(3.dp))
-                                            }
-                                            Text(
-                                                text = day.dayName,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 11.sp,
-                                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
-                                                color = dayNameColor
-                                            )
-                                            Spacer(modifier = Modifier.width(3.dp))
-                                            Text(
-                                                text = day.dayNumber,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = dayNumColor
-                                            )
-                                        }
+                        if (!isCurrentWeek || !isCurrentDay) {
+                            OutlinedButton(onClick = { weekOffset = if (isNextWeekAuto) 1 else 0; userManuallySelectedDay = false; selectedDayIndex = defaultSelectedDayIndex }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) { Text(if (isSunday) "К следующему понедельнику" else "К сегодняшнему дню") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            displayedWeekDays.forEach { day ->
+                                val selected = day.dayIndex == selectedDayIndex
+                                val colors = MaterialTheme.colorScheme
+                                Surface(onClick = { if (!selected) { if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); userManuallySelectedDay = true; selectedDayIndex = day.dayIndex } },
+                                    modifier = Modifier.weight(1f).heightIn(min = 60.dp), shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) colors.primary else if (day.isToday) colors.primaryContainer else colors.surfaceContainerHigh,
+                                    contentColor = if (selected) colors.onPrimary else if (day.isToday) colors.onPrimaryContainer else colors.onSurface) {
+                                    Column(Modifier.padding(horizontal = 2.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(day.dayName, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        Text(day.dayNumber, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Box(Modifier.size(4.dp).clip(CircleShape).background(if (day.isToday) LocalContentColor.current else Color.Transparent))
                                     }
                                 }
                             }
@@ -420,6 +246,12 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                 }
             val lessons = if (hideExtraActivities) rawLessons.filterNot { it.isExtraActivity } else rawLessons
 
+            item(key = "selected_day_summary") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Уроки на выбранный день", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (lessons.isEmpty()) "Нет занятий" else "Всего уроков: ${lessons.size}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (lessons.isEmpty()) {
                 item(key = "schedule_empty_$selectedDayIndex") {
                     ru.mesh.expressive.ui.components.ExpressiveEmptyState(
@@ -463,7 +295,7 @@ fun DetailedLessonCard(
     val isControlWork = lesson.isControlWork ||
         lesson.lessonFormName?.contains("Контрольн", ignoreCase = true) == true
     if (isCompact) {
-        val compactShape = RoundedCornerShape(14.dp)
+        val compactShape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else RoundedCornerShape(14.dp)
         val compactColor = if (lesson.isOngoing)
             MaterialTheme.colorScheme.primaryContainer
         else
@@ -591,7 +423,7 @@ fun DetailedLessonCard(
                 .fillMaxWidth()
                 .clip(ExpressiveCardShape)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            shape = ExpressiveCardShape,
+            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
             colors = CardDefaults.cardColors(
                 containerColor = if (lesson.isOngoing)
                     MaterialTheme.colorScheme.primaryContainer

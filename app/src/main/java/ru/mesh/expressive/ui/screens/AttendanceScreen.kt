@@ -56,7 +56,7 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
                         .fillMaxWidth()
                         .clip(ExpressiveHeroShape)
                         .clickable { showPlannedSheet = true },
-                    shape = ExpressiveHeroShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
@@ -141,7 +141,7 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = ExpressiveCardShape,
+                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
@@ -395,7 +395,7 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
 fun DailyAttendanceTimelineCard(record: AttendanceDayRecord) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
@@ -717,7 +717,7 @@ fun MoskvenokTurnstileRow(visit: SchoolVisitRecord) {
 fun EmiasCertificateCard(cert: EmiasRecord) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )

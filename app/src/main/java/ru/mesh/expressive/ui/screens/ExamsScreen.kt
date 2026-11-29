@@ -254,7 +254,7 @@ private fun ExamsResultsTab(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveHeroShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(
@@ -340,7 +340,7 @@ private fun ExamsHeroSummaryCard(exams: List<GovExamItem>) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveHeroShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -459,7 +459,7 @@ private fun GovExamCard(
         modifier = Modifier
             .fillMaxWidth()
             .expressiveBounceClick(onClick = onClick),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -965,7 +965,7 @@ private fun ExamsPrepTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .expressiveBounceClick { onSelectExam(exam) },
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Row(
@@ -1280,7 +1280,7 @@ private fun ExamsRatingTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = ExpressiveHeroShape,
+                shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
@@ -1363,7 +1363,7 @@ private fun ExamsRatingTab(
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -1435,7 +1435,7 @@ private fun ExamsRatingTab(
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {

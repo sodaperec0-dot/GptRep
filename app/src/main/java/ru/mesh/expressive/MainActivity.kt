@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.*
 import androidx.compose.foundation.border
 import androidx.compose.ui.Alignment
@@ -124,6 +125,8 @@ class MainActivity : ComponentActivity() {
                 handleDeepLink(intent)
             }
 
+            val glassUiEnabled by mainViewModel.glassUiEnabled.collectAsState()
+            val meshThemeCss by mainViewModel.meshThemeCss.collectAsState()
             val classicUiEnabled by mainViewModel.classicUiEnabled.collectAsState()
             val themeMode by mainViewModel.themeMode.collectAsState()
             val isAmoledDark by mainViewModel.isAmoledDark.collectAsState()
@@ -141,7 +144,9 @@ class MainActivity : ComponentActivity() {
                 darkTheme = useDarkTheme,
                 dynamicColor = isMonetEnabled,
                 amoledDark = isAmoledDark,
-                classicStyle = classicUiEnabled
+                classicStyle = classicUiEnabled,
+                glassStyle = glassUiEnabled && !(isAmoledDark && useDarkTheme),
+                customCss = meshThemeCss
             ) {
                 CompositionLocalProvider(
                     ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides enableSpringPhysics,
@@ -184,6 +189,18 @@ fun MeshMainApp(
     val showReAuthDialog by viewModel.showReAuthDialog.collectAsState()
     val isAutoUpdatesAndCounterEnabled by viewModel.isAutoUpdatesAndCounterEnabled.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
+    val autoDownloadUpdates by viewModel.autoDownloadUpdates.collectAsState()
+    val updateLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    LaunchedEffect(updateLifecycleOwner, isAutoUpdatesAndCounterEnabled) {
+        if (isAutoUpdatesAndCounterEnabled) {
+            updateLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    viewModel.triggerBackgroundUpdateAndCounterCheck()
+                    kotlinx.coroutines.delay(30 * 60 * 1000L)
+                }
+            }
+        }
+    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
     val canNavigateBack by viewModel.canNavigateBack.collectAsState()
@@ -764,9 +781,9 @@ fun MeshMainApp(
             topBar = {
                 if (currentTab != MainTab.AUTH) {
                     Surface(
-                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shadowElevation = 3.dp,
+                        shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f),
+                        shadowElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
@@ -781,7 +798,7 @@ fun MeshMainApp(
                                     modifier = Modifier.matchParentSize()
                                 )
                             }
-                            CenterAlignedTopAppBar(
+                            TopAppBar(
                             title = {
                                 Text(
                                     text = when (currentTab) {
@@ -876,7 +893,7 @@ fun MeshMainApp(
                                     }
                                 }
                             },
-                            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                            colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = Color.Transparent
                             )
                         )
@@ -884,13 +901,20 @@ fun MeshMainApp(
                     }
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.background
         ) { paddingValues ->
             val topPad = if (currentTab == MainTab.AUTH) 0.dp else paddingValues.calculateTopPadding()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = topPad)
+                    .then(if (LocalMeshGlass.current && currentTab != MainTab.AUTH) Modifier.background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        ))
+                    ) else Modifier)
             ) {
                 if (isSnowEnabled && !snowOverCards && snowMode != ru.mesh.expressive.ui.components.SnowMode.HEADER && currentTab != MainTab.AUTH) {
                     ru.mesh.expressive.ui.components.SnowfallOverlay(
@@ -957,6 +981,7 @@ fun MeshMainApp(
                     val haptic = LocalHapticFeedback.current
                     ExpressiveFloatingDock(
                         currentTab = currentTab,
+                        onOpenMenu = { coroutineScope.launch { drawerState.open() } },
                         onTabSelected = { tab ->
                             if (isHaptic) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.selectTab(tab)
@@ -1079,6 +1104,7 @@ fun MeshMainApp(
         availableUpdate?.let { release ->
             ru.mesh.expressive.ui.components.UpdateAvailableDialog(
                 releaseInfo = release,
+                autoDownload = autoDownloadUpdates && isAutoUpdatesAndCounterEnabled,
                 onDismiss = { viewModel.dismissUpdateDialog(skipThisVersion = true) },
                 onFallbackOpenBrowser = { targetUrl ->
                     try {
@@ -1186,7 +1212,7 @@ fun DrawerMenuItem(
         selected = isSelected,
         onClick = onClick,
         modifier = modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-        shape = PillShape,
+        shape = MaterialTheme.shapes.medium,
         colors = NavigationDrawerItemDefaults.colors(
             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
             selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1199,7 +1225,8 @@ fun DrawerMenuItem(
 fun ExpressiveFloatingDock(
     currentTab: MainTab,
     onTabSelected: (MainTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenMenu: (() -> Unit)? = null
 ) {
     val tabs = remember {
         listOf(
@@ -1210,8 +1237,8 @@ fun ExpressiveFloatingDock(
         )
     }
     NavigationBar(
-        modifier = modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = modifier.fillMaxWidth().then(if (LocalMeshGlass.current) Modifier.padding(horizontal = 10.dp, vertical = 4.dp).clip(MaterialTheme.shapes.extraLarge) else Modifier),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f),
         tonalElevation = 0.dp
     ) {
         tabs.forEach { (tab, icons, label) ->
@@ -1236,6 +1263,15 @@ fun ExpressiveFloatingDock(
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            )
+        }
+        if (onOpenMenu != null) {
+            NavigationBarItem(
+                selected = tabs.none { it.first == currentTab },
+                onClick = onOpenMenu,
+                icon = { Icon(Icons.Default.MoreHoriz, contentDescription = null) },
+                label = { Text("Ещё") }, alwaysShowLabel = true,
+                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)
             )
         }
     }

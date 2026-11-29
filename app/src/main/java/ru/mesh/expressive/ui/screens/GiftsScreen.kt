@@ -168,7 +168,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveHeroShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
@@ -292,7 +292,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = ExpressiveCardShape,
+                            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer
                             )
@@ -413,7 +413,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = ExpressiveCardShape,
+                            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer
                             )
@@ -503,7 +503,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                                     .fillMaxWidth()
                                     .clip(ExpressiveCardShape)
                                     .clickable(enabled = workStatus != WorkExecutionStatus.COMPLETED && !isBusy, onClick = onWorkClick),
-                                shape = ExpressiveCardShape,
+                                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                 )
@@ -637,7 +637,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = ExpressiveCardShape,
+                            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                             )
@@ -716,7 +716,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = ExpressiveCardShape,
+                                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                 )
@@ -845,7 +845,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                         items(filteredFeed) { gift ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = ExpressiveCardShape,
+                                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                 )
@@ -1003,7 +1003,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                         items(starLeaders) { leader ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = ExpressiveCardShape,
+                                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (leader.isCurrentUser)
                                         MaterialTheme.colorScheme.primaryContainer
@@ -1147,7 +1147,7 @@ fun ShowcaseGiftCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onSendClick() },
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),

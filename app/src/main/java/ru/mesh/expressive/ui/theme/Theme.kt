@@ -10,11 +10,25 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+
+val LocalMeshGlass = staticCompositionLocalOf { false }
+val LocalMeshGlassOpacity = staticCompositionLocalOf { 0.88f }
+val LocalMeshModern = staticCompositionLocalOf { false }
+
+private fun readableOn(color: Color): Color = if (color.luminance() > 0.179f) Color.Black else Color.White
 
 private val LightColorScheme = lightColorScheme(
     primary = MdPrimaryLight,
@@ -98,10 +112,14 @@ fun MeshExpressiveTheme(
     dynamicColor: Boolean = true, // Monet Dynamic Color enabled by default on Android 12+
     amoledDark: Boolean = false,
     classicStyle: Boolean = false,
+    glassStyle: Boolean = false,
+    customCss: String = "",
     content: @Composable () -> Unit
 ) {
-    val baseColorScheme = when {
-        classicStyle -> if (darkTheme) ClassicDark else ClassicLight
+    val tokens = remember(customCss) { MeshThemeTokens.parse(customCss).getOrDefault(MeshThemeTokens()) }
+    val glassOpacity = tokens.glassOpacity ?: 0.88f
+    val selectedScheme = when {
+        classicStyle || glassStyle -> if (darkTheme) ClassicDark else ClassicLight
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -110,10 +128,34 @@ fun MeshExpressiveTheme(
         else -> LightColorScheme
     }
 
+    val accent = tokens.accent?.let { Color(it) } ?: selectedScheme.primary
+    val bg = tokens.background?.let { Color(it) } ?: selectedScheme.background
+    val surface = tokens.surface?.let { Color(it) } ?: selectedScheme.surface
+    // Shared text colors must remain legible on every derived surface.
+    val surfaceText = tokens.surface?.let { readableOn(surface) } ?: selectedScheme.onSurface
+    val muted = if (tokens.surface != null) surfaceText.copy(alpha = 0.86f) else selectedScheme.onSurfaceVariant
+    val customSurface = tokens.surface != null
+    val accentContainer = if (tokens.accent != null) androidx.compose.ui.graphics.lerp(surface, accent, 0.23f) else selectedScheme.primaryContainer
+    val baseColorScheme = selectedScheme.copy(
+        primary = accent, onPrimary = if (tokens.accent != null) readableOn(accent) else selectedScheme.onPrimary,
+        primaryContainer = accentContainer, onPrimaryContainer = if (tokens.accent != null) readableOn(accentContainer) else selectedScheme.onPrimaryContainer,
+        background = bg, onBackground = if (tokens.background != null) readableOn(bg) else selectedScheme.onBackground,
+        surface = surface, onSurface = surfaceText,
+        onSurfaceVariant = muted,
+        surfaceVariant = if (customSurface) surface else selectedScheme.surfaceVariant,
+        surfaceContainerLowest = if (customSurface) surface else selectedScheme.surfaceContainerLowest,
+        surfaceContainerLow = if (glassStyle) surface.copy(alpha = glassOpacity) else if (classicStyle || customSurface) surface else selectedScheme.surfaceContainerLow,
+        surfaceContainer = if (customSurface) surface else selectedScheme.surfaceContainer,
+        surfaceContainerHigh = if (glassStyle) surface.copy(alpha = glassOpacity) else if (customSurface) surface else selectedScheme.surfaceContainerHigh,
+        surfaceContainerHighest = if (customSurface) surface else selectedScheme.surfaceContainerHighest
+    )
     val colorScheme = if (darkTheme && amoledDark) {
         baseColorScheme.copy(
             background = Color.Black,
             surface = Color.Black,
+            onSurface = Color(0xFFF3F4F6),
+            onSurfaceVariant = Color(0xFFBDC5D0),
+            onBackground = Color(0xFFF3F4F6),
             surfaceDim = Color.Black,
             surfaceContainerLowest = Color.Black,
             surfaceContainerLow = Color(0xFF0A0A0A),
@@ -157,10 +199,21 @@ fun MeshExpressiveTheme(
 
     @Suppress("DEPRECATION")
     androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.material.ripple.LocalRippleTheme provides customRippleTheme
+        androidx.compose.material.ripple.LocalRippleTheme provides customRippleTheme,
+        LocalMeshGlass provides glassStyle,
+        LocalMeshGlassOpacity provides glassOpacity,
+        LocalMeshModern provides (classicStyle || glassStyle || tokens.cardRadius != null)
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            shapes = if (classicStyle || glassStyle || tokens.cardRadius != null) {
+                val radius = tokens.cardRadius ?: if (glassStyle) 24 else 16
+                Shapes(
+                    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp),
+                    medium = RoundedCornerShape(radius.dp), large = RoundedCornerShape((radius + 4).dp),
+                    extraLarge = RoundedCornerShape((radius + 8).dp)
+                )
+            } else Shapes(),
             content = content
         )
     }

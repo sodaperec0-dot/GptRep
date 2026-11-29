@@ -204,7 +204,7 @@ fun AuthScreen(
                             // Manual Input Section
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = ExpressiveCardShape,
+                                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                 )
@@ -352,7 +352,7 @@ private fun OAuthWaitingView(
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = ExpressiveCardShape,
+            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             ),
@@ -669,7 +669,7 @@ private fun WelcomeFeatureRow(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Row(
@@ -822,7 +822,7 @@ private fun RegionPickerContent(
                     .fillMaxWidth()
                     .clip(ExpressiveCardShape)
                     .clickable { onSelectCustom(detectedCustomUrl) },
-                shape = ExpressiveCardShape,
+                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                 color = MaterialTheme.colorScheme.tertiaryContainer
             ) {
                 Row(
@@ -931,7 +931,7 @@ private fun RegionPickerContent(
                 item(key = "empty_search") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Column(
@@ -960,7 +960,7 @@ private fun RegionPickerContent(
                         .fillMaxWidth()
                         .clip(ExpressiveCardShape)
                         .clickable { showCustomInput = !showCustomInput },
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     color = if (showCustomInput) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Row(

@@ -271,68 +271,6 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 120.dp)
             ) {
-                // 1. GPA Hero Card (динамический средний балл за выбранный период)
-                item(key = "gpa_hero_card") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveHeroShape,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    val periodTag = if (selectedPeriod.id == "all") "Весь год" else selectedPeriod.title
-                                    Text(
-                                        text = if (localGpa > 0.0) {
-                                            "Локальный расчёт ($periodTag): ${String.format(java.util.Locale.US, "%.2f", localGpa)}"
-                                        } else {
-                                            "Средний балл (МЭШ • $periodTag)"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f)
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = if (serverPeriodGpa > 0.0) "Средний балл: ${String.format(java.util.Locale.US, "%.2f", serverPeriodGpa)}" else "Средний балл: —",
-                                            style = MaterialTheme.typography.headlineMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        ExpressiveIconButton(tooltipText = "Информация об обновлении балла", onClick = { showGpaInfoDialog = true },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Info,
-                                                contentDescription = "Информация об обновлении балла",
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Text(
-                                text = periodSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-                }
-
                 // 2. Плашка выбора четверти / семестра (Material 3 Expressive Chips с автоопределением)
                 item(key = "study_period_selector") {
                     StudyPeriodSelectorRow(
@@ -340,6 +278,19 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                         selectedPeriod = selectedPeriod,
                         onPeriodSelected = { selectedPeriod = it }
                     )
+                }
+
+                item(key = "gpa_hero_card") {
+                    MeshProgressHero(
+                        title = "Средний балл МЭШ",
+                        value = if (serverPeriodGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", serverPeriodGpa) else "—",
+                        subtitle = periodSubtitle,
+                        progress = (serverPeriodGpa / 5.0).toFloat().coerceIn(0f, 1f)
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (localGpa > 0.0) "Локальный расчёт: ${String.format(java.util.Locale.getDefault(), "%.2f", localGpa)}" else "Локальный расчёт: —", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { showGpaInfoDialog = true }) { Text("Почему отличается?") }
+                    }
                 }
 
                 // 3. Mode Header with Segmented Selector (Предметы / Даты)
@@ -537,7 +488,7 @@ fun FixableMarksGroupCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(
             containerColor = cardBg
         ),
@@ -698,7 +649,7 @@ fun DateMarksGroupCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
@@ -921,7 +872,7 @@ fun SubjectMarksCard(
             .fillMaxWidth()
             .clip(ExpressiveCardShape)
             .clickable { isExpanded = !isExpanded },
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )

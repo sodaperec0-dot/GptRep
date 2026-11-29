@@ -67,7 +67,9 @@ private fun verifyDownloadedApkSignature(context: Context, apkFile: File): Boole
         } else {
             signatureDigests(archiveInfo.signatures)
         }
-        currentDigests.isNotEmpty() && archiveDigests.any { it in currentDigests }
+        val currentCode = if (Build.VERSION.SDK_INT >= 28) currentInfo.longVersionCode else currentInfo.versionCode.toLong()
+        val archiveCode = if (Build.VERSION.SDK_INT >= 28) archiveInfo.longVersionCode else archiveInfo.versionCode.toLong()
+        archiveCode > currentCode && currentDigests.isNotEmpty() && archiveDigests == currentDigests
     } catch (_: Exception) {
         false
     }
@@ -96,7 +98,8 @@ private fun installApkFile(context: Context, apkFile: File): Boolean {
 fun UpdateAvailableDialog(
     releaseInfo: GitHubReleaseInfo,
     onDismiss: () -> Unit,
-    onFallbackOpenBrowser: (String) -> Unit
+    onFallbackOpenBrowser: (String) -> Unit,
+    autoDownload: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -157,6 +160,10 @@ fun UpdateAvailableDialog(
                 errorText = "Ошибка скачивания: ${err.localizedMessage ?: "неизвестная ошибка"}"
             }
         }
+    }
+
+    LaunchedEffect(releaseInfo.tagName, autoDownload) {
+        if (autoDownload && !isDownloading && downloadedApk == null) startDownloadAndInstall()
     }
 
     val installPermLauncher = rememberLauncherForActivityResult(

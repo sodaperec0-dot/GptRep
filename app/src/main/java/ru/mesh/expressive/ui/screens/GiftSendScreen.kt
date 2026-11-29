@@ -334,7 +334,7 @@ fun GiftSendScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                         ),
@@ -504,7 +504,7 @@ fun GiftSendScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
@@ -765,7 +765,7 @@ fun GiftSendScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
@@ -804,7 +804,7 @@ fun GiftSendScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
@@ -907,7 +907,7 @@ fun GiftItemCard(
             .fillMaxWidth()
             .clickable { onClick() }
             .animateContentSize(),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
         ),

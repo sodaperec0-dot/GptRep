@@ -108,7 +108,7 @@ fun RatingScreen(viewModel: MeshMainViewModel) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveHeroShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
@@ -297,7 +297,7 @@ fun RatingScreen(viewModel: MeshMainViewModel) {
                     if (selectedRatingSubjectId != null) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = ExpressiveCardShape,
+                            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                         ) {
                             Column(
@@ -374,7 +374,7 @@ fun RatingScreen(viewModel: MeshMainViewModel) {
                     val isMe = rankItem.isCurrentUser
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         colors = CardDefaults.cardColors(
                             containerColor = if (isMe) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
                         )
@@ -508,7 +508,7 @@ fun RatingScreen(viewModel: MeshMainViewModel) {
                     items(unratedStudents, key = { it.profileId }) { cm ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = ExpressiveCardShape,
+                            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f))
                         ) {
                             Row(

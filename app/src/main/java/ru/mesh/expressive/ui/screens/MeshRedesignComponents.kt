@@ -1,0 +1,168 @@
+package ru.mesh.expressive.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ru.mesh.expressive.ui.theme.*
+
+@Composable
+internal fun MeshSectionTitle(title: String, action: String, onAction: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        TextButton(onClick = onAction) { Text(action) }
+    }
+}
+
+@Composable
+internal fun MeshDailyHero(name: String, date: String, lessonCount: Int, homeworkCount: Int, onSchedule: () -> Unit) {
+    val color = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = color.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge, color = color.onPrimaryContainer)
+            Text(if (name.isBlank()) "Твой учебный день" else "Привет, $name!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = color.onPrimaryContainer)
+            HorizontalDivider(color = color.onPrimaryContainer.copy(alpha = 0.18f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(lessonCount.toString(), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = color.onPrimaryContainer)
+                    Text("Уроков сегодня", style = MaterialTheme.typography.bodySmall, color = color.onPrimaryContainer)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(homeworkCount.toString(), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = color.onPrimaryContainer)
+                    Text("Ближайшие задания", style = MaterialTheme.typography.bodySmall, color = color.onPrimaryContainer)
+                }
+            }
+            Button(onClick = onSchedule, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+                Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp)); Text("Открыть расписание")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        color = colors.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = if (LocalMeshGlass.current) 0.7f else 0.55f))
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+internal fun MeshProgressHero(title: String, value: String, subtitle: String, progress: Float) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
+            Text(value, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.onPrimaryContainer.copy(alpha = 0.18f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f).background(colors.onPrimaryContainer))
+            }
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
+        }
+    }
+}
+
+@Composable
+internal fun MeshAppearanceShortcut(onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Column(Modifier.weight(1f)) {
+                Text("Оформление приложения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("Classic, Expressive, Liquid Glass и свой CSS", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+    }
+}
+
+@Composable
+private fun PresetPreview(preset: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val accent = when(preset) { "GLASS" -> Color(0xFF4165B3); "EXPRESSIVE" -> Color(0xFF6948A1); else -> Color(0xFF245DA7) }
+    val background = when(preset) { "GLASS" -> Color(0xFFDBE8FA); "EXPRESSIVE" -> Color(0xFFF0E6FA); else -> Color(0xFFF0F4F9) }
+    val label = when(preset) { "GLASS" -> "Glass"; "EXPRESSIVE" -> "Expressive"; else -> "Classic" }
+    Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.medium, border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(background, if (preset == "GLASS") Color(0xFFE4CBFC) else background))).padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.fillMaxWidth(0.7f).height(8.dp).clip(CircleShape).background(accent))
+                repeat(2) { Box(Modifier.fillMaxWidth().height(15.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = if (preset == "GLASS") 0.65f else 1f))) }
+                Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(accent.copy(alpha = 0.35f)))
+            }
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Выбрано", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) else Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+internal fun MeshAppearancePicker(selected: String, onSelected: (String) -> Unit, css: String, onCssChanged: (String) -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var editing by remember { mutableStateOf(false) }
+    var draft by remember(css, editing) { mutableStateOf(css) }
+    val example = ":root {\n  --accent: #326AD2;\n  --background: #F1F5FA;\n  --surface: #FFFFFF;\n  --card-radius: 24dp;\n  --glass-opacity: 0.88;\n}"
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Стиль интерфейса", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("CLASSIC", "EXPRESSIVE", "GLASS").forEach { preset ->
+                PresetPreview(preset, selected == preset, Modifier.weight(1f)) { onSelected(preset) }
+            }
+        }
+        Text(if (selected == "GLASS") "Liquid Glass: полупрозрачные поверхности и градиент. В режиме AMOLED эффект отключается." else "Цветовой режим (светлый / тёмный) настраивается отдельно.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            Text(if (css.isBlank()) "Добавить свой CSS" else "Редактировать пользовательскую тему")
+        }
+        if (css.isNotBlank()) TextButton(onClick = { onCssChanged("") }) { Text("Сбросить пользовательский CSS") }
+    }
+    if (editing) {
+        val parsed = remember(draft) { MeshThemeTokens.parse(draft) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Пользовательская тема") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Вставь поддерживаемые CSS-переменные. Тема применяется локально, без внешних ресурсов.", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { draft = example }) { Text("Пример") }
+                        TextButton(onClick = { clipboard.setText(AnnotatedString(draft)) }) { Text("Копировать") }
+                    }
+                    OutlinedTextField(value = draft, onValueChange = { if (it.length <= 4096) draft = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 280.dp), label = { Text("CSS") }, isError = parsed.isFailure, textStyle = MaterialTheme.typography.bodySmall)
+                    if (parsed.isFailure) Text(parsed.exceptionOrNull()?.message ?: "Ошибка формата", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = { TextButton(enabled = parsed.isSuccess, onClick = { onCssChanged(draft); editing = false }) { Text("Применить") } },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Отмена") } }
+        )
+    }
+}

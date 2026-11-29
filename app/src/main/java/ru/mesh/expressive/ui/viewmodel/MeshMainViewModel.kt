@@ -102,6 +102,41 @@ class MeshMainViewModel(
     private val _hideCompletedHomework = MutableStateFlow(sessionManager.hideCompletedHomework)
     val hideCompletedHomework: StateFlow<Boolean> = _hideCompletedHomework.asStateFlow()
 
+    private val _dashboardLayoutSpec = MutableStateFlow(sessionManager.dashboardLayoutSpec)
+    val dashboardLayoutSpec: StateFlow<String> = _dashboardLayoutSpec.asStateFlow()
+    fun setDashboardLayoutSpec(value: String) {
+        val normalized = ru.mesh.expressive.ui.layout.DashboardLayout.decode(value).encode()
+        sessionManager.dashboardLayoutSpec = normalized
+        _dashboardLayoutSpec.value = normalized
+    }
+    private val _autoDownloadUpdates = MutableStateFlow(sessionManager.autoDownloadUpdates)
+    val autoDownloadUpdates: StateFlow<Boolean> = _autoDownloadUpdates.asStateFlow()
+    fun setAutoDownloadUpdates(enabled: Boolean) {
+        sessionManager.autoDownloadUpdates = enabled
+        _autoDownloadUpdates.value = enabled
+        if (enabled) toggleAutoUpdatesAndCounter(true)
+    }
+
+    private val _glassUiEnabled = MutableStateFlow(sessionManager.glassUiEnabled)
+    val glassUiEnabled: StateFlow<Boolean> = _glassUiEnabled.asStateFlow()
+    private val _meshThemeCss = MutableStateFlow(sessionManager.meshThemeCss)
+    val meshThemeCss: StateFlow<String> = _meshThemeCss.asStateFlow()
+
+    fun setMeshAppearance(preset: String) {
+        if (preset !in setOf("GLASS", "CLASSIC", "EXPRESSIVE")) return
+        val glass = preset == "GLASS"
+        val classic = preset != "EXPRESSIVE"
+        sessionManager.glassUiEnabled = glass
+        _glassUiEnabled.value = glass
+        setClassicUiEnabled(classic)
+    }
+
+    fun setMeshThemeCss(css: String) {
+        if (ru.mesh.expressive.ui.theme.MeshThemeTokens.parse(css).isFailure) return
+        sessionManager.meshThemeCss = css
+        _meshThemeCss.value = css
+    }
+
     private val _classicUiEnabled = MutableStateFlow(sessionManager.classicUiEnabled)
     val classicUiEnabled: StateFlow<Boolean> = _classicUiEnabled.asStateFlow()
 

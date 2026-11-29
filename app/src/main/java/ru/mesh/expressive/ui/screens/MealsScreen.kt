@@ -40,7 +40,7 @@ fun MealsScreen(viewModel: MeshMainViewModel) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = ExpressiveHeroShape,
+                shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
                 colors = CardDefaults.cardColors(
                     containerColor = MoskvionokBlueContainer
                 )
@@ -123,7 +123,7 @@ fun MealsScreen(viewModel: MeshMainViewModel) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = ExpressiveCardShape,
+                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
@@ -194,7 +194,7 @@ fun MealsScreen(viewModel: MeshMainViewModel) {
             items(meals.transactions) { tx ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )

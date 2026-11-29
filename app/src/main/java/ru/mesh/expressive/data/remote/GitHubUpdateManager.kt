@@ -19,7 +19,7 @@ data class GitHubReleaseInfo(
 class GitHubUpdateManager {
 
     companion object {
-        private const val GITHUB_REPO = "ametistik1337/mesh_expressive"
+        private const val GITHUB_REPO = "sodaperec0-dot/GptRep"
     }
 
     suspend fun checkForUpdates(): GitHubReleaseInfo? = withContext(Dispatchers.IO) {
@@ -47,7 +47,7 @@ class GitHubUpdateManager {
                     for (i in 0 until assets.length()) {
                         val asset = assets.getJSONObject(i)
                         val assetName = asset.optString("name", "")
-                        if (assetName.endsWith(".apk", ignoreCase = true)) {
+                        if (assetName == "mesh-expressive.apk") {
                             apkDownloadUrl = if (asset.has("browser_download_url")) asset.getString("browser_download_url") else null
                             break
                         }
@@ -55,7 +55,7 @@ class GitHubUpdateManager {
                 }
 
                 val currentVersion = BuildConfig.VERSION_NAME
-                if (isNewerVersion(tagName, currentVersion)) {
+                if (apkDownloadUrl?.startsWith("https://github.com/$GITHUB_REPO/releases/download/") == true && isNewerVersion(tagName, currentVersion)) {
                     return@withContext GitHubReleaseInfo(
                         tagName = tagName,
                         name = name,

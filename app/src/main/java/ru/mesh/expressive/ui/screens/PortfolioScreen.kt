@@ -213,7 +213,7 @@ private fun PortfolioStudyCombinedTab(
         if (olympiads.isEmpty()) {
             item {
                 Surface(
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -244,7 +244,7 @@ private fun PortfolioStudyCombinedTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .expressiveBounceClick(onClick = onOpenAllExams),
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Row(
@@ -295,7 +295,7 @@ private fun PortfolioStudyCombinedTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .expressiveBounceClick(onClick = onOpenAllExams),
-                    shape = ExpressiveCardShape,
+                    shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Row(
@@ -380,7 +380,7 @@ private fun DiagnosticRatingCard(diag: PortfolioDiagnosticItem, isDark: Boolean)
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -746,7 +746,7 @@ private fun PortfolioEntityDetailsFullScreen(
 
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = ExpressiveHeroShape,
+                            shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                         ) {
                             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -788,7 +788,7 @@ private fun PortfolioEntityDetailsFullScreen(
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = ExpressiveCardShape,
+                                shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                             ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
@@ -981,7 +981,7 @@ private fun PortfolioEntityDetailsFullScreen(
 private fun RewardAccentCard(item: PortfolioAchievementItem, rewardNumber: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(containerColor = StarGoldContainer)
     ) {
         Row(
@@ -1029,7 +1029,7 @@ private fun PortfolioHeroCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveHeroShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.large else ExpressiveHeroShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -1095,7 +1095,7 @@ fun PortfolioAchievementCard(
         modifier = modifier
             .fillMaxWidth()
             .expressiveBounceClick(onClick = onClick),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

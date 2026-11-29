@@ -42,6 +42,7 @@ fun DashboardScreen(
     viewModel: MeshMainViewModel,
     onNavigate: (MainTab) -> Unit
 ) {
+    val layoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
     val profile by viewModel.studentProfile.collectAsState()
     val scheduleToday by viewModel.scheduleToday.collectAsState()
     val scheduleTomorrow by viewModel.scheduleTomorrow.collectAsState()
@@ -79,6 +80,8 @@ fun DashboardScreen(
         onOpenLessonDetails = { viewModel.openLessonDetails(it) },
         onOpenHomeworkDetails = { viewModel.openHomeworkDetails(it) },
         onToggleHomework = { viewModel.toggleHomework(it) },
+        layoutSpec = layoutSpec,
+        onLayoutChanged = viewModel::setDashboardLayoutSpec,
         vacationsCard = {
             ru.mesh.expressive.ui.components.VacationsCard(viewModel = viewModel)
         }
@@ -104,8 +107,15 @@ fun DashboardContent(
     onOpenLessonDetails: (LessonScheduleItem) -> Unit,
     onOpenHomeworkDetails: (HomeworkItem) -> Unit,
     onToggleHomework: (String) -> Unit,
+    layoutSpec: String = "",
+    onLayoutChanged: ((String) -> Unit)? = null,
     vacationsCard: @Composable () -> Unit = {}
 ) {
+    val dashboardLayout = remember(layoutSpec) { ru.mesh.expressive.ui.layout.DashboardLayout.decode(layoutSpec) }
+    var showLayoutEditor by remember { mutableStateOf(false) }
+    if (showLayoutEditor && onLayoutChanged != null) {
+        DashboardLayoutEditor(layoutSpec, onLayoutChanged) { showLayoutEditor = false }
+    }
     val today by produceState(initialValue = java.time.LocalDate.now()) {
         while (true) {
             value = java.time.LocalDate.now()
@@ -134,7 +144,6 @@ fun DashboardContent(
         }
     }
 
-    val dashboardScoreGreen = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) ScoreGreenDark else ScoreGreenLight
     val hasTomorrowHw = tomorrowHw.isNotEmpty()
     val sectionTitle = if (hasTomorrowHw) "Задания $dayTitle" else "Ближайшие задания"
     val displayedHw = if (hasTomorrowHw) tomorrowHw.take(3) else homeworkList.filter { !it.isDone }.take(3)
@@ -148,14 +157,14 @@ fun DashboardContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 120.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
         ) {
             if (!epguSyncError.isNullOrBlank()) {
                 item(key = "epgu_sync_error") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer
                         )
@@ -189,7 +198,7 @@ fun DashboardContent(
                             .fillMaxWidth()
                             .clip(ExpressiveCardShape)
                             .clickable { onNavigate(MainTab.AUTH) },
-                        shape = ExpressiveCardShape,
+                        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer
                         )
@@ -235,311 +244,89 @@ fun DashboardContent(
                 }
             }
 
-            // 1. Expressive Header
-            item(key = "profile_header") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val initials = "${profile.firstName.firstOrNull() ?: 'М'}${profile.lastName.firstOrNull() ?: 'Э'}"
-                    // 7-Sided Cookie Avatar
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = initials,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (profile.firstName.isNotBlank()) "Привет, ${profile.firstName}!" else "Дневник МЭШ",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        if (profile.className.isNotBlank() || profile.schoolName.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (profile.className.isNotBlank()) {
-                                    Surface(
-                                        shape = PillShape,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                    ) {
-                                        Text(
-                                            text = profile.className,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                }
-                                if (profile.schoolName.isNotBlank()) {
-                                    Text(
-                                        text = profile.schoolName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        } else {
-                            Text(
-                                text = "Московская электронная школа",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                            )
-                        }
+            if (onLayoutChanged != null) {
+                item(key = "customize_dashboard") {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Моя главная", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showLayoutEditor = true }) { Text("Настроить") }
                     }
                 }
             }
-        }
-
-        // 2. Overview Row: GPA & Moskvionok Balance
-        item(key = "overview_row") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // GPA Card
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .expressiveBounceClick { onNavigate(MainTab.MARKS) },
-                    shape = ExpressiveCardShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Средний балл",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.TrendingUp,
-                                    contentDescription = null,
-                                    tint = dashboardScoreGreen,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (activeGpa > 0.0) dashboardScoreGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(22.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = if (activeGpa > 0.0) "Текущий период" else "Оценок пока нет",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+            dashboardLayout.order.filter { it in dashboardLayout.visible }.forEach { blockId ->
+                when (blockId) {
+                    "DAY" -> {
+            item(key = "daily_overview") {
+                MeshDailyHero(
+                    name = profile.firstName,
+                    date = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("ru"))),
+                    lessonCount = scheduleToday.size,
+                    homeworkCount = tomorrowHw.size,
+                    onSchedule = { onNavigate(MainTab.SCHEDULE) }
+                )
+            }
                     }
+                    "SUMMARY" -> {
+            item(key = "quick_summary") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    MeshQuickStat("Средний балл", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", "Текущий период", Icons.Default.Grade, Modifier.weight(1f)) { onNavigate(MainTab.MARKS) }
+                    MeshQuickStat("Домашние задания", homeworkList.count { !it.isDone }.toString(), "Не выполнено", Icons.Default.EditNote, Modifier.weight(1f)) { onNavigate(MainTab.HOMEWORK) }
                 }
-
-                // Москвёнок (Питание) Card
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .expressiveBounceClick { onNavigate(MainTab.MEALS) },
-                    shape = ExpressiveCardShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Москвёнок",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.Restaurant,
-                                    contentDescription = null,
-                                    tint = MoskvionokBlue,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(22.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = if (meals.hotMealSubscribed) "Горячее питание" else "Баланс счёта",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+            }
+                    }
+                    "SCHEDULE" -> {
+            item(key = "schedule_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MeshSectionTitle("Расписание", "Вся неделя") { onNavigate(MainTab.SCHEDULE) }
+                    TabRow(selectedTabIndex = if (dashboardDay == DashboardDay.TODAY) 0 else 1, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f)) {
+                        Tab(selected = dashboardDay == DashboardDay.TODAY, onClick = { onSelectDashboardDay(DashboardDay.TODAY) }, text = { Text("Сегодня") })
+                        Tab(selected = dashboardDay == DashboardDay.TOMORROW, onClick = { onSelectDashboardDay(DashboardDay.TOMORROW) }, text = { Text("Завтра") })
                     }
                 }
             }
-        }
-
-        // 4. Schedule Section with Segmented Toggle (Сегодня / Завтра)
-        item(key = "schedule_header") {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Расписание",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    // Expressive Chip Segmented Selector (Чипсины)
-                    ExpressiveChipSegmentedToggle(
-                        items = listOf(DashboardDay.TODAY, DashboardDay.TOMORROW),
-                        selectedItem = dashboardDay,
-                        onItemSelected = onSelectDashboardDay,
-                        label = { when (it) { DashboardDay.TODAY -> "Сегодня"; DashboardDay.TOMORROW -> "Завтра" } }
-                    )
+            val currentSchedule = if (dashboardDay == DashboardDay.TODAY) scheduleToday else scheduleTomorrow
+            if (currentSchedule.isEmpty()) {
+                item(key = "schedule_empty") {
+                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Уроков нет", "На выбранный день нет занятий", Icons.Default.EventBusy)
+                }
+            } else {
+                itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${dashboardDay.name}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->
+                    LessonCard(lesson = lesson, isCompact = isCompactSchedule, onClick = { onOpenLessonDetails(lesson) })
                 }
             }
-        }
-
-        val currentSchedule = if (dashboardDay == DashboardDay.TODAY) scheduleToday else scheduleTomorrow
-        if (currentSchedule.isEmpty()) {
-            item(key = "schedule_empty") {
-                ru.mesh.expressive.ui.components.ExpressiveEmptyState(
-                    title = "Здесь ничего нет",
-                    subtitle = "На выбранный день уроков в расписании нет",
-                    icon = Icons.Default.EventBusy
-                )
-            }
-        } else {
-            itemsIndexed(
-                items = currentSchedule,
-                key = { index, it -> "${index}_${it.id.ifBlank { "${dashboardDay.name}_${it.lessonNumber}_${it.startTime}_${it.subject}" }}" },
-                contentType = { _, _ -> "lesson" }
-            ) { _, lesson ->
-                LessonCard(
-                    lesson = lesson,
-                    isCompact = isCompactSchedule,
-                    onClick = { onOpenLessonDetails(lesson) }
-                )
-            }
-        }
-
-
-        item(key = "homework_header") {
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = sectionTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                if (homeworkList.isNotEmpty()) {
-                    TextButton(onClick = { onNavigate(MainTab.HOMEWORK) }) {
-                        Text("Все (${homeworkList.size})")
                     }
+                    "HOMEWORK" -> {
+            item(key = "homework_header") {
+                MeshSectionTitle(sectionTitle, "Все") { onNavigate(MainTab.HOMEWORK) }
+            }
+            if (displayedHw.isEmpty()) {
+                item(key = "homework_empty") {
+                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Нет заданий", if (homeworkList.isEmpty()) "Домашних заданий не найдено" else "Все задания выполнены", Icons.Default.CheckCircleOutline)
+                }
+            } else {
+                itemsIndexed(items = displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
+                    HomeworkCard(homework = hw, onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw.id) })
                 }
             }
-        }
-
-        if (displayedHw.isEmpty()) {
-            item(key = "homework_empty") {
-                ru.mesh.expressive.ui.components.ExpressiveEmptyState(
-                    title = "Здесь ничего нет",
-                    subtitle = if (homeworkList.isEmpty()) "Домашних заданий не найдено" else "Все задания выполнены",
-                    icon = Icons.Default.CheckCircleOutline
-                )
+                    }
+                    "SERVICES" -> {
+            item(key = "services_header") { Text("Школьные сервисы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            item(key = "services") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    MeshQuickStat("Москвёнок", String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub), "Баланс питания", Icons.Default.Restaurant, Modifier.weight(1f)) { onNavigate(MainTab.MEALS) }
+                    MeshQuickStat("Посещаемость", "Входы", "Проходы и пропуски", Icons.Default.CheckCircle, Modifier.weight(1f)) { onNavigate(MainTab.ATTENDANCE) }
+                }
             }
-        } else {
-            itemsIndexed(
-                items = displayedHw,
-                key = { index, it -> "${index}_${it.id}" },
-                contentType = { _, _ -> "homework" }
-            ) { _, hw ->
-                HomeworkCard(
-                    homework = hw,
-                    onClick = { onOpenHomeworkDetails(hw) },
-                    onToggle = { onToggleHomework(hw.id) }
-                )
-            }
-        }
-
+                    }
+                    "VACATIONS" -> {
         // Каникулы и учебные периоды внизу экрана
         item(key = "vacations_card") {
             Spacer(modifier = Modifier.height(6.dp))
             vacationsCard()
         }
+                    }
+                    else -> Unit
+                }
+            }
     }
 }
 }
@@ -663,7 +450,7 @@ fun LessonCard(
         }
     }
     if (isCompact) {
-        val compactShape = RoundedCornerShape(14.dp)
+        val compactShape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else RoundedCornerShape(14.dp)
         val compactColor = if (isOngoing)
             MaterialTheme.colorScheme.primaryContainer
         else
@@ -808,7 +595,7 @@ fun LessonCard(
                 .fillMaxWidth()
                 .clip(ExpressiveCardShape)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            shape = ExpressiveCardShape,
+            shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
             colors = CardDefaults.cardColors(
                 containerColor = if (isOngoing)
                     MaterialTheme.colorScheme.primaryContainer
@@ -981,7 +768,7 @@ fun HomeworkCard(
         modifier = Modifier
             .fillMaxWidth()
             .expressiveBounceClick(onClick = onClick),
-        shape = ExpressiveCardShape,
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
         colors = CardDefaults.cardColors(
             containerColor = if (homework.isDone)
                 MaterialTheme.colorScheme.surfaceContainerLowest

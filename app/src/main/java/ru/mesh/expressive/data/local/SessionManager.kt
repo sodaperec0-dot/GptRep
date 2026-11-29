@@ -366,6 +366,22 @@ class SessionManager(context: Context) {
         get() = prefs.getBoolean("hide_completed_homework", false)
         set(value) = prefs.edit().putBoolean("hide_completed_homework", value).apply()
 
+    var dashboardLayoutSpec: String
+        get() = prefs.getString("dashboard_layout_v1", "") ?: ""
+        set(value) = prefs.edit().putString("dashboard_layout_v1", value).apply()
+
+    var autoDownloadUpdates: Boolean
+        get() = prefs.getBoolean("auto_download_updates", false)
+        set(value) = prefs.edit().putBoolean("auto_download_updates", value).apply()
+
+    var glassUiEnabled: Boolean
+        get() = prefs.getBoolean("glass_ui_enabled", false)
+        set(value) = prefs.edit().putBoolean("glass_ui_enabled", value).apply()
+
+    var meshThemeCss: String
+        get() = prefs.getString("mesh_theme_css", "") ?: ""
+        set(value) = prefs.edit().putString("mesh_theme_css", value).apply()
+
     var classicUiEnabled: Boolean
         get() = prefs.getBoolean("classic_ui_enabled", true)
         set(value) = prefs.edit().putBoolean("classic_ui_enabled", value).apply()

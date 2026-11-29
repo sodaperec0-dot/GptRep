@@ -66,6 +66,12 @@ fun SettingsScreen(
     val autoRefreshMinutes by viewModel.autoRefreshMinutes.collectAsState()
     val gamification by viewModel.gamificationProfile.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val glassUiEnabled by viewModel.glassUiEnabled.collectAsState()
+    val meshThemeCss by viewModel.meshThemeCss.collectAsState()
+    val dashboardLayoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
+    val autoDownloadUpdates by viewModel.autoDownloadUpdates.collectAsState()
+    var showDashboardEditor by remember { mutableStateOf(false) }
+    if (showDashboardEditor) DashboardLayoutEditor(dashboardLayoutSpec, viewModel::setDashboardLayoutSpec) { showDashboardEditor = false }
     val classicUiEnabled by viewModel.classicUiEnabled.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
     val isAmoledDark by viewModel.isAmoledDark.collectAsState()
@@ -115,7 +121,7 @@ fun SettingsScreen(
     val settingsTabs = remember {
         listOf(
             "GENERAL" to "Общее",
-            "APPEARANCE" to "Вид",
+            "APPEARANCE" to "Оформление",
             "STUDY" to "Учёба",
             "NOTIFICATIONS" to "Уведомления"
         )
@@ -130,14 +136,11 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
-                items = settingsTabs,
-                selectedItem = selectedSettingsTab,
-                onItemSelected = { selectedSettingsTab = it },
-                label = { it.second },
-                showCheckmark = true,
-                scrollable = true
-            )
+            ScrollableTabRow(selectedTabIndex = settingsTabs.indexOf(selectedSettingsTab).coerceAtLeast(0), edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.surface) {
+                settingsTabs.forEach { tab ->
+                    Tab(selected = selectedSettingsTab == tab, onClick = { selectedSettingsTab = tab }, text = { Text(tab.second, maxLines = 1) })
+                }
+            }
         }
 
         LazyColumn(
@@ -148,6 +151,9 @@ fun SettingsScreen(
             contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp)
         ) {
         if (selectedSettingsTab.first == "GENERAL") {
+        item(key = "appearance_shortcut") {
+            MeshAppearanceShortcut(onClick = { selectedSettingsTab = settingsTabs.first { it.first == "APPEARANCE" } })
+        }
         // 1. Account & Profile Card (M3 Expressive Segmented Hero)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -330,15 +336,13 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Внешний вид и интерфейс")
-                ExpressiveSegmentedCard(index = 0, count = 7) {
-                    SettingsToggleRow(
-                        icon = Icons.Default.Palette,
-                        title = "МЭШ Classic",
-                        subtitle = "Спокойная синяя палитра. Выключите для Material Expressive и Monet.",
-                        isChecked = classicUiEnabled,
-                        onCheckedChange = { viewModel.setClassicUiEnabled(it) }
-                    )
-                }
+                SettingsActionRow(icon = Icons.Default.Home, title = "Настроить главную", subtitle = "Порядок и видимость блоков", onClick = { showDashboardEditor = true })
+                MeshAppearancePicker(
+                    selected = if (glassUiEnabled) "GLASS" else if (classicUiEnabled) "CLASSIC" else "EXPRESSIVE",
+                    onSelected = { viewModel.setMeshAppearance(it) },
+                    css = meshThemeCss,
+                    onCssChanged = { viewModel.setMeshThemeCss(it) }
+                )
                 ExpressiveSegmentedCard(index = 1, count = 7) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SettingsIconBadge(icon = Icons.Default.DarkMode)
@@ -786,6 +790,9 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Обновления и синхронизация")
+                ExpressiveSegmentedCard(index = 0, count = 1) {
+                    SettingsToggleRow(icon = Icons.Default.SystemUpdate, title = "Автоматически скачивать APK", subtitle = "Проверка GptRep при открытии и каждые 30 минут в активном приложении. Android может запросить подтверждение установки.", isChecked = autoDownloadUpdates, onCheckedChange = viewModel::setAutoDownloadUpdates)
+                }
                 ExpressiveSegmentedCard(index = 0, count = 2) {
                     SettingsActionRow(
                         icon = Icons.Default.SystemUpdate,
@@ -1269,7 +1276,7 @@ private fun ExpressiveSegmentedCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = segmentedItemShape(index, count),
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else segmentedItemShape(index, count),
         color = containerColor
     ) {
         Column(
@@ -1589,7 +1596,7 @@ private fun ExpressiveSegmentedToggleRow(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = segmentedItemShape(index, count),
+        shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else segmentedItemShape(index, count),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Row(
