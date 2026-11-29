@@ -209,7 +209,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 6).dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp)
         ) {
             item(key = "week_calendar") {

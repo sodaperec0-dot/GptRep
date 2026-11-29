@@ -236,7 +236,7 @@ object MarksNotificationManager {
                 )
                 eventsToShow.take(8).forEachIndexed { idx, (channel, title, bodyText) ->
                     val notif = NotificationCompat.Builder(context, channel)
-                        .setSmallIcon(R.drawable.ic_launcher_foreground)
+                        .setSmallIcon(R.drawable.ic_remesh_notification)
                         .setContentTitle(title)
                         .setContentText(bodyText)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
@@ -352,7 +352,7 @@ object MarksNotificationManager {
         )
 
         val notif = NotificationCompat.Builder(context, CHANNEL_ALERTS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_remesh_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -506,7 +506,7 @@ object MarksNotificationManager {
 
         events.take(8).forEachIndexed { index, (channel, title, body) ->
             val notif = NotificationCompat.Builder(context, channel)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_remesh_notification)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -538,7 +538,7 @@ object MarksNotificationManager {
         val delta = if (sessionManager.marksNotifyShowGpaDelta) " • Ср. балл: 4.33 → 4.50 ↑" else ""
         val body = "Оценка изменена$delta$detail"
         val notif = NotificationCompat.Builder(context, CHANNEL_UPDATES)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_remesh_notification)
             .setContentTitle("Алгебра: исправлено 2. → 5*")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -588,7 +588,7 @@ private fun WelcomeLandingView(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "Дневник МЭШ",
+                text = "ReMesh",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

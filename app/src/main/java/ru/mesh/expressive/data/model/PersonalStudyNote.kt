@@ -16,5 +16,6 @@ internal data class PersonalStudyNote(
     val kind: PersonalNoteKind,
     val text: String,
     val remindAt: Long? = null,
-    val notified: Boolean = false
+    val notified: Boolean = false,
+    val followNextLesson: Boolean = false
 )

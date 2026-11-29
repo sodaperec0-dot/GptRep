@@ -37,7 +37,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
         val fullScreen by viewModel.fullScreenDetails.collectAsState()
         MeshDetailPane(
             title = "Задание",
-            fullScreen = fullScreen,
+            fullScreen = ru.mesh.expressive.ui.theme.LocalUiCustomization.current.fullScreen(ru.mesh.expressive.ui.theme.UiOption.HOMEWORK_DETAIL, fullScreen),
             onClose = { viewModel.closeHomeworkDetails() }
         ) {
             Column(
@@ -249,6 +249,8 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         hw.testMaterials
                     )
                 }
+
+                HomeworkChecklist(viewModel, hw.id)
 
                 // Прикрепленные тесты (ЦДЗ) из деталей урока
                 if (normalizedTestMaterials.isNotEmpty()) {

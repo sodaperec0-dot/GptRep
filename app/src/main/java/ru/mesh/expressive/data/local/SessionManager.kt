@@ -366,6 +366,10 @@ class SessionManager(context: Context) {
         get() = prefs.getBoolean("hide_completed_homework", false)
         set(value) = prefs.edit().putBoolean("hide_completed_homework", value).apply()
 
+    var uiCustomizationSpec: String
+        get() = prefs.getString("ui_customization", "").orEmpty()
+        set(value) = prefs.edit().putString("ui_customization", value).apply()
+
     var dockLayoutSpec: String
         get() = prefs.getString("dock_layout_v1", "").orEmpty()
         set(value) = prefs.edit().putString("dock_layout_v1", value).apply()
@@ -497,6 +501,23 @@ class SessionManager(context: Context) {
         }
         set(value) = saveJson("cached_schedule_tomorrow", value)
 
+    @Synchronized
+    internal fun recordDiaryCoverage(kind: String, begin: String, end: String) {
+        val first = runCatching { java.time.LocalDate.parse(begin) }.getOrNull() ?: return
+        val last = runCatching { java.time.LocalDate.parse(end) }.getOrNull() ?: return
+        val days = java.time.temporal.ChronoUnit.DAYS.between(first, last)
+        if (days !in 0..120) return
+        val key = "diary_coverage_$kind"
+        val stored = getJson<Map<String, Long>>(key).orEmpty()
+        val now = System.currentTimeMillis()
+        val updated = stored.filterValues { it >= now - 90 * 86_400_000L }.toMutableMap()
+        for (offset in 0..days) updated[first.plusDays(offset).toString()] = now
+        saveJson(key, updated)
+    }
+
+    internal fun diaryCoverage(kind: String, day: String): Long? =
+        getJson<Map<String, Long>>("diary_coverage_$kind")?.get(day)
+
     val diaryScheduleSavedAt: Long
         get() = prefs.getLong("diary_schedule_saved_at", 0L)
 
@@ -510,6 +531,14 @@ class SessionManager(context: Context) {
                 ?: profileId.takeIf(String::isNotBlank) ?: return null
             return "study_notes_${selectedRegionId}_${customRegionUrl.orEmpty()}_$student"
         }
+
+    internal var studyReviews: List<StudyReview>
+        get() = studyNotesKey?.let { getJson<List<StudyReview>>("${it}_reviews") }.orEmpty()
+        set(value) { studyNotesKey?.let { saveJson("${it}_reviews", value) } }
+
+    internal var homeworkSteps: Map<String, List<HomeworkStep>>
+        get() = studyNotesKey?.let { getJson<Map<String, List<HomeworkStep>>>("${it}_steps") }.orEmpty()
+        set(value) { studyNotesKey?.let { saveJson("${it}_steps", value) } }
 
     internal var studyNotes: List<PersonalStudyNote>
         get() = studyNotesKey?.let { getJson<List<PersonalStudyNote>>(it) }.orEmpty()
@@ -717,6 +746,8 @@ class SessionManager(context: Context) {
             .remove("cached_schedule_tomorrow")
             .remove("cached_week_schedule")
             .remove("diary_schedule_saved_at")
+            .remove("diary_coverage_schedule")
+            .remove("diary_coverage_homework")
             .remove("diary_homework_saved_at")
             .remove("cached_homework_list")
             .remove("cached_subject_summaries")

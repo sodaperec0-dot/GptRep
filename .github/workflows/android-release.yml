@@ -103,6 +103,6 @@ jobs:
 
           gh release create "$tag" mesh-expressive.apk \
             --target "$GITHUB_SHA" \
-            --title "Mesh Expressive $MESH_VERSION_NAME" \
+            --title "ReMesh $MESH_VERSION_NAME" \
             --generate-notes \
             --latest

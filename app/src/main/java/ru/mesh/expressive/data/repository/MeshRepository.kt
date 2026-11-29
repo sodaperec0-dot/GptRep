@@ -1273,11 +1273,18 @@ class MeshRepository(val sessionManager: SessionManager) {
                         }
                     }
 
-                    if (eventMap.isNotEmpty()) {
+                    run {
                         val merged = _weekSchedule.value.toMutableMap()
-                        merged.putAll(eventMap)
-                        _weekSchedule.value = merged
+                        var date = java.time.LocalDate.parse(mondayStr)
+                        val end = java.time.LocalDate.parse(twoWeeksSundayStr)
+                        while (!date.isAfter(end)) {
+                            val key = date.toString()
+                            merged[key] = eventMap[key].orEmpty()
+                            date = date.plusDays(1)
+                        }
+                        sessionManager.recordDiaryCoverage("schedule", mondayStr, twoWeeksSundayStr)
                         sessionManager.cachedWeekSchedule = merged
+                        _weekSchedule.value = merged
                         _scheduleToday.value = merged[todayStr].orEmpty()
                         _scheduleTomorrow.value = merged[tomorrowStr].orEmpty()
                         sessionManager.cachedScheduleToday = _scheduleToday.value
@@ -1358,9 +1365,11 @@ class MeshRepository(val sessionManager: SessionManager) {
                             .thenBy { if (it.rawDueDate.isNotBlank()) it.rawDueDate else "9999-99-99" }
                             .thenBy { it.subject }
                     )
-                if (combinedHw.isNotEmpty()) {
-                    _homeworkList.value = combinedHw
+                val homeworkLoaded = hwResp.isSuccessful && hwResp.body() != null
+                if (homeworkLoaded) sessionManager.recordDiaryCoverage("homework", weekAgoStr, twoWeeksAheadStr)
+                if (homeworkLoaded || combinedHw.isNotEmpty()) {
                     sessionManager.cachedHomeworkList = combinedHw
+                    _homeworkList.value = combinedHw
                 }
             }
         } catch (_: Exception) {}
@@ -4304,8 +4313,9 @@ class MeshRepository(val sessionManager: SessionManager) {
                     }
                     cursor = cursor.plusDays(1)
                 }
-                _weekSchedule.value = weekMap
+                sessionManager.recordDiaryCoverage("schedule", rangeStart.format(isoFmt), rangeEnd.format(isoFmt))
                 sessionManager.cachedWeekSchedule = weekMap
+                _weekSchedule.value = weekMap
 
                 _scheduleToday.value = weekMap[todayStr].orEmpty()
                 _scheduleTomorrow.value = weekMap[tomorrowStr].orEmpty()
@@ -4319,8 +4329,9 @@ class MeshRepository(val sessionManager: SessionManager) {
 
             if (hasHomeworks || homeworks.isNotEmpty()) {
                 val mappedHw = GosuslugiMapper.mapHomeworks(homeworks)
-                _homeworkList.value = mappedHw
+                if (hasHomeworks) sessionManager.recordDiaryCoverage("homework", rangeStart.format(isoFmt), rangeEnd.format(isoFmt))
                 sessionManager.cachedHomeworkList = mappedHw
+                _homeworkList.value = mappedHw
             }
 
             if (hasMarks || summaries.isNotEmpty()) {
@@ -4529,7 +4540,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                         val walkCal = java.util.Calendar.getInstance().apply { time = curD }
                         while (!walkCal.time.after(endD)) {
                             val dStr = sdfDate.format(walkCal.time)
-                            if (!eventMap.containsKey(dStr) && !updated.containsKey(dStr)) {
+                            if (!eventMap.containsKey(dStr)) {
                                 updated[dStr] = emptyList()
                             }
                             walkCal.add(java.util.Calendar.DAY_OF_MONTH, 1)
@@ -4538,8 +4549,9 @@ class MeshRepository(val sessionManager: SessionManager) {
                 } catch (_: Exception) {}
 
                 updated.putAll(eventMap)
-                _weekSchedule.value = updated
+                sessionManager.recordDiaryCoverage("schedule", beginDate, endDate)
                 sessionManager.cachedWeekSchedule = updated
+                _weekSchedule.value = updated
                 return@withContext true
             }
         } catch (_: Exception) {}
@@ -4621,14 +4633,15 @@ class MeshRepository(val sessionManager: SessionManager) {
             var cursor = startLocal
             while (!cursor.isAfter(endLocal)) {
                 val dStr = cursor.format(isoFmt)
-                if (!eventMap.containsKey(dStr) && !updated.containsKey(dStr)) {
+                if (!eventMap.containsKey(dStr)) {
                     updated[dStr] = emptyList()
                 }
                 cursor = cursor.plusDays(1)
             }
             updated.putAll(eventMap)
-            _weekSchedule.value = updated
+            sessionManager.recordDiaryCoverage("schedule", beginDate, endDate)
             sessionManager.cachedWeekSchedule = updated
+            _weekSchedule.value = updated
             return@withContext true
         } catch (_: Exception) {
             false

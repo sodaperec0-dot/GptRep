@@ -10,6 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -20,6 +25,7 @@ import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import ru.mesh.expressive.util.diarySearchMatches
 import ru.mesh.expressive.util.homeworkDueDay
+import ru.mesh.expressive.util.homeworkDeadline
 import ru.mesh.expressive.util.roomLabel
 import java.time.Instant
 import java.time.LocalDate
@@ -46,24 +52,27 @@ private val cacheDateFormat = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.
 @Composable
 internal fun DiaryToolsScreen(viewModel: MeshMainViewModel) {
     val page by viewModel.diaryToolPage.collectAsState()
-    val pages = listOf("Поиск", "Завтра", "Отметки")
+    val pages = listOf("Поиск", "Завтра", "Отметки", "Разборы")
+    val pageState = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = page, containerColor = MaterialTheme.colorScheme.background) {
+        ScrollableTabRow(selectedTabIndex = page, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
             pages.forEachIndexed { index, label ->
                 Tab(selected = page == index, onClick = { viewModel.diaryToolPage.value = index }, text = { Text(label) })
             }
         }
-        when (page) {
+        pageState.SaveableStateProvider(page) { when (page) {
             0 -> DiarySearch(viewModel)
             1 -> TomorrowBrief(viewModel)
             2 -> PersonalNotesList(viewModel)
-        }
+            3 -> StudyReviewScreen(viewModel)
+        } }
     }
 }
 
 @Composable
 private fun DiarySearch(viewModel: MeshMainViewModel) {
     val focus = LocalFocusManager.current
+    val context = LocalContext.current
     val schedule by viewModel.weekSchedule.collectAsState()
     val today by viewModel.scheduleToday.collectAsState()
     val tomorrow by viewModel.scheduleTomorrow.collectAsState()
@@ -75,7 +84,7 @@ private fun DiarySearch(viewModel: MeshMainViewModel) {
     var subjectFilter by rememberSaveable { mutableStateOf("") }
     var dateFilter by rememberSaveable { mutableStateOf("") }
 
-    val index = remember(schedule, today, tomorrow, subjects, homework) {
+    val index = remember(schedule, today, tomorrow, subjects, homework, context) {
         buildList {
             val lessons = (schedule.values.flatten() + today + tomorrow)
                 .distinctBy { listOf(it.id, it.date, it.lessonNumber, it.subject) }
@@ -87,16 +96,19 @@ private fun DiarySearch(viewModel: MeshMainViewModel) {
                     .filter(String::isNotBlank).joinToString(" · ")
                 add(DiaryHit(DiaryKind.LESSON, lesson.subject, lesson.subject, date, description, open))
                 lesson.fileMaterials.forEach { file ->
-                    add(DiaryHit(DiaryKind.FILE, file.title, lesson.subject, date, file.typeName, open))
+                    val url = file.url
+                    add(DiaryHit(DiaryKind.FILE, file.title, lesson.subject, date, file.typeName,
+                        if (url.isNullOrBlank()) open else ({ viewModel.openAttachment(context, url, file.title) })))
                 }
             }
             homework.forEach { item ->
                 val date = homeworkDueDay(item)?.toString().orEmpty()
                 val open = { viewModel.openHomeworkDetails(item) }
                 add(DiaryHit(DiaryKind.HOMEWORK, item.subject, item.subject, date, item.description, open))
-                item.attachments.map { it.name }.plus(item.teacherFiles.map { it.title })
-                    .filter(String::isNotBlank).distinct().forEach { name ->
-                        add(DiaryHit(DiaryKind.FILE, name, item.subject, date, item.description, open))
+                (item.attachments.map { it.name to it.url } + item.teacherFiles.map { it.title to it.url })
+                    .filter { it.first.isNotBlank() }.distinct().forEach { (name, url) ->
+                        add(DiaryHit(DiaryKind.FILE, name, item.subject, date, item.description,
+                            if (url.isNullOrBlank()) open else ({ viewModel.openAttachment(context, url, name) })))
                     }
             }
             subjects.flatMap { it.marks }.forEach { mark ->
@@ -165,7 +177,8 @@ private fun DiarySearch(viewModel: MeshMainViewModel) {
             item { Text("Найдено: ${results.size}", style = MaterialTheme.typography.labelLarge) }
             items(results) { hit ->
                 DiaryResultCard(hit.title,
-                    listOf(hit.kind.label, hit.date, hit.description).filter(String::isNotBlank).joinToString(" · ")) {
+                    listOf(hit.kind.label, hit.subject.takeIf { hit.kind == DiaryKind.FILE }.orEmpty(), hit.date, hit.description)
+                        .filter(String::isNotBlank).joinToString(" · "), query) {
                     focus.clearFocus()
                     hit.open()
                 }
@@ -184,10 +197,12 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
     val day = date.toString()
     val lessons = (schedule[day] ?: tomorrowLessons.filter { it.date.substringBefore('T') == day })
         .sortedBy { it.lessonNumber }
-    val assignments = homework.filter { homeworkDueDay(it) == date }
+    val assignments = homework.filter { homeworkDueDay(it) == date || homeworkDeadline(it) == date }
     val session = viewModel.sessionManager
     val zone = ZoneId.systemDefault()
-    fun timestamp(value: Long) = if (value > 0) {
+    val scheduleSaved = session.diaryCoverage("schedule", day)
+    val homeworkSaved = session.diaryCoverage("homework", day)
+    fun timestamp(value: Long?) = if (value != null && value > 0) {
         Instant.ofEpochMilli(value).atZone(zone).format(cacheDateFormat)
     } else "нет отметки"
     LazyColumn(
@@ -201,13 +216,14 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
             Text(if (isOffline) "Офлайн · сохранённые данные" else "Сохранённые данные",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (session.isLoggedIn) {
-                Text("Кэш расписания: ${timestamp(session.diaryScheduleSavedAt)} · задания: ${timestamp(session.diaryHomeworkSavedAt)}",
+                Text("На эту дату · уроки: ${timestamp(scheduleSaved)} · задания: ${timestamp(homeworkSaved)}",
                     style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
             Text("Уроки", style = MaterialTheme.typography.titleMedium)
-            if (lessons.isEmpty()) Text(if (schedule.containsKey(day)) "Занятий нет" else "Нет сохранённых уроков на эту дату")
+            if (lessons.isEmpty()) Text(if (scheduleSaved != null || (!session.isLoggedIn && schedule.containsKey(day))) "Занятий нет"
+                else "Расписание на эту дату ещё не загружено")
         }
         items(lessons) { lesson ->
             val subtitle = listOfNotNull(lesson.startTime.takeIf(String::isNotBlank),
@@ -218,7 +234,8 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
         }
         item {
             Text("Задания к этому дню", style = MaterialTheme.typography.titleMedium)
-            if (assignments.isEmpty()) Text("Нет сохранённых заданий на эту дату")
+            if (assignments.isEmpty()) Text(if (homeworkSaved != null) "Заданий нет"
+                else "Задания на эту дату ещё не загружены")
         }
         items(assignments) { item ->
             val description = if (item.isDone) "Выполнено · ${item.description}" else item.description
@@ -228,15 +245,32 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
 }
 
 @Composable
-internal fun DiaryResultCard(title: String, subtitle: String, onClick: () -> Unit) {
+internal fun DiaryResultCard(title: String, subtitle: String, query: String = "", onClick: () -> Unit) {
     val shape = meshCardShape()
     Surface(onClick = onClick, shape = shape, color = androidx.compose.ui.graphics.Color.Transparent) {
         MeshCard(modifier = Modifier.fillMaxWidth(), shape = shape) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+                Text(highlightDiaryText(title, query), style = MaterialTheme.typography.titleMedium)
+                if (subtitle.isNotBlank()) Text(highlightDiaryText(subtitle, query), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+@Composable
+private fun highlightDiaryText(value: String, query: String): androidx.compose.ui.text.AnnotatedString {
+    val colors = MaterialTheme.colorScheme
+    val terms = Regex("[\\p{L}\\p{N}]+").findAll(query).map { it.value }.filter { it.length > 1 }.distinct().toList()
+    if (terms.isEmpty()) return androidx.compose.ui.text.AnnotatedString(value)
+    val pattern = Regex(terms.sortedByDescending(String::length).joinToString("|") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
+    return buildAnnotatedString {
+        var end = 0
+        pattern.findAll(value).forEach { match ->
+            append(value.substring(end, match.range.first))
+            withStyle(SpanStyle(background = colors.primaryContainer, color = colors.onPrimaryContainer)) { append(match.value) }
+            end = match.range.last + 1
+        }
+        append(value.substring(end))
     }
 }

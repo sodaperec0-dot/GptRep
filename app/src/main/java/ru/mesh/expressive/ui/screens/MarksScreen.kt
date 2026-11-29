@@ -273,7 +273,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 6).dp),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 120.dp)
             ) {
                 // 2. Плашка выбора четверти / семестра (Material 3 Expressive Chips с автоопределением)

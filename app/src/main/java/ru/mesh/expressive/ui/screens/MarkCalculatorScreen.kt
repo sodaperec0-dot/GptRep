@@ -108,6 +108,8 @@ fun MarkCalculatorContent(
     var virtualMarks by remember(subject) {
         mutableStateOf<List<VirtualMark>>(emptyList())
     }
+    var scenarioA by androidx.compose.runtime.saveable.rememberSaveable(subject.subjectId) { mutableStateOf<String?>(null) }
+    var scenarioB by androidx.compose.runtime.saveable.rememberSaveable(subject.subjectId) { mutableStateOf<String?>(null) }
     var editingExistingMark by remember { mutableStateOf<SimulatedExistingMark?>(null) }
     var showLimitsDialog by remember { mutableStateOf(false) }
 
@@ -332,6 +334,38 @@ fun MarkCalculatorContent(
                             }
                         }
                     }
+                }
+            }
+
+            MeshCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Сравнить два сценария", style = MaterialTheme.typography.titleMedium)
+                    fun summary(result: ru.mesh.expressive.util.SimulationResult, marks: List<VirtualMark>): String {
+                        val changes = marks.take(6).joinToString(", ") { "${it.value} ×${it.weight.toInt()}" }
+                        val extra = if (marks.size > 6) " +${marks.size - 6}" else ""
+                        val mode = if (showWeighted) "с весами" else "без весов"
+                        val projected = if (result.simFinalMark > 0) "${result.simFinalMark}" else "—"
+                        return listOf("Средний ${formatScore(result.simAverage)}", "Прогноз $projected · $mode",
+                            (changes + extra).ifBlank { "Без новых оценок" }).joinToString("\n")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Сценарий А", style = MaterialTheme.typography.titleSmall)
+                            Text(scenarioA ?: "Добавь оценки и сохрани вариант", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { scenarioA = summary(simResult, virtualMarks) }) { Text("Записать А") }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Сценарий Б", style = MaterialTheme.typography.titleSmall)
+                            Text(scenarioB ?: "Сравни с другим вариантом", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { scenarioB = summary(simResult, virtualMarks) }) { Text("Записать Б") }
+                        }
+                    }
+                    TextButton(onClick = {
+                        val a = listOf(VirtualMark(1, 5, 3.0))
+                        val b = listOf(VirtualMark(1, 5, 1.0), VirtualMark(2, 5, 1.0))
+                        scenarioA = summary(MarkCalculatorEngine.calculate(subject, existingMarks, a, showWeighted, roundingLimits), a)
+                        scenarioB = summary(MarkCalculatorEngine.calculate(subject, existingMarks, b, showWeighted, roundingLimits), b)
+                    }) { Text("Пример: 5 ×3 и две 5 ×1") }
                 }
             }
 

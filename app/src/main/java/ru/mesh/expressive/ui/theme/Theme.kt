@@ -132,17 +132,20 @@ fun MeshExpressiveTheme(
         else -> LightColorScheme
     }
 
-    val accent = tokens.accent?.let { Color(it) } ?: selectedScheme.primary
+    val options = LocalUiCustomization.current
+    val customAccent = tokens.accent ?: options.accent
+    val radiusOverride = tokens.cardRadius ?: options.radius
+    val accent = customAccent?.let { Color(it) } ?: selectedScheme.primary
     val bg = tokens.background?.let { Color(it) } ?: selectedScheme.background
     val surface = tokens.surface?.let { Color(it) } ?: selectedScheme.surface
     // Shared text colors must remain legible on every derived surface.
     val surfaceText = tokens.surface?.let { readableOn(surface) } ?: selectedScheme.onSurface
     val muted = if (tokens.surface != null) surfaceText.copy(alpha = 0.86f) else selectedScheme.onSurfaceVariant
     val customSurface = tokens.surface != null
-    val accentContainer = if (tokens.accent != null) androidx.compose.ui.graphics.lerp(surface, accent, 0.23f) else selectedScheme.primaryContainer
+    val accentContainer = if (customAccent != null) androidx.compose.ui.graphics.lerp(surface, accent, 0.23f) else selectedScheme.primaryContainer
     val baseColorScheme = selectedScheme.copy(
-        primary = accent, onPrimary = if (tokens.accent != null) readableOn(accent) else selectedScheme.onPrimary,
-        primaryContainer = accentContainer, onPrimaryContainer = if (tokens.accent != null) readableOn(accentContainer) else selectedScheme.onPrimaryContainer,
+        primary = accent, onPrimary = if (customAccent != null) readableOn(accent) else selectedScheme.onPrimary,
+        primaryContainer = accentContainer, onPrimaryContainer = if (customAccent != null) readableOn(accentContainer) else selectedScheme.onPrimaryContainer,
         background = bg, onBackground = if (tokens.background != null) readableOn(bg) else selectedScheme.onBackground,
         surface = surface, onSurface = surfaceText,
         onSurfaceVariant = muted,
@@ -206,7 +209,7 @@ fun MeshExpressiveTheme(
         androidx.compose.material.ripple.LocalRippleTheme provides customRippleTheme,
         LocalMeshGlass provides glassStyle,
         LocalMeshGlassOpacity provides glassOpacity,
-        LocalMeshModern provides (classicStyle || glassStyle || tokens.cardRadius != null)
+        LocalMeshModern provides (classicStyle || glassStyle || radiusOverride != null)
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -219,8 +222,8 @@ fun MeshExpressiveTheme(
                     labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
                 )
             },
-            shapes = if (classicStyle || glassStyle || tokens.cardRadius != null) {
-                val radius = tokens.cardRadius ?: if (glassStyle) 24 else 16
+            shapes = if (classicStyle || glassStyle || radiusOverride != null) {
+                val radius = radiusOverride ?: if (glassStyle) 24 else 16
                 Shapes(
                     extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp),
                     medium = RoundedCornerShape(radius.dp), large = RoundedCornerShape((radius + 4).dp),

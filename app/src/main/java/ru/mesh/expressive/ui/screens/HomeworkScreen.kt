@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,8 +41,10 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     val homeworkList by viewModel.homeworkList.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
-    var filter by remember { mutableStateOf("На завтра") }
-    val filters = listOf("На завтра", "Все", "Невыполненные", "с ЦДЗ")
+    val defaultFilter = ru.mesh.expressive.ui.theme.UiOption.HOMEWORK_START
+    val initialFilter = defaultFilter.choices[ru.mesh.expressive.ui.theme.LocalUiCustomization.current[defaultFilter]]
+    var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
+    val filters = listOf("На завтра", "По сроку", "Все", "Невыполненные", "с ЦДЗ")
 
     val today by produceState(initialValue = java.time.LocalDate.now()) {
         while (true) {
@@ -56,7 +59,16 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
 
     val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
 
-    val filteredList = remember(homeworkList, filter, tomorrowDateFormatted, nextSchoolDateInfo, hideCompletedHomework) {
+    fun dueGroup(hw: ru.mesh.expressive.data.model.HomeworkItem): Int {
+        val date = ru.mesh.expressive.util.homeworkDeadline(hw) ?: return 3
+        return when {
+            date < today -> 0
+            date <= dates.nextSchoolDay -> 1
+            else -> 2
+        }
+    }
+    val groupNames = listOf("Просрочено", "Сегодня и на ближайший учебный день", "Можно отложить", "Без даты")
+    val filteredList = remember(homeworkList, filter, tomorrowDateFormatted, nextSchoolDateInfo, hideCompletedHomework, today) {
         val baseList = if (hideCompletedHomework) homeworkList.filter { !it.isDone } else homeworkList
         when (filter) {
             "На завтра" -> {
@@ -71,6 +83,10 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                     it.dueDate.equals(tomorrowDateFormatted, ignoreCase = true)
                 }
             }
+            "По сроку" -> baseList.filterNot { it.isDone }.sortedWith(
+                compareBy<ru.mesh.expressive.data.model.HomeworkItem> { dueGroup(it) }
+                    .thenBy { ru.mesh.expressive.util.homeworkDeadline(it) }.thenBy { it.subject }
+            )
             "Невыполненные" -> baseList.filter { !it.isDone }
             "с ЦДЗ" -> baseList.filter { it.hasDigitalTest }
             else -> baseList
@@ -88,7 +104,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 0).dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
         ) {
             item(key = "homework_header") {
@@ -131,7 +147,11 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                     )
                 }
             } else {
-                itemsIndexed(filteredList, key = { index, it -> "${index}_${it.id}" }) { _, hw ->
+                itemsIndexed(filteredList, key = { index, it -> "${index}_${it.id}" }) { index, hw ->
+                    if (filter == "По сроку" && (index == 0 || dueGroup(filteredList[index - 1]) != dueGroup(hw))) {
+                        Text(groupNames[dueGroup(hw)], modifier = Modifier.padding(vertical = 8.dp),
+                            style = MaterialTheme.typography.titleMedium)
+                    }
                     val hwColor = if (hw.isDone)
                         MaterialTheme.colorScheme.surfaceContainerLowest
                     else

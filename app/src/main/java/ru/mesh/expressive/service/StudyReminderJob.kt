@@ -32,7 +32,7 @@ class StudyReminderJob : JobService() {
                     .putExtra("mesh_open_study_notes", true)
                 val open = PendingIntent.getActivity(this, JOB_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 manager.notify(JOB_ID, NotificationCompat.Builder(this, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setSmallIcon(R.drawable.ic_remesh_notification)
                     .setContentTitle("Личные отметки")
                     .setContentText("Откройте дневник, чтобы посмотреть напоминания.")
                     .setContentIntent(open)
@@ -52,6 +52,35 @@ class StudyReminderJob : JobService() {
     companion object {
         private const val JOB_ID = 4202
         private const val CHANNEL = "study_note_reminders"
+
+        internal fun reconcile(
+            context: Context,
+            session: SessionManager,
+            scheduleByDay: Map<String, List<ru.mesh.expressive.data.model.LessonScheduleItem>>
+        ): Boolean {
+            if (scheduleByDay.isEmpty()) return false
+            val now = java.time.Instant.now()
+            val zone = java.time.ZoneId.systemDefault()
+            val lessons = scheduleByDay.values.flatten()
+            val original = session.studyNotes
+            val updated = original.map { note ->
+                val previous = note.remindAt
+                if (!note.followNextLesson || note.notified || (previous != null && previous <= now.toEpochMilli())) {
+                    note
+                } else {
+                    val next = ru.mesh.expressive.util.nextStudyReminder(note.target, lessons, now, zone)
+                    val previousDay = previous?.let {
+                        java.time.Instant.ofEpochMilli(it).plusSeconds(900).atZone(zone).toLocalDate().toString()
+                    }
+                    if (next == null && previousDay != null && previousDay !in scheduleByDay) note
+                    else note.copy(remindAt = next)
+                }
+            }
+            if (updated == original) return false
+            session.studyNotes = updated
+            schedule(context, session)
+            return true
+        }
 
         internal fun schedule(context: Context, session: SessionManager) {
             val soonest = session.studyNotes.filterNot { it.notified }.mapNotNull { it.remindAt }.minOrNull()

@@ -60,6 +60,8 @@ fun SettingsScreen(
     val clipboardManager = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val profile by viewModel.studentProfile.collectAsState()
+    var showCustomization by remember { mutableStateOf(false) }
+    if (showCustomization) UiCustomizationDialog(viewModel) { showCustomization = false }
     val dockLayoutSpec by viewModel.dockLayoutSpec.collectAsState()
     val scheduleTimeline by viewModel.scheduleTimeline.collectAsState()
     val fullScreenDetails by viewModel.fullScreenDetails.collectAsState()
@@ -346,7 +348,20 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Внешний вид и интерфейс")
+                SettingsActionRow(icon = Icons.Default.Palette, title = "Кастомизация",
+                    subtitle = "Цвет, текст, карточки, панель, движение и виджет", onClick = { showCustomization = true })
                 SettingsActionRow(icon = Icons.Default.Home, title = "Настроить главную", subtitle = "Порядок и видимость блоков", onClick = { showDashboardEditor = true })
+                SettingsActionRow(
+                    icon = Icons.Default.Widgets, title = "Добавить виджет",
+                    subtitle = "Следующий урок на главном экране Android",
+                    onClick = {
+                        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+                        val provider = android.content.ComponentName(context, ru.mesh.expressive.service.NextLessonWidget::class.java)
+                        if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
+                            android.widget.Toast.makeText(context, "Выберите ReMesh в меню виджетов лаунчера", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                )
                 SettingsActionRow(icon = Icons.Default.Menu, title = "Настроить нижнюю панель", subtitle = "Порядок и выбор вкладок", onClick = { showDockEditor = true })
                 SettingsToggleRow(
                     icon = Icons.Default.OpenInFull,
@@ -1034,7 +1049,7 @@ fun SettingsScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                 ) {
                     Text(
-                        text = "Дневник МЭШ Expressive • v${ru.mesh.expressive.BuildConfig.VERSION_NAME}",
+                        text = "ReMesh • v${ru.mesh.expressive.BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )

@@ -28,6 +28,7 @@ internal fun MeshCard(
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val outline = ru.mesh.expressive.ui.theme.LocalUiCustomization.current[ru.mesh.expressive.ui.theme.UiOption.OUTLINE]
     val glass = LocalMeshGlass.current
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -35,9 +36,9 @@ internal fun MeshCard(
         shape = shape,
         color = if (glass) containerColor.copy(alpha = containerColor.alpha * LocalMeshGlassOpacity.current) else containerColor,
         contentColor = contentColorFor(containerColor),
-        border = border ?: BorderStroke(
+        border = border ?: if (outline == 2) null else BorderStroke(
             1.dp,
-            colors.outlineVariant.copy(alpha = if (glass) 0.8f else 0.55f)
+            colors.outlineVariant.copy(alpha = if (outline == 1) 1f else if (glass) 0.8f else 0.55f)
         )
     ) {
         Column(content = content)

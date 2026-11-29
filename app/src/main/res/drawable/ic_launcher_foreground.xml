@@ -1,69 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <!-- Soft drop shadow under the open textbook (no outer circle/square/blob frame) -->
-    <path
-        android:fillColor="#090D16"
-        android:fillAlpha="0.45"
-        android:pathData="M28,37
-            C37,34.5 46.5,36 54,40.5
-            C61.5,36 71,34.5 80,37
-            L80,74.5
-            C71,71.5 61.5,73 54,77
-            C46.5,73 37,71.5 28,74.5 Z" />
-
-    <!-- Open textbook / diary left cover edge -->
-    <path
-        android:fillColor="#2563EB"
-        android:pathData="M25,35.5
-            C35,33 45.5,34.5 54,39
-            L54,75
-            C45.5,70.8 35,69.5 25,72 Z" />
-
-    <!-- Open textbook / diary right cover edge -->
-    <path
-        android:fillColor="#1D4ED8"
-        android:pathData="M83,35.5
-            C73,33 62.5,34.5 54,39
-            L54,75
-            C62.5,70.8 73,69.5 83,72 Z" />
-
-    <!-- Left white page -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M28,34.5
-            C36.8,32.2 46,33.6 53,38
-            L53,70.5
-            C46,66.6 36.8,65.2 28,67.2 Z" />
-
-    <!-- Right slightly shaded page -->
-    <path
-        android:fillColor="#E2E8F0"
-        android:pathData="M80,34.5
-            C71.2,32.2 62,33.6 55,38
-            L55,70.5
-            C62,66.6 71.2,65.2 80,67.2 Z" />
-
-    <!-- Text lines on left page -->
-    <path
-        android:fillColor="#94A3B8"
-        android:pathData="M33,43 L48,44.4 L48,47 L33,45.6 Z
-            M33,50 L48,51.4 L48,54 L33,52.6 Z
-            M33,57 L44.5,58 L44.5,60.6 L33,59.6 Z" />
-
-    <!-- Text lines on right page -->
-    <path
-        android:fillColor="#94A3B8"
-        android:fillAlpha="0.65"
-        android:pathData="M60,52 L75,50.6 L75,53.2 L60,54.6 Z
-            M60,58.5 L71,57.5 L71,60.1 L60,61.1 Z" />
-
-    <!-- Prominent gold bookmark ribbon -->
-    <path
-        android:fillColor="#F59E0B"
-        android:pathData="M63,33.4 L71,32.6 L71,56 L67,52.2 L63,56 Z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#9DEEC8"
+        android:pathData="M54,74 C49,69 43,69 31,69 C26,69 23,66 23,61 L23,36 C23,31 26,28 31,28 C44,28 54,33 54,41 Z"/>
+    <path android:fillColor="#FFF8E9"
+        android:pathData="M54,41 C54,33 64,28 77,28 C82,28 85,31 85,36 L85,41 L54,58 Z M54,62 L85,47 L85,61 C85,66 82,69 77,69 C65,69 59,69 54,74 Z"/>
 </vector>

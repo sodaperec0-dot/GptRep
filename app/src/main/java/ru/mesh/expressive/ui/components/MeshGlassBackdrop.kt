@@ -10,25 +10,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 
 @Composable
-internal fun Modifier.meshGlassBackdrop(animate: Boolean): Modifier {
+internal fun Modifier.meshGlassBackdrop(animate: Boolean, duration: Int, strength: Float): Modifier {
     val colors = MaterialTheme.colorScheme
     val motion = if (animate) {
         rememberInfiniteTransition(label = "glassBackdrop").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(9000, easing = EaseInOutSine), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(duration, easing = EaseInOutSine), RepeatMode.Reverse),
             label = "glassLight"
         )
     } else null
     return drawWithCache {
         val radius = (size.maxDimension * 0.75f).coerceAtLeast(1f)
         val tintTop = Brush.radialGradient(
-            listOf(colors.primaryContainer.copy(alpha = 0.78f), colors.primaryContainer.copy(alpha = 0f)),
+            listOf(colors.primaryContainer.copy(alpha = (0.78f * strength).coerceAtMost(1f)), colors.primaryContainer.copy(alpha = 0f)),
             center = Offset(size.width * 0.1f, size.height * 0.13f),
             radius = radius
         )
         val tintBottom = Brush.radialGradient(
-            listOf(colors.tertiaryContainer.copy(alpha = 0.66f), colors.tertiaryContainer.copy(alpha = 0f)),
+            listOf(colors.tertiaryContainer.copy(alpha = (0.66f * strength).coerceAtMost(1f)), colors.tertiaryContainer.copy(alpha = 0f)),
             center = Offset(size.width * 0.9f, size.height * 0.94f),
             radius = radius
         )

@@ -63,6 +63,9 @@ import ru.mesh.expressive.ui.components.ReAuthDialog
 
 import ru.mesh.expressive.ui.components.expressiveBounceClick
 import ru.mesh.expressive.ui.screens.*
+import ru.mesh.expressive.ui.theme.LocalUiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
+import androidx.compose.ui.unit.Density
 import ru.mesh.expressive.ui.components.meshGlassBackdrop
 import ru.mesh.expressive.ui.layout.decodeDockTabs
 import ru.mesh.expressive.ui.layout.defaultDockTabs
@@ -84,6 +87,10 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("mesh_open_study_notes", false) == true) {
             intent.removeExtra("mesh_open_study_notes")
             vm.openDiaryTools(2)
+        }
+        if (intent?.getBooleanExtra("mesh_open_tomorrow", false) == true) {
+            intent.removeExtra("mesh_open_tomorrow")
+            vm.selectTab(MainTab.TOMORROW)
         }
         val uri = intent?.data ?: return
         if (uri.scheme == "dnevnik-mes" || uri.scheme == "dnevnik-myschool" || uri.scheme == "diary-po" || uri.scheme == "gosuslugi-school") {
@@ -148,31 +155,43 @@ class MainActivity : ComponentActivity() {
             val enableSpringPhysics by mainViewModel.enableSpringPhysics.collectAsState()
             val hapticFeedbackEnabled by mainViewModel.hapticFeedbackEnabled.collectAsState()
 
-            MeshExpressiveTheme(
-                darkTheme = useDarkTheme,
-                dynamicColor = isMonetEnabled,
-                amoledDark = isAmoledDark,
-                classicStyle = classicUiEnabled,
-                preferredGlassOpacity = glassOpacity,
-                glassStyle = glassUiEnabled && !(isAmoledDark && useDarkTheme),
-                customCss = meshThemeCss
+            val customization by mainViewModel.uiCustomization.collectAsState()
+            val hasLaunchDestination = remember {
+                intent?.getBooleanExtra("mesh_open_tomorrow", false) == true ||
+                    intent?.getBooleanExtra("mesh_open_study_notes", false) == true
+            }
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalUiCustomization provides customization,
+                LocalDensity provides Density(density.density, density.fontScale * customization.fontScale)
             ) {
-                CompositionLocalProvider(
-                    ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides enableSpringPhysics,
-                    ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled
+                MeshExpressiveTheme(
+                    darkTheme = useDarkTheme,
+                    dynamicColor = isMonetEnabled,
+                    amoledDark = isAmoledDark,
+                    classicStyle = classicUiEnabled,
+                    preferredGlassOpacity = glassOpacity,
+                    glassStyle = glassUiEnabled && !(isAmoledDark && useDarkTheme),
+                    customCss = meshThemeCss
                 ) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background
+                    CompositionLocalProvider(
+                        ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides enableSpringPhysics,
+                        ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled
                     ) {
-                        MeshMainApp(
-                            viewModel = mainViewModel,
-                            isMonetEnabled = isMonetEnabled,
-                            onToggleMonet = {
-                                isMonetEnabled = it
-                                sessionManager.isMonetEnabled = it
-                            }
-                        )
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background
+                        ) {
+                            MeshMainApp(
+                                viewModel = mainViewModel,
+                                isMonetEnabled = isMonetEnabled,
+                                useSavedStartTab = !hasLaunchDestination,
+                                onToggleMonet = {
+                                    isMonetEnabled = it
+                                    sessionManager.isMonetEnabled = it
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -185,7 +204,8 @@ class MainActivity : ComponentActivity() {
 fun MeshMainApp(
     viewModel: MeshMainViewModel,
     isMonetEnabled: Boolean,
-    onToggleMonet: (Boolean) -> Unit
+    onToggleMonet: (Boolean) -> Unit,
+    useSavedStartTab: Boolean = true
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
     val isGiftSendActive by viewModel.isGiftSendActive.collectAsState()
@@ -301,6 +321,14 @@ fun MeshMainApp(
     }
     val profile by viewModel.studentProfile.collectAsState()
     val reminderContext = LocalContext.current.applicationContext
+    val widgetSchedule by viewModel.weekSchedule.collectAsState()
+    val widgetOptions by viewModel.uiCustomization.collectAsState()
+    LaunchedEffect(widgetSchedule, widgetOptions, profile.id) {
+        ru.mesh.expressive.service.NextLessonWidget.refresh(reminderContext)
+        if (ru.mesh.expressive.service.StudyReminderJob.reconcile(reminderContext, viewModel.sessionManager, widgetSchedule)) {
+            viewModel.studyNotesRevision.value++
+        }
+    }
     LaunchedEffect(profile.id, viewModel.isLoggedIn) {
         ru.mesh.expressive.service.StudyReminderJob.schedule(reminderContext, viewModel.sessionManager)
     }
@@ -309,6 +337,7 @@ fun MeshMainApp(
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
+        if (!useSavedStartTab) return@LaunchedEffect
         val savedTabStr = viewModel.sessionManager.startTab
         val savedTab = try { MainTab.valueOf(savedTabStr) } catch (_: Exception) { MainTab.DASHBOARD }
         if (savedTab != MainTab.DASHBOARD) {
@@ -804,7 +833,7 @@ fun MeshMainApp(
                             title = {
                                 Text(
                                     text = when (currentTab) {
-                                        MainTab.DASHBOARD -> "Дневник МЭШ"
+                                        MainTab.DASHBOARD -> "ReMesh"
                                         MainTab.SCHEDULE -> "Расписание"
                                         MainTab.HOMEWORK -> "Задания"
                                         MainTab.MARKS -> "Оценки"
@@ -913,10 +942,11 @@ fun MeshMainApp(
             containerColor = MaterialTheme.colorScheme.background
         ) { paddingValues ->
             val topPad = if (currentTab == MainTab.AUTH) 0.dp else paddingValues.calculateTopPadding()
+            val uiOptions = LocalUiCustomization.current
             val glass = LocalMeshGlass.current
-            val glassMotion = glass && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current &&
+            val glassMotion = glass && uiOptions[UiOption.GLASS_MOTION] != 2 && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current &&
                 android.animation.ValueAnimator.areAnimatorsEnabled()
-            val glassBackdrop = if (glass && currentTab != MainTab.AUTH) Modifier.meshGlassBackdrop(glassMotion) else Modifier
+            val glassBackdrop = if (glass && currentTab != MainTab.AUTH) Modifier.meshGlassBackdrop(glassMotion, uiOptions.glassSpeed, uiOptions.glassStrength) else Modifier
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -937,6 +967,7 @@ fun MeshMainApp(
                 if (currentTab in dockTabs) {
                     HorizontalPager(
                         state = pagerState,
+                        userScrollEnabled = uiOptions[UiOption.DOCK_SWIPE] == 0,
                         beyondBoundsPageCount = 1,
                         key = { dockTabs[it].name },
                         modifier = Modifier.fillMaxSize()
@@ -1114,7 +1145,7 @@ fun MeshMainApp(
 }
 
 private fun tabTitle(tab: MainTab): String = when (tab) {
-    MainTab.DASHBOARD -> "Дневник МЭШ"
+    MainTab.DASHBOARD -> "ReMesh"
     MainTab.SCHEDULE -> "Расписание"
     MainTab.HOMEWORK -> "Задания"
     MainTab.MARKS -> "Оценки"
@@ -1227,12 +1258,16 @@ fun ExpressiveFloatingDock(
     dockTabs: List<MainTab> = defaultDockTabs
 ) {
     val tabs = remember(dockTabs) { dockTabs.map { Triple(it, dockIcons(it), dockLabels.getValue(it)) } }
+    val uiOptions = LocalUiCustomization.current
+    val panelStyle = uiOptions[UiOption.DOCK_APPEARANCE]
+    val dockShape = if (panelStyle == 1) MaterialTheme.shapes.medium else MaterialTheme.shapes.extraLarge
+    val labels = uiOptions[UiOption.DOCK_LABELS]
     NavigationBar(
         modifier = modifier.fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
-            .clip(MaterialTheme.shapes.extraLarge)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraLarge),
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f),
+            .clip(dockShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, dockShape),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current && panelStyle != 2) LocalMeshGlassOpacity.current else 1f),
         tonalElevation = 0.dp
     ) {
         tabs.forEach { (tab, icons, label) ->
@@ -1243,13 +1278,13 @@ fun ExpressiveFloatingDock(
                 icon = {
                     Icon(
                         imageVector = if (selected) icons.first else icons.second,
-                        contentDescription = null
+                        contentDescription = if (labels != 0) label else null
                     )
                 },
-                label = {
+                label = if (labels == 2) null else ({
                     Text(label, maxLines = 1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                },
-                alwaysShowLabel = true,
+                }),
+                alwaysShowLabel = labels == 0,
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.primary,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -1263,8 +1298,8 @@ fun ExpressiveFloatingDock(
             NavigationBarItem(
                 selected = tabs.none { it.first == currentTab },
                 onClick = onOpenMenu,
-                icon = { Icon(Icons.Default.MoreHoriz, contentDescription = null) },
-                label = { Text("Ещё") }, alwaysShowLabel = true,
+                icon = { Icon(Icons.Default.MoreHoriz, contentDescription = if (labels != 0) "Ещё" else null) },
+                label = if (labels == 2) null else ({ Text("Ещё") }), alwaysShowLabel = labels == 0,
                 colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)
             )
         }

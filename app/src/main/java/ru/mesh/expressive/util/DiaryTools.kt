@@ -9,6 +9,10 @@ internal fun homeworkDueDay(item: HomeworkItem): LocalDate? =
         .mapNotNull { runCatching { LocalDate.parse(it.substringBefore('T')) }.getOrNull() }
         .firstOrNull()
 
+internal fun homeworkDeadline(item: HomeworkItem): LocalDate? =
+    runCatching { LocalDate.parse(item.rawDueDate.substringBefore('T')) }.getOrNull()
+        ?: homeworkDueDay(item)
+
 private val diaryWord = Regex("[\\p{L}\\p{N}]+")
 private val searchStopWords = setOf("по", "на", "из", "для", "и", "в")
 private const val russianEndings = "аеёиоуыэюяй"

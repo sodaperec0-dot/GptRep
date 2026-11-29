@@ -84,7 +84,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
         val fullScreen by viewModel.fullScreenDetails.collectAsState()
         MeshDetailPane(
             title = "Урок",
-            fullScreen = fullScreen,
+            fullScreen = ru.mesh.expressive.ui.theme.LocalUiCustomization.current.fullScreen(ru.mesh.expressive.ui.theme.UiOption.LESSON_DETAIL, fullScreen),
             onClose = { viewModel.closeLessonDetails() }
         ) {
             Column(
@@ -795,7 +795,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
         val fullScreen by viewModel.fullScreenDetails.collectAsState()
         MeshDetailPane(
             title = "Оценка",
-            fullScreen = fullScreen,
+            fullScreen = ru.mesh.expressive.ui.theme.LocalUiCustomization.current.fullScreen(ru.mesh.expressive.ui.theme.UiOption.MARK_DETAIL, fullScreen),
             onClose = { viewModel.closeMarkDetails() }
         ) {
             Column(

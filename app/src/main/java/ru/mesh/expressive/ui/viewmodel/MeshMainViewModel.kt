@@ -54,6 +54,14 @@ class MeshMainViewModel(
         selectTab(MainTab.DIARY_TOOLS)
     }
 
+    private val _uiCustomization = MutableStateFlow(ru.mesh.expressive.ui.theme.UiCustomization.decode(sessionManager.uiCustomizationSpec))
+    internal val uiCustomization = _uiCustomization.asStateFlow()
+
+    internal fun setUiCustomization(options: ru.mesh.expressive.ui.theme.UiCustomization) {
+        sessionManager.uiCustomizationSpec = options.encode()
+        _uiCustomization.value = options
+    }
+
     val dockLayoutSpec = MutableStateFlow(sessionManager.dockLayoutSpec)
     val scheduleTimeline = MutableStateFlow(sessionManager.scheduleTimeline)
     val fullScreenDetails = MutableStateFlow(sessionManager.fullScreenDetails)

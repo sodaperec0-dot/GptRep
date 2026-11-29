@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -22,7 +24,6 @@ import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import ru.mesh.expressive.util.MarksNotificationManager
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -84,18 +85,9 @@ private fun PersonalNoteEditor(
     var kind by rememberSaveable(target.key) { mutableStateOf(existing?.kind ?: PersonalNoteKind.RETAKE) }
     var text by rememberSaveable(target.key) { mutableStateOf(existing?.text.orEmpty()) }
     var remindAt by rememberSaveable(target.key) { mutableStateOf(existing?.remindAt) }
+    var followNextLesson by rememberSaveable(target.key) { mutableStateOf(existing?.followNextLesson == true) }
     val nextLesson = remember(schedule, today, tomorrow, target) {
-        (schedule.values.flatten() + today + tomorrow).asSequence()
-            .filter {
-                !it.isCanceled && (if (target.subjectId != 0L && it.subjectId != 0L) target.subjectId == it.subjectId
-                    else target.subject.equals(it.subject, ignoreCase = true))
-            }
-            .mapNotNull {
-                runCatching { LocalDate.parse(it.date.substringBefore('T')).atTime(LocalTime.parse(it.startTime))
-                    .atZone(zone).toInstant().minusSeconds(15 * 60L).toEpochMilli() }.getOrNull()
-            }
-            .filter { it > System.currentTimeMillis() }
-            .minOrNull()
+        ru.mesh.expressive.util.nextStudyReminder(target, schedule.values.flatten() + today + tomorrow, zone = zone)
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) StudyReminderJob.schedule(context, session)
@@ -119,26 +111,38 @@ private fun PersonalNoteEditor(
         onDismissRequest = close,
         title = { Text(target.subject) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PersonalNoteKind.entries.forEach { option ->
                     FilterChip(selected = kind == option, onClick = { kind = option }, label = { Text(option.label) })
                 }
                 OutlinedTextField(text, { text = it.take(500) }, label = { Text("Личная заметка") }, maxLines = 3)
                 Text(remindAt?.let { "Напоминание ${formatReminder(it)}" } ?: "Без напоминания")
                 if (nextLesson != null) {
-                    MeshTextButton(onClick = { remindAt = nextLesson }) { Text("За 15 минут до урока") }
+                    MeshTextButton(onClick = { remindAt = nextLesson; followNextLesson = true }) { Text("За 15 минут до урока") }
                 }
                 MeshTextButton(onClick = {
+                    followNextLesson = false
                     remindAt = LocalDate.now().plusDays(1).atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
                 }) { Text("Завтра в 08:00") }
-                if (remindAt != null) MeshTextButton(onClick = { remindAt = null }) { Text("Отключить напоминание") }
+                MeshTextButton(onClick = {
+                    val initial = java.time.LocalDateTime.now().plusMinutes(1)
+                    android.app.TimePickerDialog(context, { _, hour, minute ->
+                        val now = java.time.LocalDateTime.now()
+                        val candidate = now.toLocalDate().atTime(hour, minute)
+                        val chosen = if (candidate.isAfter(now)) candidate else candidate.plusDays(1)
+                        remindAt = chosen.atZone(zone).toInstant().toEpochMilli()
+                        followNextLesson = false
+                    }, initial.hour, initial.minute, true).show()
+                }) { Text("Выбрать время") }
+                if (remindAt != null || followNextLesson) MeshTextButton(onClick = { remindAt = null; followNextLesson = false }) { Text("Отключить напоминание") }
             }
         },
         confirmButton = {
             MeshTextButton(onClick = {
                 val latest = session.studyNotes.firstOrNull { it.target.key == target.key }
                 update(PersonalStudyNote(target, kind, text.trim(), remindAt,
-                    notified = latest?.remindAt == remindAt && latest?.notified == true))
+                    notified = latest?.remindAt == remindAt && latest?.notified == true,
+                    followNextLesson = followNextLesson))
             }) { Text("Сохранить") }
         },
         dismissButton = {

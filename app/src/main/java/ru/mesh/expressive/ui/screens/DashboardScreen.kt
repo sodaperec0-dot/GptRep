@@ -161,7 +161,7 @@ fun DashboardContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 2).dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
         ) {
             if (!epguSyncError.isNullOrBlank()) {
