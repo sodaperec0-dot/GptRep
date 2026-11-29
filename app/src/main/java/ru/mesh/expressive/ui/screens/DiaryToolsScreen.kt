@@ -20,6 +20,7 @@ import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import ru.mesh.expressive.util.diarySearchMatches
 import ru.mesh.expressive.util.homeworkDueDay
+import ru.mesh.expressive.util.roomLabel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -174,7 +175,7 @@ private fun DiarySearch(viewModel: MeshMainViewModel) {
 }
 
 @Composable
-private fun TomorrowBrief(viewModel: MeshMainViewModel) {
+internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
     val schedule by viewModel.weekSchedule.collectAsState()
     val tomorrowLessons by viewModel.scheduleTomorrow.collectAsState()
     val homework by viewModel.homeworkList.collectAsState()
@@ -210,7 +211,7 @@ private fun TomorrowBrief(viewModel: MeshMainViewModel) {
         }
         items(lessons) { lesson ->
             val subtitle = listOfNotNull(lesson.startTime.takeIf(String::isNotBlank),
-                lesson.room.takeIf(String::isNotBlank)?.let { "Каб. $it" },
+                lesson.roomLabel().takeIf(String::isNotBlank),
                 "Отменён".takeIf { lesson.isCanceled }, lesson.teacherName.takeIf(String::isNotBlank)
             ).joinToString(" · ")
             DiaryResultCard("${lesson.lessonNumber}. ${lesson.subject}", subtitle) { viewModel.openLessonDetails(lesson) }

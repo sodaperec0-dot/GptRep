@@ -2293,9 +2293,30 @@ class MeshRepository(val sessionManager: SessionManager) {
 
     private fun loadDemoData() {
         _studentProfile.value = DemoMockDataProvider.studentProfile
-        _scheduleToday.value = DemoMockDataProvider.scheduleToday
-        _scheduleTomorrow.value = emptyList()
-        _homeworkList.value = DemoMockDataProvider.homeworkList
+        val today = java.time.LocalDate.now()
+        val tomorrow = today.plusDays(1)
+        val lessonsToday = DemoMockDataProvider.scheduleToday.map { it.copy(date = today.toString()) }
+        val lessonsTomorrow = lessonsToday.take(4).mapIndexed { index, lesson ->
+            LessonScheduleItem(
+                id = "tomorrow_${lesson.id}",
+                subject = lesson.subject,
+                date = tomorrow.toString(),
+                lessonNumber = lesson.lessonNumber,
+                startTime = lesson.startTime,
+                endTime = lesson.endTime,
+                room = lesson.room,
+                teacherName = lesson.teacherName,
+                isCanceled = index == 3
+            )
+        }
+        _weekSchedule.value = mapOf(today.toString() to lessonsToday, tomorrow.toString() to lessonsTomorrow)
+        _scheduleToday.value = lessonsToday
+        _scheduleTomorrow.value = lessonsTomorrow
+        _homeworkList.value = DemoMockDataProvider.homeworkList.map { item ->
+            val date = tomorrow.toString()
+            val display = tomorrow.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")))
+            item.copy(date = date, dueDate = display, rawDueDate = date, rawTargetDate = date, targetDate = display)
+        }
         _subjectSummaries.value = DemoMockDataProvider.subjectSummaries
         _gamificationProfile.value = DemoMockDataProvider.gamificationProfile
         _starLeaders.value = DemoMockDataProvider.starLeaders

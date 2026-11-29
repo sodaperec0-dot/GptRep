@@ -117,10 +117,11 @@ fun MeshExpressiveTheme(
     classicStyle: Boolean = false,
     glassStyle: Boolean = false,
     customCss: String = "",
+    preferredGlassOpacity: Float = 0.88f,
     content: @Composable () -> Unit
 ) {
     val tokens = remember(customCss) { MeshThemeTokens.parse(customCss).getOrDefault(MeshThemeTokens()) }
-    val glassOpacity = tokens.glassOpacity ?: 0.88f
+    val glassOpacity = tokens.glassOpacity ?: preferredGlassOpacity
     val selectedScheme = when {
         classicStyle || glassStyle -> if (darkTheme) ClassicDark else ClassicLight
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {

@@ -63,6 +63,9 @@ import ru.mesh.expressive.ui.components.ReAuthDialog
 
 import ru.mesh.expressive.ui.components.expressiveBounceClick
 import ru.mesh.expressive.ui.screens.*
+import ru.mesh.expressive.ui.components.meshGlassBackdrop
+import ru.mesh.expressive.ui.layout.decodeDockTabs
+import ru.mesh.expressive.ui.layout.defaultDockTabs
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MainTab
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
@@ -129,6 +132,7 @@ class MainActivity : ComponentActivity() {
                 handleDeepLink(intent)
             }
 
+            val glassOpacity by mainViewModel.glassOpacity.collectAsState()
             val glassUiEnabled by mainViewModel.glassUiEnabled.collectAsState()
             val meshThemeCss by mainViewModel.meshThemeCss.collectAsState()
             val classicUiEnabled by mainViewModel.classicUiEnabled.collectAsState()
@@ -149,6 +153,7 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = isMonetEnabled,
                 amoledDark = isAmoledDark,
                 classicStyle = classicUiEnabled,
+                preferredGlassOpacity = glassOpacity,
                 glassStyle = glassUiEnabled && !(isAmoledDark && useDarkTheme),
                 customCss = meshThemeCss
             ) {
@@ -219,26 +224,14 @@ fun MeshMainApp(
     var frozenPrevTab by remember { mutableStateOf<MainTab?>(null) }
     val density = LocalDensity.current
 
-    // Dock tabs that support horizontal swipe gestures
-    val dockTabs = remember {
-        listOf(
-            MainTab.DASHBOARD,
-            MainTab.SCHEDULE,
-            MainTab.HOMEWORK,
-            MainTab.MARKS
+    val dockSpec by viewModel.dockLayoutSpec.collectAsState()
+    val dockTabs = remember(dockSpec) { decodeDockTabs(dockSpec) }
+    val pagerState = key(dockTabs) {
+        rememberPagerState(
+            initialPage = dockTabs.indexOf(currentTab).coerceAtLeast(0),
+            pageCount = { dockTabs.size }
         )
     }
-
-    val initialDockIndex = remember {
-        val savedTabStr = viewModel.sessionManager.startTab
-        val savedTab = try { MainTab.valueOf(savedTabStr) } catch (_: Exception) { MainTab.DASHBOARD }
-        val idx = dockTabs.indexOf(savedTab)
-        if (idx >= 0) idx else 0
-    }
-    val pagerState = rememberPagerState(
-        initialPage = initialDockIndex,
-        pageCount = { dockTabs.size }
-    )
 
     androidx.activity.compose.PredictiveBackHandler(
         enabled = drawerState.isOpen || isGiftSendActive || isCalculatorActive || canNavigateBack
@@ -308,7 +301,7 @@ fun MeshMainApp(
     }
     val profile by viewModel.studentProfile.collectAsState()
     val reminderContext = LocalContext.current.applicationContext
-    LaunchedEffect(profile?.id, viewModel.isLoggedIn) {
+    LaunchedEffect(profile.id, viewModel.isLoggedIn) {
         ru.mesh.expressive.service.StudyReminderJob.schedule(reminderContext, viewModel.sessionManager)
     }
     val activeGpa by viewModel.activeGpa.collectAsState()
@@ -323,25 +316,23 @@ fun MeshMainApp(
         }
     }
 
-    var isDockClickAnimating by remember { mutableStateOf(false) }
-
-    // Sync pager when currentTab changes (e.g. from drawer or external navigation)
-    LaunchedEffect(currentTab) {
+    var pagerTab by remember(pagerState) { mutableStateOf(currentTab) }
+    LaunchedEffect(currentTab, pagerState) {
         val targetIndex = dockTabs.indexOf(currentTab)
-        if (targetIndex >= 0 && pagerState.currentPage != targetIndex && !isDockClickAnimating) {
+        if (targetIndex >= 0 && pagerState.settledPage != targetIndex) {
             pagerState.scrollToPage(targetIndex)
         }
+        pagerTab = currentTab
     }
 
-    // Real-time zero-lag sync when user swipes between tabs
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect { page ->
-            if (!isDockClickAnimating && page in dockTabs.indices) {
-                val targetTab = dockTabs[page]
-                if (viewModel.currentTab.value in dockTabs && viewModel.currentTab.value != targetTab) {
-                    viewModel.selectTab(targetTab)
-                }
+        var previousPage = pagerState.settledPage
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val active = viewModel.currentTab.value
+            if (page != previousPage && active == pagerTab && active in dockTabs && page in dockTabs.indices) {
+                viewModel.selectTab(dockTabs[page])
             }
+            previousPage = page
         }
     }
 
@@ -351,8 +342,11 @@ fun MeshMainApp(
         val icon: ImageVector
     )
 
-    val schoolServices = remember {
-        listOf(
+    val schoolServices = remember(dockTabs) {
+        val shortcuts = (defaultDockTabs + MainTab.TOMORROW).filterNot(dockTabs::contains).map {
+            DrawerEntry(it, dockLabels.getValue(it), dockIcons(it).first)
+        }
+        shortcuts + listOf(
             DrawerEntry(MainTab.MEALS, "Питание «Москвёнок»", Icons.Default.Restaurant),
             DrawerEntry(MainTab.ATTENDANCE, "Посещаемость и ЕМИАС", Icons.Default.CheckCircle),
             DrawerEntry(MainTab.CLASSMATES, "Мой класс", Icons.Default.Groups)
@@ -821,6 +815,7 @@ fun MeshMainApp(
                                         MainTab.RATING -> "Рейтинг"
                                         MainTab.ATTENDANCE -> "Посещаемость"
                                         MainTab.MEALS -> "Москвёнок"
+                                        MainTab.TOMORROW -> "Завтра"
                                         MainTab.DIARY_TOOLS -> "Инструменты"
                                         MainTab.SETTINGS -> "Настройки"
                                         MainTab.AUTH -> "Авторизация"
@@ -918,17 +913,15 @@ fun MeshMainApp(
             containerColor = MaterialTheme.colorScheme.background
         ) { paddingValues ->
             val topPad = if (currentTab == MainTab.AUTH) 0.dp else paddingValues.calculateTopPadding()
+            val glass = LocalMeshGlass.current
+            val glassMotion = glass && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current &&
+                android.animation.ValueAnimator.areAnimatorsEnabled()
+            val glassBackdrop = if (glass && currentTab != MainTab.AUTH) Modifier.meshGlassBackdrop(glassMotion) else Modifier
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = topPad)
-                    .then(if (LocalMeshGlass.current && currentTab != MainTab.AUTH) Modifier.background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-                            androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.primaryContainer, 0.65f),
-                            MaterialTheme.colorScheme.background,
-                            androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.tertiaryContainer, 0.65f)
-                        ))
-                    ) else Modifier)
+                    .then(glassBackdrop)
             ) {
                 if (isSnowEnabled && !snowOverCards && snowMode != ru.mesh.expressive.ui.components.SnowMode.HEADER && currentTab != MainTab.AUTH) {
                     ru.mesh.expressive.ui.components.SnowfallOverlay(
@@ -944,50 +937,26 @@ fun MeshMainApp(
                 if (currentTab in dockTabs) {
                     HorizontalPager(
                         state = pagerState,
-                        beyondBoundsPageCount = 3,
+                        beyondBoundsPageCount = 1,
+                        key = { dockTabs[it].name },
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
-                        when (dockTabs[page]) {
-                            MainTab.DASHBOARD -> DashboardScreen(
-                                viewModel = viewModel,
-                                onNavigate = { viewModel.selectTab(it) }
-                            )
-                            MainTab.SCHEDULE -> ScheduleScreen(viewModel = viewModel)
-                            MainTab.HOMEWORK -> HomeworkScreen(viewModel = viewModel)
-                            MainTab.MARKS -> MarksScreen(viewModel = viewModel)
-                            else -> {}
-                        }
+                        TabScreenContent(dockTabs[page], viewModel, isMonetEnabled, onToggleMonet)
                     }
                 } else {
                     AnimatedContent(
                         targetState = currentTab,
                         transitionSpec = {
-                            fadeIn(animationSpec = androidx.compose.animation.core.spring(stiffness = 500f)) togetherWith
-                            fadeOut(animationSpec = androidx.compose.animation.core.spring(stiffness = 500f))
+                            if (glassMotion) {
+                                (fadeIn(tween(260)) + scaleIn(tween(320), initialScale = 0.97f)) togetherWith
+                                    (fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 1.015f))
+                            } else {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            }
                         },
                         label = "SecondaryScreen"
                     ) { tab ->
-                        when (tab) {
-                            MainTab.EXAMS -> PortfolioScreen(viewModel = viewModel, initialTabIndex = 3)
-                            MainTab.PORTFOLIO -> PortfolioScreen(viewModel = viewModel)
-                            MainTab.GIFTS -> GiftsScreen(viewModel = viewModel)
-                            MainTab.CLASSMATES -> ClassmatesScreen(viewModel = viewModel)
-                            MainTab.RATING -> RatingScreen(viewModel = viewModel)
-                            MainTab.ATTENDANCE -> AttendanceScreen(viewModel = viewModel)
-                            MainTab.MEALS -> MealsScreen(viewModel = viewModel)
-                            MainTab.AUTH -> AuthScreen(
-                                viewModel = viewModel,
-                                onAuthSuccess = { viewModel.selectTab(MainTab.DASHBOARD) }
-                            )
-                            MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
-                            MainTab.SETTINGS -> SettingsScreen(
-                                viewModel = viewModel,
-                                isMonetEnabled = isMonetEnabled,
-                                onToggleMonet = onToggleMonet,
-                                onNavigateToAuth = { viewModel.selectTab(MainTab.AUTH) }
-                            )
-                            else -> {}
-                        }
+                        TabScreenContent(tab, viewModel, isMonetEnabled, onToggleMonet)
                     }
                 }
 
@@ -996,16 +965,11 @@ fun MeshMainApp(
                     val haptic = LocalHapticFeedback.current
                     ExpressiveFloatingDock(
                         currentTab = currentTab,
+                        dockTabs = dockTabs,
                         onOpenMenu = { coroutineScope.launch { drawerState.open() } },
                         onTabSelected = { tab ->
                             if (isHaptic) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.selectTab(tab)
-                            val targetIndex = dockTabs.indexOf(tab)
-                            if (targetIndex >= 0 && pagerState.currentPage != targetIndex) {
-                                coroutineScope.launch {
-                                    pagerState.scrollToPage(targetIndex)
-                                }
-                            }
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -1161,6 +1125,7 @@ private fun tabTitle(tab: MainTab): String = when (tab) {
     MainTab.RATING -> "Рейтинг класса"
     MainTab.ATTENDANCE -> "Посещаемость и справки"
     MainTab.MEALS -> "Москвёнок и буфет"
+    MainTab.TOMORROW -> "Завтра"
     MainTab.DIARY_TOOLS -> "Инструменты"
     MainTab.SETTINGS -> "Настройки"
     MainTab.AUTH -> "Авторизация"
@@ -1192,6 +1157,7 @@ private fun TabScreenContent(
             viewModel = viewModel,
             onAuthSuccess = { viewModel.selectTab(MainTab.DASHBOARD) }
         )
+        MainTab.TOMORROW -> TomorrowBrief(viewModel)
         MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
         MainTab.SETTINGS -> SettingsScreen(
             viewModel = viewModel,
@@ -1238,21 +1204,29 @@ fun DrawerMenuItem(
     )
 }
 
+private fun dockIcons(tab: MainTab): Pair<ImageVector, ImageVector> = when (tab) {
+    MainTab.DASHBOARD -> Icons.Filled.Home to Icons.Outlined.Home
+    MainTab.SCHEDULE -> Icons.Filled.CalendarToday to Icons.Outlined.CalendarToday
+    MainTab.TOMORROW -> Icons.Filled.EventAvailable to Icons.Outlined.EventAvailable
+    MainTab.HOMEWORK -> Icons.Filled.EditNote to Icons.Outlined.EditNote
+    MainTab.MARKS -> Icons.Filled.Grade to Icons.Outlined.Grade
+    MainTab.DIARY_TOOLS -> Icons.Filled.Search to Icons.Outlined.Search
+    MainTab.ATTENDANCE -> Icons.Filled.CheckCircle to Icons.Outlined.CheckCircle
+    MainTab.PORTFOLIO -> Icons.Filled.MilitaryTech to Icons.Outlined.MilitaryTech
+    MainTab.MEALS -> Icons.Filled.Restaurant to Icons.Outlined.Restaurant
+    MainTab.SETTINGS -> Icons.Filled.Settings to Icons.Outlined.Settings
+    else -> Icons.Filled.MoreHoriz to Icons.Outlined.MoreHoriz
+}
+
 @Composable
 fun ExpressiveFloatingDock(
     currentTab: MainTab,
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenMenu: (() -> Unit)? = null
+    onOpenMenu: (() -> Unit)? = null,
+    dockTabs: List<MainTab> = defaultDockTabs
 ) {
-    val tabs = remember {
-        listOf(
-            Triple(MainTab.DASHBOARD, Icons.Filled.Home to Icons.Outlined.Home, "Главная"),
-            Triple(MainTab.SCHEDULE, Icons.Filled.CalendarToday to Icons.Outlined.CalendarToday, "Уроки"),
-            Triple(MainTab.HOMEWORK, Icons.Filled.EditNote to Icons.Outlined.EditNote, "Задания"),
-            Triple(MainTab.MARKS, Icons.Filled.Grade to Icons.Outlined.Grade, "Оценки")
-        )
-    }
+    val tabs = remember(dockTabs) { dockTabs.map { Triple(it, dockIcons(it), dockLabels.getValue(it)) } }
     NavigationBar(
         modifier = modifier.fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)

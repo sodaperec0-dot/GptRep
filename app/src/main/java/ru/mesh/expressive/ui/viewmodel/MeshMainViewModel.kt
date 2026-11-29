@@ -19,7 +19,7 @@ import ru.mesh.expressive.data.repository.AutoCompleteResult
 import ru.mesh.expressive.data.repository.MeshRepository
 
 enum class MainTab {
-    DASHBOARD, SCHEDULE, HOMEWORK, MARKS, EXAMS, GIFTS, RATING, CLASSMATES, ATTENDANCE, MEALS, PORTFOLIO, DIARY_TOOLS, SETTINGS, AUTH
+    DASHBOARD, SCHEDULE, HOMEWORK, MARKS, EXAMS, GIFTS, RATING, CLASSMATES, ATTENDANCE, MEALS, PORTFOLIO, DIARY_TOOLS, TOMORROW, SETTINGS, AUTH
 }
 
 enum class DashboardDay {
@@ -52,6 +52,31 @@ class MeshMainViewModel(
     internal fun openDiaryTools(page: Int) {
         diaryToolPage.value = page
         selectTab(MainTab.DIARY_TOOLS)
+    }
+
+    val dockLayoutSpec = MutableStateFlow(sessionManager.dockLayoutSpec)
+    val scheduleTimeline = MutableStateFlow(sessionManager.scheduleTimeline)
+    val fullScreenDetails = MutableStateFlow(sessionManager.fullScreenDetails)
+    val glassOpacity = MutableStateFlow(sessionManager.glassOpacity)
+
+    fun setDockLayout(spec: String) {
+        sessionManager.dockLayoutSpec = spec
+        dockLayoutSpec.value = spec
+    }
+
+    fun setScheduleTimeline(enabled: Boolean) {
+        sessionManager.scheduleTimeline = enabled
+        scheduleTimeline.value = enabled
+    }
+
+    fun setFullScreenDetails(enabled: Boolean) {
+        sessionManager.fullScreenDetails = enabled
+        fullScreenDetails.value = enabled
+    }
+
+    fun setGlassOpacity(opacity: Float) {
+        sessionManager.glassOpacity = opacity
+        glassOpacity.value = sessionManager.glassOpacity
     }
 
     private val _dashboardDay = MutableStateFlow(DashboardDay.TODAY)

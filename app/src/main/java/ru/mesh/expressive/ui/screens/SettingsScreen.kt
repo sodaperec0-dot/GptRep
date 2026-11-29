@@ -60,6 +60,12 @@ fun SettingsScreen(
     val clipboardManager = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val profile by viewModel.studentProfile.collectAsState()
+    val dockLayoutSpec by viewModel.dockLayoutSpec.collectAsState()
+    val scheduleTimeline by viewModel.scheduleTimeline.collectAsState()
+    val fullScreenDetails by viewModel.fullScreenDetails.collectAsState()
+    val glassOpacity by viewModel.glassOpacity.collectAsState()
+    var showDockEditor by remember { mutableStateOf(false) }
+    if (showDockEditor) DockLayoutEditor(dockLayoutSpec, viewModel::setDockLayout) { showDockEditor = false }
     val isCompactSchedule by viewModel.isCompactSchedule.collectAsState()
     val showWeightedGpa by viewModel.showWeightedGpa.collectAsState()
     val hideCompletedQuests by viewModel.hideCompletedQuests.collectAsState()
@@ -341,12 +347,33 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Внешний вид и интерфейс")
                 SettingsActionRow(icon = Icons.Default.Home, title = "Настроить главную", subtitle = "Порядок и видимость блоков", onClick = { showDashboardEditor = true })
+                SettingsActionRow(icon = Icons.Default.Menu, title = "Настроить нижнюю панель", subtitle = "Порядок и выбор вкладок", onClick = { showDockEditor = true })
+                SettingsToggleRow(
+                    icon = Icons.Default.OpenInFull,
+                    title = "Детали на весь экран",
+                    subtitle = "Открывать уроки, задания и оценки отдельным экраном",
+                    isChecked = fullScreenDetails,
+                    onCheckedChange = viewModel::setFullScreenDetails
+                )
                 MeshAppearancePicker(
                     selected = if (glassUiEnabled) "GLASS" else if (classicUiEnabled) "CLASSIC" else "EXPRESSIVE",
                     onSelected = { viewModel.setMeshAppearance(it) },
                     css = meshThemeCss,
                     onCssChanged = { viewModel.setMeshThemeCss(it) }
                 )
+                if (glassUiEnabled) {
+                    var opacity by remember(glassOpacity) { mutableFloatStateOf(glassOpacity) }
+                    Text("Плотность стекла ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = opacity,
+                        onValueChange = { opacity = it },
+                        onValueChangeFinished = { viewModel.setGlassOpacity(opacity) },
+                        valueRange = 0.75f..1f
+                    )
+                    if ("--glass-opacity" in meshThemeCss) {
+                        Text("Сейчас плотность задана в CSS", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 ExpressiveSegmentedCard(index = 1, count = 7) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SettingsIconBadge(icon = Icons.Default.DarkMode)
@@ -455,6 +482,13 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Расписание и Задания")
+                SettingsToggleRow(
+                    icon = Icons.Default.Schedule,
+                    title = "Шкала учебного дня",
+                    subtitle = "Время начала, перемены и текущий урок",
+                    isChecked = scheduleTimeline,
+                    onCheckedChange = viewModel::setScheduleTimeline
+                )
                 ExpressiveSegmentedCard(index = 0, count = 4) {
                     SettingsToggleRow(
                         icon = Icons.Default.ViewAgenda,

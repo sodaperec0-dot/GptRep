@@ -27,6 +27,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import ru.mesh.expressive.util.inProgressAt
+import ru.mesh.expressive.util.parseLessonTime
+import ru.mesh.expressive.util.roomLabel
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -50,6 +55,13 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
     val weekSchedule by viewModel.weekSchedule.collectAsState()
     val scheduleToday by viewModel.scheduleToday.collectAsState()
     val scheduleTomorrow by viewModel.scheduleTomorrow.collectAsState()
+    val scheduleTimeline by viewModel.scheduleTimeline.collectAsState()
+    val now by produceState(initialValue = java.time.LocalDateTime.now()) {
+        while (true) {
+            value = java.time.LocalDateTime.now()
+            kotlinx.coroutines.delay(20_000)
+        }
+    }
     val isCompactSchedule by viewModel.isCompactSchedule.collectAsState()
     val hideExtraActivities by viewModel.hideExtraActivities.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -247,12 +259,18 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                 } else {
                     emptyList()
                 }
-            val lessons = if (hideExtraActivities) rawLessons.filterNot { it.isExtraActivity } else rawLessons
+            val visibleLessons = if (hideExtraActivities) rawLessons.filterNot { it.isExtraActivity } else rawLessons
+            val lessons = if (scheduleTimeline) visibleLessons.sortedWith(
+                compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: java.time.LocalTime.MAX }.thenBy { it.lessonNumber }
+            ) else visibleLessons
 
             item(key = "selected_day_summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Уроки на выбранный день", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(if (lessons.isEmpty()) "Нет занятий" else "Всего уроков: ${lessons.size}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val canceled = lessons.count { it.isCanceled }
+                    val dailyTotal = if (lessons.isEmpty()) "Нет занятий" else "Уроков: ${lessons.size - canceled}"
+                    Text(if (canceled > 0) "$dailyTotal · отменено: $canceled" else dailyTotal,
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (lessons.isEmpty()) {
@@ -268,12 +286,15 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                     items = lessons,
                     key = { index, it -> "${index}_${it.id.ifBlank { "${selectedDayIndex}_${it.lessonNumber}_${it.startTime}_${it.subject}" }}" },
                     contentType = { _, _ -> "lesson" }
-                ) { _, lesson ->
-                    DetailedLessonCard(
-                        lesson = lesson,
-                        isCompact = isCompactSchedule,
-                        onClick = { viewModel.openLessonDetails(lesson) }
-                    )
+                ) { index, lesson ->
+                    val ongoing = selectedDateStr == now.toLocalDate().toString() && lesson.inProgressAt(now.toLocalTime())
+                    val displayed = if (lesson.isOngoing == ongoing) lesson else lesson.copy(isOngoing = ongoing)
+                    val open = { viewModel.openLessonDetails(lesson) }
+                    if (scheduleTimeline) {
+                        ScheduleTimelineRow(displayed, lessons.getOrNull(index - 1), isCompactSchedule, open)
+                    } else {
+                        DetailedLessonCard(displayed, isCompactSchedule, open)
+                    }
                 }
             }
 
@@ -290,11 +311,62 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
 }
 
 @Composable
+private fun ScheduleTimelineRow(
+    lesson: LessonScheduleItem,
+    previous: LessonScheduleItem?,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val start = parseLessonTime(lesson.startTime)
+    val previousEnd = previous?.takeUnless { it.isCanceled }?.let { parseLessonTime(it.endTime) }
+    val gap = if (start != null && previousEnd != null && !lesson.isCanceled) {
+        java.time.Duration.between(previousEnd, start).toMinutes()
+    } else 0
+    Row(
+        modifier = Modifier.fillMaxWidth().drawBehind {
+            val rail = 58.dp.toPx()
+            drawLine(colors.outlineVariant, Offset(rail, 0f), Offset(rail, size.height + 8.dp.toPx()), 2.dp.toPx())
+            drawCircle(
+                if (lesson.isOngoing) colors.primary else colors.outline,
+                radius = if (lesson.isOngoing) 5.dp.toPx() else 3.dp.toPx(),
+                center = Offset(rail, if (gap > 0) 37.dp.toPx() else 15.dp.toPx())
+            )
+        }
+    ) {
+        Column(Modifier.width(53.dp).padding(top = if (gap > 0) 24.dp else 5.dp)) {
+            Text(lesson.startTime.ifBlank { "—" }, style = MaterialTheme.typography.titleSmall,
+                color = if (lesson.isOngoing) colors.primary else colors.onSurface)
+            if (lesson.endTime.isNotBlank()) {
+                Text(lesson.endTime, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (gap > 0) {
+                Text("Перерыв · $gap мин", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+            if (lesson.isOngoing || lesson.isCanceled) {
+                Text(if (lesson.isCanceled) "Урок отменён" else "Идёт сейчас", style = MaterialTheme.typography.labelLarge,
+                    color = if (lesson.isCanceled) colors.error else colors.primary)
+            }
+            DetailedLessonCard(lesson, compact, onClick, showTime = false)
+        }
+    }
+}
+
+@Composable
 fun DetailedLessonCard(
     lesson: LessonScheduleItem,
     isCompact: Boolean = false,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    showTime: Boolean = true
 ) {
+    val location = lesson.roomLabel().takeUnless { lesson.room.isBlank() || lesson.room == "—" }
+    val timeAndRoom = listOfNotNull(
+        "${lesson.startTime}–${lesson.endTime}".takeIf { showTime && lesson.startTime.isNotBlank() },
+        location
+    ).joinToString(" · ")
     val isControlWork = lesson.isControlWork ||
         lesson.lessonFormName?.contains("Контрольн", ignoreCase = true) == true
     if (isCompact) {
@@ -336,18 +408,9 @@ fun DetailedLessonCard(
                             }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${lesson.startTime}–${lesson.endTime}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (lesson.room.isNotBlank() && lesson.room != "—") {
-                            Text(
-                                text = " • ${lesson.room}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                            )
+                        if (timeAndRoom.isNotBlank()) {
+                            Text(text = timeAndRoom, style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -448,12 +511,6 @@ fun DetailedLessonCard(
                             }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
-                        val timeAndRoom = buildString {
-                            append("${lesson.startTime} – ${lesson.endTime}")
-                            if (lesson.room.isNotBlank() && lesson.room != "—") {
-                                append(" • ${lesson.room}")
-                            }
-                        }
                         Text(
                             text = timeAndRoom,
                             style = MaterialTheme.typography.labelMedium,

@@ -366,6 +366,22 @@ class SessionManager(context: Context) {
         get() = prefs.getBoolean("hide_completed_homework", false)
         set(value) = prefs.edit().putBoolean("hide_completed_homework", value).apply()
 
+    var dockLayoutSpec: String
+        get() = prefs.getString("dock_layout_v1", "").orEmpty()
+        set(value) = prefs.edit().putString("dock_layout_v1", value).apply()
+
+    var scheduleTimeline: Boolean
+        get() = prefs.getBoolean("schedule_timeline", true)
+        set(value) = prefs.edit().putBoolean("schedule_timeline", value).apply()
+
+    var fullScreenDetails: Boolean
+        get() = prefs.getBoolean("full_screen_details", false)
+        set(value) = prefs.edit().putBoolean("full_screen_details", value).apply()
+
+    var glassOpacity: Float
+        get() = prefs.getFloat("glass_opacity", 0.88f).coerceIn(0.75f, 1f)
+        set(value) = prefs.edit().putFloat("glass_opacity", value.coerceIn(0.75f, 1f)).apply()
+
     var dashboardLayoutSpec: String
         get() = prefs.getString("dashboard_layout_v1", "") ?: ""
         set(value) = prefs.edit().putString("dashboard_layout_v1", value).apply()
@@ -383,7 +399,7 @@ class SessionManager(context: Context) {
         set(value) = prefs.edit().putString("mesh_theme_css", value).apply()
 
     var classicUiEnabled: Boolean
-        get() = prefs.getBoolean("classic_ui_enabled", true)
+        get() = prefs.getBoolean("classic_ui_enabled", false)
         set(value) = prefs.edit().putBoolean("classic_ui_enabled", value).apply()
 
     var themeMode: String

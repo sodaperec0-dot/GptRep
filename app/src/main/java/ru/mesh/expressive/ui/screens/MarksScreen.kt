@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.data.model.MarkItem
+import ru.mesh.expressive.data.model.RoundingLimits
 import ru.mesh.expressive.data.model.StudyPeriodOption
 import ru.mesh.expressive.data.model.SubjectPeriodInfo
 import ru.mesh.expressive.data.model.SubjectSummary
@@ -51,6 +52,7 @@ import kotlin.math.ceil
 
 @Composable
 fun MarksScreen(viewModel: MeshMainViewModel) {
+    val roundingLimits by viewModel.roundingLimits.collectAsState()
     val subjectSummaries by viewModel.subjectSummaries.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val viewMode by viewModel.marksViewMode.collectAsState()
@@ -346,6 +348,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                         contentType = { _, _ -> "subject" }
                     ) { _, subject ->
                         SubjectMarksCard(
+                            roundingLimits = roundingLimits,
                             subjectSummary = subject,
                             selectedPeriod = selectedPeriod,
                             showWeightedGpa = showWeightedGpa,
@@ -825,7 +828,8 @@ fun SubjectMarksCard(
     selectedPeriod: StudyPeriodOption? = null,
     showWeightedGpa: Boolean = true,
     onOpenCalculator: () -> Unit,
-    onMarkClick: ((MarkItem) -> Unit)? = null
+    onMarkClick: ((MarkItem) -> Unit)? = null,
+    roundingLimits: RoundingLimits = RoundingLimits()
 ) {
     var isExpanded by remember { mutableStateOf(false) }
 
@@ -882,7 +886,7 @@ fun SubjectMarksCard(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    val predictedMark = if (effAvg >= 4.60) 5 else if (effAvg >= 3.60) 4 else if (effAvg >= 2.60) 3 else 2
+                    val predictedMark = roundingLimits.resolveFinalMark(effAvg)
                     val finalMarkLabel = remember(selectedPeriod) {
                         val t = selectedPeriod?.title?.lowercase().orEmpty()
                         val id = selectedPeriod?.id?.lowercase().orEmpty()
@@ -906,6 +910,13 @@ fun SubjectMarksCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (!hasFinalMark && predictedMark in 2..4) {
+                        val nextMark = predictedMark + 1
+                        val gap = (roundingLimits.thresholdFor(nextMark) - effAvg).coerceAtLeast(0.01)
+                        val gapLabel = String.format(java.util.Locale.getDefault(), "%.2f", gap)
+                        Text("До «$nextMark» · $gapLabel балла",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1022,7 +1033,7 @@ fun SubjectMarksCard(
                         ) {
                             Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Калькулятор")
+                            Text("Что, если…")
                         }
                     }
 

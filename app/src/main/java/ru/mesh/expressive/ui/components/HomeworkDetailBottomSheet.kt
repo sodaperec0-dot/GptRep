@@ -34,19 +34,11 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
 
     if (selectedHw != null) {
         val hw = selectedHw!!
-        ModalBottomSheet(
-            onDismissRequest = { viewModel.closeHomeworkDetails() },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            shape = ExpressiveBottomSheetShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(
-                    width = 32.dp,
-                    height = 4.dp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                )
-            }
+        val fullScreen by viewModel.fullScreenDetails.collectAsState()
+        MeshDetailPane(
+            title = "Задание",
+            fullScreen = fullScreen,
+            onClose = { viewModel.closeHomeworkDetails() }
         ) {
             Column(
                 modifier = Modifier

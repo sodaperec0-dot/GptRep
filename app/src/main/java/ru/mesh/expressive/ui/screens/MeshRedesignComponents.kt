@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.util.roomLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,26 +37,34 @@ internal fun MeshSectionTitle(title: String, action: String, onAction: () -> Uni
 }
 
 @Composable
-internal fun MeshDailyHero(name: String, date: String, lessonCount: Int, homeworkCount: Int, onSchedule: () -> Unit) {
+internal fun MeshDailyHero(
+    name: String,
+    date: String,
+    upcoming: ru.mesh.expressive.util.UpcomingLesson?,
+    homeworkCount: Int,
+    onSchedule: () -> Unit,
+    onLesson: (ru.mesh.expressive.data.model.LessonScheduleItem) -> Unit
+) {
     val color = MaterialTheme.colorScheme
     Surface(shape = MaterialTheme.shapes.extraLarge, color = color.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge, color = color.onPrimaryContainer)
-            Text(if (name.isBlank()) "Твой учебный день" else "Привет, $name!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = color.onPrimaryContainer)
-            HorizontalDivider(color = color.onPrimaryContainer.copy(alpha = 0.18f))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(lessonCount.toString(), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = color.onPrimaryContainer)
-                    Text("Уроков сегодня", style = MaterialTheme.typography.bodySmall, color = color.onPrimaryContainer)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(homeworkCount.toString(), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = color.onPrimaryContainer)
-                    Text("Ближайшие задания", style = MaterialTheme.typography.bodySmall, color = color.onPrimaryContainer)
-                }
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge)
+            val lesson = upcoming?.lesson
+            if (lesson == null) {
+                Text(if (name.isBlank()) "Учебный день" else "Привет, $name!", style = MaterialTheme.typography.headlineSmall)
+                Text("Ближайших уроков в расписании нет", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Text(upcoming.label, style = MaterialTheme.typography.labelLarge)
+                Text(lesson.subject, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                val timing = listOf(lesson.startTime, lesson.endTime).filter(String::isNotBlank).joinToString("–")
+                Text(listOf(timing, lesson.roomLabel()).filter(String::isNotBlank).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyLarge)
+                Button(onClick = { onLesson(lesson) }, modifier = Modifier.fillMaxWidth()) { Text("Открыть урок") }
             }
-            Button(onClick = onSchedule, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-                Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp)); Text("Открыть расписание")
+            HorizontalDivider(color = color.onPrimaryContainer.copy(alpha = 0.18f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Задания на завтра: $homeworkCount", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onSchedule) { Text("Расписание", color = color.onPrimaryContainer) }
             }
         }
     }

@@ -119,12 +119,13 @@ fun DashboardContent(
     if (showLayoutEditor && onLayoutChanged != null) {
         DashboardLayoutEditor(layoutSpec, onLayoutChanged) { showLayoutEditor = false }
     }
-    val today by produceState(initialValue = java.time.LocalDate.now()) {
+    val now by produceState(initialValue = java.time.LocalDateTime.now()) {
         while (true) {
-            value = java.time.LocalDate.now()
+            value = java.time.LocalDateTime.now()
             kotlinx.coroutines.delay(30_000)
         }
     }
+    val today = now.toLocalDate()
     val dates = remember(today) { ru.mesh.expressive.util.dashboardDates(today) }
     val formatter = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")) }
     val targetIso = dates.nextSchoolDay.toString()
@@ -262,9 +263,14 @@ fun DashboardContent(
                 MeshDailyHero(
                     name = profile.firstName,
                     date = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("ru"))),
-                    lessonCount = scheduleToday.size,
+                    upcoming = ru.mesh.expressive.util.upcomingLesson(
+                        scheduleToday.filter { it.date.isBlank() || it.date.substringBefore('T') == today.toString() },
+                        scheduleTomorrow.filter { it.date.isBlank() || it.date.substringBefore('T') == today.plusDays(1).toString() },
+                        now.toLocalTime()
+                    ),
                     homeworkCount = tomorrowHw.size,
-                    onSchedule = { onNavigate(MainTab.SCHEDULE) }
+                    onSchedule = { onNavigate(MainTab.SCHEDULE) },
+                    onLesson = onOpenLessonDetails
                 )
             }
                     }

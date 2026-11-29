@@ -81,19 +81,11 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
 
     if (selectedLesson != null) {
         val lesson = selectedLesson!!
-        ModalBottomSheet(
-            onDismissRequest = { viewModel.closeLessonDetails() },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            shape = ExpressiveBottomSheetShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(
-                    width = 32.dp,
-                    height = 4.dp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                )
-            }
+        val fullScreen by viewModel.fullScreenDetails.collectAsState()
+        MeshDetailPane(
+            title = "Урок",
+            fullScreen = fullScreen,
+            onClose = { viewModel.closeLessonDetails() }
         ) {
             Column(
                 modifier = Modifier
@@ -800,19 +792,11 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
             else -> (if (isDark) ScoreRedContainerDark else ScoreRedContainerLight) to (if (isDark) ScoreRedDark else ScoreRedLight)
         }
 
-        ModalBottomSheet(
-            onDismissRequest = { viewModel.closeMarkDetails() },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            shape = ExpressiveBottomSheetShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(
-                    width = 32.dp,
-                    height = 4.dp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                )
-            }
+        val fullScreen by viewModel.fullScreenDetails.collectAsState()
+        MeshDetailPane(
+            title = "Оценка",
+            fullScreen = fullScreen,
+            onClose = { viewModel.closeMarkDetails() }
         ) {
             Column(
                 modifier = Modifier
