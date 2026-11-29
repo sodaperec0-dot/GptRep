@@ -3,88 +3,75 @@ package ru.mesh.expressive.data.remote
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import ru.mesh.expressive.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.LocalDate
 
 data class GitHubReleaseInfo(
     val tagName: String,
     val name: String,
     val body: String,
     val htmlUrl: String,
-    val apkDownloadUrl: String?
+    val apkDownloadUrl: String?,
+    val publishedOn: LocalDate? = null
 )
 
 class GitHubUpdateManager {
 
     companion object {
         private const val GITHUB_REPO = "sodaperec0-dot/GptRep"
+        const val RELEASES_URL = "https://github.com/$GITHUB_REPO/releases"
     }
 
-    suspend fun checkForUpdates(): GitHubReleaseInfo? = withContext(Dispatchers.IO) {
-        try {
-            val url = URL("https://api.github.com/repos/$GITHUB_REPO/releases/latest")
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
-                setRequestProperty("User-Agent", "MeshExpressive-Android")
-                setRequestProperty("Accept", "application/vnd.github+json")
-            }
-
-            if (connection.responseCode in 200..299) {
-                val responseText = connection.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(responseText)
-                val tagName = json.optString("tag_name", "")
-                val name = json.optString("name", tagName)
-                val body = json.optString("body", "")
-                val htmlUrl = json.optString("html_url", "https://github.com/$GITHUB_REPO/releases/latest")
-
-                var apkDownloadUrl: String? = null
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(i)
-                        val assetName = asset.optString("name", "")
-                        if (assetName == "mesh-expressive.apk") {
-                            apkDownloadUrl = if (asset.has("browser_download_url")) asset.getString("browser_download_url") else null
-                            break
-                        }
-                    }
-                }
-
-                val currentVersion = BuildConfig.VERSION_NAME
-                if (apkDownloadUrl?.startsWith("https://github.com/$GITHUB_REPO/releases/download/") == true && isNewerVersion(tagName, currentVersion)) {
-                    return@withContext GitHubReleaseInfo(
-                        tagName = tagName,
-                        name = name,
-                        body = body,
-                        htmlUrl = htmlUrl,
-                        apkDownloadUrl = apkDownloadUrl
-                    )
-                }
-            }
-        } catch (_: Exception) {}
-        null
+    suspend fun checkForUpdates(): GitHubReleaseInfo? = latestRelease().takeIf {
+        it.apkDownloadUrl != null && isNewerRelease(it.tagName, BuildConfig.VERSION_NAME)
     }
 
-    fun isNewerVersion(remoteTag: String, currentVersion: String): Boolean {
-        try {
-            val cleanRemote = remoteTag.trim().removePrefix("v").removePrefix("V")
-            val cleanCurrent = currentVersion.trim().removePrefix("v").removePrefix("V")
-            val rParts = cleanRemote.split(".").mapNotNull { it.toIntOrNull() }
-            val cParts = cleanCurrent.split(".").mapNotNull { it.toIntOrNull() }
+    suspend fun latestRelease(): GitHubReleaseInfo = withContext(Dispatchers.IO) {
+        checkNotNull(parseRelease(JSONObject(fetchReleases("/latest")))) { "Invalid latest release" }
+    }
 
-            val maxLen = maxOf(rParts.size, cParts.size)
-            for (i in 0 until maxLen) {
-                val r = rParts.getOrElse(i) { 0 }
-                val c = cParts.getOrElse(i) { 0 }
-                if (r > c) return true
-                if (r < c) return false
-            }
-        } catch (_: Exception) {}
-        return false
+    suspend fun releaseHistory(): List<GitHubReleaseInfo> = withContext(Dispatchers.IO) {
+        val releases = JSONArray(fetchReleases("?per_page=30"))
+        (0 until releases.length()).mapNotNull { releases.optJSONObject(it)?.let(::parseRelease) }
+    }
+
+    private fun fetchReleases(suffix: String): String {
+        val connection = (URL("https://api.github.com/repos/$GITHUB_REPO/releases$suffix")
+            .openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("User-Agent", "ReMesh-Android")
+            setRequestProperty("Accept", "application/vnd.github+json")
+        }
+        try {
+            check(connection.responseCode in 200..299) { "GitHub HTTP ${connection.responseCode}" }
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseRelease(json: JSONObject): GitHubReleaseInfo? {
+        if (json.optBoolean("draft") || json.optBoolean("prerelease")) return null
+        val tag = json.optString("tag_name")
+        if (tag != tag.trim() || releaseVersionParts(tag) == null) return null
+        val apkUrl = "$RELEASES_URL/download/$tag/mesh-expressive.apk"
+        val assets = json.optJSONArray("assets")
+        val hasApk = assets != null && (0 until assets.length()).any { index ->
+            assets.optJSONObject(index)?.optString("browser_download_url") == apkUrl
+        }
+        return GitHubReleaseInfo(
+            tagName = tag,
+            name = json.optString("name").takeIf { !json.isNull("name") && it.isNotBlank() } ?: "ReMesh $tag",
+            body = json.optString("body").takeUnless { json.isNull("body") }.orEmpty(),
+            htmlUrl = "$RELEASES_URL/tag/$tag",
+            apkDownloadUrl = apkUrl.takeIf { hasApk },
+            publishedOn = runCatching { LocalDate.parse(json.optString("published_at").take(10)) }.getOrNull()
+        )
     }
 
     suspend fun downloadApk(

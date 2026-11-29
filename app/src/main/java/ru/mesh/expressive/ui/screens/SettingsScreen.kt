@@ -27,6 +27,7 @@ import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButt
 import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
 import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +54,6 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val uriHandler = LocalUriHandler.current
     val profile by viewModel.studentProfile.collectAsState()
     var showCustomization by remember { mutableStateOf(false) }
     if (showCustomization) UiCustomizationDialog(viewModel) { showCustomization = false }
@@ -77,7 +76,6 @@ fun SettingsScreen(
     val glassUiEnabled by viewModel.glassUiEnabled.collectAsState()
     val meshThemeCss by viewModel.meshThemeCss.collectAsState()
     val dashboardLayoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
-    val autoDownloadUpdates by viewModel.autoDownloadUpdates.collectAsState()
     var showDashboardEditor by remember { mutableStateOf(false) }
     if (showDashboardEditor) DashboardLayoutEditor(dashboardLayoutSpec, viewModel::setDashboardLayoutSpec) { showDashboardEditor = false }
     val classicUiEnabled by viewModel.classicUiEnabled.collectAsState()
@@ -87,9 +85,8 @@ fun SettingsScreen(
     val startTab by viewModel.startTab.collectAsState()
     val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
     val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
-    val isAutoUpdatesAndCounterEnabled by viewModel.isAutoUpdatesAndCounterEnabled.collectAsState()
     val bypassVpnForNetwork by viewModel.bypassVpnForNetwork.collectAsState()
-    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
+    val hasUnseenRelease by viewModel.hasUnseenRelease.collectAsState()
     val notifyConfig by viewModel.marksNotifyConfig.collectAsState()
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -129,12 +126,15 @@ fun SettingsScreen(
     val settingsTabs = remember {
         listOf(
             "GENERAL" to "Общее",
+            "UPDATES" to "Обновления",
             "APPEARANCE" to "Оформление",
             "STUDY" to "Учёба",
             "NOTIFICATIONS" to "Уведомления"
         )
     }
-    var selectedSettingsTab by remember { mutableStateOf(settingsTabs.first()) }
+    var selectedTabKey by rememberSaveable { mutableStateOf("GENERAL") }
+    var showInstalledNotes by rememberSaveable { mutableStateOf(false) }
+    val selectedSettingsTab = settingsTabs.first { it.first == selectedTabKey }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -146,12 +146,17 @@ fun SettingsScreen(
         ) {
             ScrollableTabRow(selectedTabIndex = settingsTabs.indexOf(selectedSettingsTab).coerceAtLeast(0), edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.surface) {
                 settingsTabs.forEach { tab ->
-                    Tab(selected = selectedSettingsTab == tab, onClick = { selectedSettingsTab = tab }, text = { Text(tab.second, maxLines = 1) })
+                    Tab(selected = selectedSettingsTab == tab, onClick = { selectedTabKey = tab.first }, text = { Text(tab.second, maxLines = 1) })
                 }
             }
         }
 
-        LazyColumn(
+        if (selectedTabKey == "UPDATES") {
+            ReleaseUpdatesScreen(viewModel, showInstalledNotes) {
+                showInstalledNotes = !showInstalledNotes
+                if (showInstalledNotes) viewModel.markReleaseSeen()
+            }
+        } else LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
@@ -159,8 +164,25 @@ fun SettingsScreen(
             contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp)
         ) {
         if (selectedSettingsTab.first == "GENERAL") {
+        if (hasUnseenRelease) {
+            item(key = "whats_new_shortcut") {
+                ExpressiveSegmentedCard(index = 0, count = 1) {
+                    SettingsActionRow(
+                        icon = ReMeshIcons.Star,
+                        title = "Что нового",
+                        subtitle = "Изменения в ReMesh ${ru.mesh.expressive.BuildConfig.VERSION_NAME}",
+                        accentIcon = true,
+                        onClick = {
+                            showInstalledNotes = true
+                            selectedTabKey = "UPDATES"
+                            viewModel.markReleaseSeen()
+                        }
+                    )
+                }
+            }
+        }
         item(key = "appearance_shortcut") {
-            MeshAppearanceShortcut(onClick = { selectedSettingsTab = settingsTabs.first { it.first == "APPEARANCE" } })
+            MeshAppearanceShortcut(onClick = { selectedTabKey = "APPEARANCE" })
         }
         // 1. Account & Profile Card (M3 Expressive Segmented Hero)
         item {
@@ -839,20 +861,13 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Обновления и синхронизация")
-                ExpressiveSegmentedCard(index = 0, count = 1) {
-                    SettingsToggleRow(icon = ReMeshIcons.SystemUpdate, title = "Автоматически скачивать APK", subtitle = "Проверка GptRep при открытии и каждые 30 минут в активном приложении. Android может запросить подтверждение установки.", isChecked = autoDownloadUpdates, onCheckedChange = viewModel::setAutoDownloadUpdates)
-                }
                 ExpressiveSegmentedCard(index = 0, count = 2) {
                     SettingsActionRow(
                         icon = ReMeshIcons.SystemUpdate,
-                        title = if (isCheckingUpdate) "Проверка..." else "Проверить обновления",
-                        subtitle = "Свежие сборки и релизы на GitHub",
+                        title = "Обновления ReMesh",
+                        subtitle = "Версия приложения и история релизов",
                         accentIcon = true,
-                        onClick = {
-                            viewModel.checkForUpdatesManual { _, message ->
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        onClick = { selectedTabKey = "UPDATES" }
                     )
                 }
                 ExpressiveSegmentedCard(index = 1, count = 2) {
@@ -1532,7 +1547,7 @@ private fun SnowSliderRow(
 }
 
 @Composable
-private fun SettingsToggleRow(
+internal fun SettingsToggleRow(
     icon: ImageVector,
     title: String,
     subtitle: String,

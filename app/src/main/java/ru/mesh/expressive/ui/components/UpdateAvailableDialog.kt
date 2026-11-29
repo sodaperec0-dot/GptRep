@@ -29,6 +29,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import ru.mesh.expressive.data.remote.GitHubReleaseInfo
 import ru.mesh.expressive.data.remote.GitHubUpdateManager
+import ru.mesh.expressive.data.remote.visibleReleaseNotes
 import ru.mesh.expressive.ui.theme.ExpressiveCardShape
 import ru.mesh.expressive.ui.theme.PillShape
 import java.io.File
@@ -102,6 +103,7 @@ fun UpdateAvailableDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val updateManager = remember { GitHubUpdateManager() }
+    val releaseNotes = remember(releaseInfo.body) { visibleReleaseNotes(releaseInfo.body) }
 
     var isDownloading by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -236,7 +238,7 @@ fun UpdateAvailableDialog(
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
-                if (releaseInfo.body.isNotBlank()) {
+                if (releaseNotes.isNotEmpty()) {
                     Surface(
                         shape = ExpressiveCardShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -245,7 +247,7 @@ fun UpdateAvailableDialog(
                             .heightIn(max = 200.dp)
                     ) {
                         Text(
-                            text = releaseInfo.body.trim(),
+                            text = releaseNotes.joinToString("\n"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp,

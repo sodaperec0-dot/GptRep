@@ -350,6 +350,10 @@ class SessionManager(context: Context) {
         get() = prefs.getString("dismissed_update_version", "") ?: ""
         set(value) = prefs.edit().putString("dismissed_update_version", value).apply()
 
+    var seenReleaseVersion: String
+        get() = prefs.getString("seen_release_version", "").orEmpty()
+        set(value) = prefs.edit().putString("seen_release_version", value).apply()
+
     var marksViewMode: String
         get() = prefs.getString("marks_view_mode", "BY_DATE") ?: "BY_DATE"
         set(value) = prefs.edit().putString("marks_view_mode", value).apply()

@@ -101,8 +101,21 @@ jobs:
             exit 0
           fi
 
+          base="${MESH_VERSION_NAME%.*}"
+          notes="$RUNNER_TEMP/remesh-release-notes.md"
+          awk -v version="$MESH_VERSION_NAME" -v base="$base" '
+            /^## / { section = $2; next }
+            section == version { exact = exact $0 "\n" }
+            section == base { fallback = fallback $0 "\n" }
+            END { printf "%s", (exact ~ /[^[:space:]]/ ? exact : fallback) }
+          ' app/src/main/res/raw/remesh_release_notes.md > "$notes"
+          notes_args=(--generate-notes)
+          if grep -q '[^[:space:]]' "$notes"; then
+            notes_args=(--notes-file "$notes")
+          fi
+
           gh release create "$tag" mesh-expressive.apk \
             --target "$GITHUB_SHA" \
             --title "ReMesh $MESH_VERSION_NAME" \
-            --generate-notes \
+            "${notes_args[@]}" \
             --latest

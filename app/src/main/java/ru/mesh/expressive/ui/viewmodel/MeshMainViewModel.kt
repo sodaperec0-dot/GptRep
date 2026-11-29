@@ -3,6 +3,8 @@ package ru.mesh.expressive.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,10 +13,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+import ru.mesh.expressive.BuildConfig
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.model.*
 import ru.mesh.expressive.data.remote.GitHubReleaseInfo
 import ru.mesh.expressive.data.remote.GitHubUpdateManager
+import ru.mesh.expressive.data.remote.isNewerRelease
 import ru.mesh.expressive.data.repository.AutoCompleteResult
 import ru.mesh.expressive.data.repository.MeshRepository
 
@@ -35,6 +39,14 @@ enum class RatingPeriodMode(val title: String) {
     SEMESTER("За полугодие"),
     MONTH("За месяц")
 }
+
+internal data class ReleaseCatalogState(
+    val latest: GitHubReleaseInfo? = null,
+    val history: List<GitHubReleaseInfo> = emptyList(),
+    val checking: Boolean = false,
+    val latestFailed: Boolean = false,
+    val historyFailed: Boolean = false
+)
 
 class MeshMainViewModel(
     val repository: MeshRepository,
@@ -137,8 +149,16 @@ class MeshMainViewModel(
     private val _availableUpdate = MutableStateFlow<GitHubReleaseInfo?>(null)
     val availableUpdate: StateFlow<GitHubReleaseInfo?> = _availableUpdate.asStateFlow()
 
-    private val _isCheckingUpdate = MutableStateFlow(false)
-    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+    private val _releaseCatalog = MutableStateFlow(ReleaseCatalogState())
+    internal val releaseCatalog = _releaseCatalog.asStateFlow()
+
+    private val _hasUnseenRelease = MutableStateFlow(sessionManager.seenReleaseVersion != BuildConfig.VERSION_NAME)
+    internal val hasUnseenRelease = _hasUnseenRelease.asStateFlow()
+
+    internal fun markReleaseSeen() {
+        sessionManager.seenReleaseVersion = BuildConfig.VERSION_NAME
+        _hasUnseenRelease.value = false
+    }
 
     private val _hideCompletedHomework = MutableStateFlow(sessionManager.hideCompletedHomework)
     val hideCompletedHomework: StateFlow<Boolean> = _hideCompletedHomework.asStateFlow()
@@ -630,6 +650,8 @@ class MeshMainViewModel(
                 if (release != null && release.tagName != sessionManager.dismissedUpdateVersion) {
                     _availableUpdate.value = release
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {}
         }
     }
@@ -652,23 +674,36 @@ class MeshMainViewModel(
         }
     }
 
-    fun checkForUpdatesManual(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        if (_isCheckingUpdate.value) return
-        _isCheckingUpdate.value = true
+    internal fun refreshReleaseCatalog() {
+        val previous = _releaseCatalog.value
+        if (previous.checking) return
+        _releaseCatalog.value = previous.copy(checking = true)
         viewModelScope.launch {
-            try {
-                val release = gitHubUpdateManager.checkForUpdates()
-                _isCheckingUpdate.value = false
-                if (release != null) {
-                    _availableUpdate.value = release
-                    onResult(true, "Найдено обновление: ${release.tagName}")
-                } else {
-                    onResult(false, "У вас установлена последняя версия")
-                }
-            } catch (e: Exception) {
-                _isCheckingUpdate.value = false
-                onResult(false, "Ошибка проверки: ${e.localizedMessage ?: "нет сети"}")
-            }
+            val latestRequest = async { loadReleaseData { gitHubUpdateManager.latestRelease() } }
+            val historyRequest = async { loadReleaseData { gitHubUpdateManager.releaseHistory() } }
+            val latest = latestRequest.await()
+            val history = historyRequest.await()
+            _releaseCatalog.value = ReleaseCatalogState(
+                latest = latest ?: previous.latest,
+                history = history ?: previous.history,
+                latestFailed = latest == null,
+                historyFailed = history == null
+            )
+        }
+    }
+
+    private suspend fun <T> loadReleaseData(request: suspend () -> T): T? = try {
+        request()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    internal fun openReleaseInstaller() {
+        val release = _releaseCatalog.value.latest ?: return
+        if (release.apkDownloadUrl != null && isNewerRelease(release.tagName, BuildConfig.VERSION_NAME)) {
+            _availableUpdate.value = release
         }
     }
 
