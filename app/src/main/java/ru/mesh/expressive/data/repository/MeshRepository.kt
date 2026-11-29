@@ -331,7 +331,7 @@ object DemoMockDataProvider {
                     hasCorrection = true
                 ),
                 MarkItem(id = "m2", subject = "Алгебра", value = 5, weight = 1.5, date = "12.08", topic = "Контрольная работа", isExam = true),
-                MarkItem(id = "m3", subject = "Алгебра", value = 4, weight = 1.0, date = "08.08", topic = "Самостоятельная работа"),
+                MarkItem(id = "m3", subject = "Алгебра", value = 4, rawValue = "4", weight = 1.0, date = "08.08", topic = "Самостоятельная работа", controlFormName = "Самостоятельная работа"),
                 MarkItem(
                     id = "m_pt",
                     subject = "Алгебра",
@@ -393,7 +393,7 @@ object DemoMockDataProvider {
             finalMark = "4",
             marks = listOf(
                 MarkItem(id = "m4", subject = "Физика", value = 5, weight = 1.0, date = "14.08", topic = "Законы Ньютона"),
-                MarkItem(id = "m5", subject = "Физика", value = 4, weight = 1.0, date = "10.08", topic = "Лабораторная работа")
+                MarkItem(id = "m5", subject = "Физика", value = 4, rawValue = "4", weight = 1.0, date = "10.08", topic = "Лабораторная работа")
             ),
             periods = listOf(
                 SubjectPeriodInfo(title = "1 четверть", average = 4.50, value = "4.50", fixedValue = "4")
@@ -407,7 +407,7 @@ object DemoMockDataProvider {
             finalMark = "5",
             marks = listOf(
                 MarkItem(id = "m6", subject = "Русский язык", value = 5, weight = 1.0, date = "16.08", topic = "Причастный оборот"),
-                MarkItem(id = "m7", subject = "Русский язык", value = 4, weight = 1.0, date = "11.08", topic = "Диктант")
+                MarkItem(id = "m7", subject = "Русский язык", value = 4, rawValue = "4", weight = 1.0, date = "11.08", topic = "Диктант")
             ),
             periods = listOf(
                 SubjectPeriodInfo(title = "1 четверть", average = 4.70, value = "4.70", fixedValue = "5")
@@ -2326,7 +2326,18 @@ class MeshRepository(val sessionManager: SessionManager) {
             val display = tomorrow.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")))
             item.copy(date = date, dueDate = display, rawDueDate = date, rawTargetDate = date, targetDate = display)
         }
-        _subjectSummaries.value = DemoMockDataProvider.subjectSummaries
+        val markOffsets = listOf(0L, 1L, 2L, 1L, 7L, 0L, 8L, 14L)
+        var demoMarkIndex = 0
+        _subjectSummaries.value = DemoMockDataProvider.subjectSummaries.map { subject ->
+            val marks = subject.marks.map { mark ->
+                val offset = markOffsets[demoMarkIndex++ % markOffsets.size]
+                mark.copy(date = today.minusDays(offset).toString())
+            }
+            val byId = marks.associateBy { it.id }
+            subject.copy(marks = marks, periods = subject.periods.map { period ->
+                period.copy(marks = period.marks.map { byId[it.id] ?: it })
+            })
+        }
         _gamificationProfile.value = DemoMockDataProvider.gamificationProfile
         _starLeaders.value = DemoMockDataProvider.starLeaders
         _classmates.value = DemoMockDataProvider.classmates

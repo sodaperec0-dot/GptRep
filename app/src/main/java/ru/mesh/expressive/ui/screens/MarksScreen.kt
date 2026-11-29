@@ -15,7 +15,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +39,6 @@ import ru.mesh.expressive.data.model.RoundingLimits
 import ru.mesh.expressive.data.model.StudyPeriodOption
 import ru.mesh.expressive.data.model.SubjectPeriodInfo
 import ru.mesh.expressive.data.model.SubjectSummary
-import ru.mesh.expressive.ui.components.ExpressiveChipSegmentedToggle
 import ru.mesh.expressive.ui.components.ExpressiveMarkPlaque
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
 import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
@@ -56,6 +54,18 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
     val subjectSummaries by viewModel.subjectSummaries.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val viewMode by viewModel.marksViewMode.collectAsState()
+    if (viewMode == MarksViewMode.BY_DATE) {
+        val offline by viewModel.isOffline.collectAsState()
+        WeeklyMarksScreen(
+            summaries = subjectSummaries,
+            refreshing = isRefreshing,
+            offline = offline,
+            onRefresh = { viewModel.refreshData() },
+            onModeChanged = viewModel::setMarksViewMode,
+            onMarkClick = viewModel::openMarkDetails
+        )
+        return
+    }
     val showWeightedGpa by viewModel.showWeightedGpa.collectAsState()
 
     val periodsSchedules by viewModel.periodsSchedules.collectAsState()
@@ -195,14 +205,6 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
         }
     }
 
-    // Все оценки текущего выбранного периода, сгруппированные по датам
-    val allMarksGroupedByDate = remember(displaySubjectSummaries) {
-        displaySubjectSummaries.flatMap { it.marks }
-            .groupBy { it.date }
-            .toList()
-            .sortedByDescending { it.first }
-    }
-
     // Оценки, требующие исправления (только активные точки с неистекшим сроком сдачи)
     val fixableMarks = remember(displaySubjectSummaries) {
         displaySubjectSummaries.flatMap { it.marks }
@@ -276,6 +278,11 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                 verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 6).dp),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 120.dp)
             ) {
+                item(key = "marks_mode") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        MarksModeSelector(MarksViewMode.BY_SUBJECT, viewModel::setMarksViewMode)
+                    }
+                }
                 // 2. Плашка выбора четверти / семестра (Material 3 Expressive Chips с автоопределением)
                 item(key = "study_period_selector") {
                     StudyPeriodSelectorRow(
@@ -298,41 +305,15 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                     }
                 }
 
-                // 3. Mode Header with Segmented Selector (Предметы / Даты)
-                item(key = "mode_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Text(
-                                text = "Оценки",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (viewMode == MarksViewMode.BY_SUBJECT) "${displaySubjectSummaries.size} предметов" else "${allMarksGroupedByDate.sumOf { it.second.size }} оценок",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        // Expressive Chip Segmented Selector (Чипсины)
-                        ExpressiveChipSegmentedToggle(
-                            items = listOf(MarksViewMode.BY_SUBJECT, MarksViewMode.BY_DATE),
-                            selectedItem = viewMode,
-                            onItemSelected = { viewModel.setMarksViewMode(it) },
-                            label = { when (it) { MarksViewMode.BY_SUBJECT -> "Предметы"; MarksViewMode.BY_DATE -> "Даты" } },
-                            icon = { when (it) { MarksViewMode.BY_SUBJECT -> Icons.AutoMirrored.Filled.Subject; MarksViewMode.BY_DATE -> Icons.Default.CalendarMonth } }
-                        )
+                item(key = "subject_header") {
+                    Text("Предметов: ${displaySubjectSummaries.size}", style = MaterialTheme.typography.titleMedium)
+                }
+                if (fixableMarks.isNotEmpty()) {
+                    item(key = "fixable_marks_top") {
+                        FixableMarksGroupCard(fixableMarks, onMarkClick = viewModel::openMarkDetails)
                     }
                 }
 
-                // 4. Content by Mode
                 if (displaySubjectSummaries.isEmpty()) {
                     item(key = "marks_empty") {
                         ru.mesh.expressive.ui.components.ExpressiveEmptyState(
@@ -341,7 +322,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                             icon = Icons.Default.Inbox
                         )
                     }
-                } else if (viewMode == MarksViewMode.BY_SUBJECT) {
+                } else {
                     itemsIndexed(
                         items = displaySubjectSummaries,
                         key = { index, it -> "${index}_${it.subjectId}_${it.subject}" },
@@ -355,36 +336,6 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                             onOpenCalculator = {
                                 viewModel.openMarkCalculator(subject)
                             },
-                            onMarkClick = { viewModel.openMarkDetails(it) }
-                        )
-                    }
-                } else {
-                    // 1. Сверху отображаем карточку оценок, которые можно исправить (точки и задолженности)
-                    if (fixableMarks.isNotEmpty()) {
-                        item(key = "fixable_marks_top") {
-                            FixableMarksGroupCard(
-                                fixableMarks = fixableMarks,
-                                onMarkClick = { viewModel.openMarkDetails(it) }
-                            )
-                        }
-                    }
-
-                    // 2. Grouped by Date (по числу)
-                    items(
-                        items = allMarksGroupedByDate,
-                        key = { it.first },
-                        contentType = { "dateGroup" }
-                    ) { (date, marks) ->
-                        // Внутри дня также поднимаем наверх оценки, требующие исправления
-                        val sortedDayMarks = remember(marks) {
-                            marks.sortedWith(
-                                compareByDescending<MarkItem> { it.isPoint || !it.pointDate.isNullOrBlank() || it.rawValue.endsWith(".") }
-                                    .thenByDescending { it.createdAt ?: it.id }
-                            )
-                        }
-                        DateMarksGroupCard(
-                            date = date,
-                            marks = sortedDayMarks,
                             onMarkClick = { viewModel.openMarkDetails(it) }
                         )
                     }
@@ -648,7 +599,8 @@ fun FixableMarksGroupCard(
 fun DateMarksGroupCard(
     date: String,
     marks: List<MarkItem>,
-    onMarkClick: ((MarkItem) -> Unit)? = null
+    onMarkClick: ((MarkItem) -> Unit)? = null,
+    title: String = ru.mesh.expressive.util.DateUtils.formatRelativeDate(date)
 ) {
     MeshCard(
         modifier = Modifier.fillMaxWidth()
@@ -668,7 +620,7 @@ fun DateMarksGroupCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = ru.mesh.expressive.util.DateUtils.formatRelativeDate(date),
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -679,7 +631,7 @@ fun DateMarksGroupCard(
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     Text(
-                        text = "${marks.size} ${if (marks.size == 1) "оценка" else "оценки"}",
+                        text = "Оценок: ${marks.size}",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

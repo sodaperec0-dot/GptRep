@@ -351,7 +351,7 @@ class SessionManager(context: Context) {
         set(value) = prefs.edit().putString("dismissed_update_version", value).apply()
 
     var marksViewMode: String
-        get() = prefs.getString("marks_view_mode", "BY_SUBJECT") ?: "BY_SUBJECT"
+        get() = prefs.getString("marks_view_mode", "BY_DATE") ?: "BY_DATE"
         set(value) = prefs.edit().putString("marks_view_mode", value).apply()
 
     var startTab: String

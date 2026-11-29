@@ -71,6 +71,7 @@ import ru.mesh.expressive.ui.layout.decodeDockTabs
 import ru.mesh.expressive.ui.layout.defaultDockTabs
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MainTab
+import ru.mesh.expressive.ui.viewmodel.MarksViewMode
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
 class MainActivity : ComponentActivity() {
@@ -208,6 +209,7 @@ fun MeshMainApp(
     useSavedStartTab: Boolean = true
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
+    val marksMode by viewModel.marksViewMode.collectAsState()
     val isGiftSendActive by viewModel.isGiftSendActive.collectAsState()
     val calculatorSubject by viewModel.calculatorSubject.collectAsState()
     val isCalculatorActive = calculatorSubject != null
@@ -967,7 +969,8 @@ fun MeshMainApp(
                 if (currentTab in dockTabs) {
                     HorizontalPager(
                         state = pagerState,
-                        userScrollEnabled = uiOptions[UiOption.DOCK_SWIPE] == 0,
+                        userScrollEnabled = uiOptions[UiOption.DOCK_SWIPE] == 0 &&
+                            (currentTab != MainTab.MARKS || marksMode != MarksViewMode.BY_DATE),
                         beyondBoundsPageCount = 1,
                         key = { dockTabs[it].name },
                         modifier = Modifier.fillMaxSize()
