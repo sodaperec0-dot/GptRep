@@ -59,7 +59,11 @@ class BreakWidget : AppWidgetProvider() {
             val time = now.toLocalTime()
             val pause = currentLessonBreak(lessons, time)
             val current = lessons.firstOrNull { it.inProgressAt(time) }
+            val alarm = context.getSystemService(AlarmManager::class.java)
+            val exact = Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
+            val showClock = pause != null && exact
             val title = when {
+                pause != null -> "До ${pause.next.startTime}"
                 !week.containsKey(day.toString()) -> "Нет расписания"
                 current != null -> "Сейчас урок"
                 lessons.isEmpty() -> "Уроков нет"
@@ -79,10 +83,10 @@ class BreakWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_label, if (pause == null) "Перемены" else "До конца перемены")
                 setTextViewText(R.id.widget_title, title)
                 setTextViewText(R.id.widget_detail, detail)
-                setViewVisibility(R.id.widget_title, if (pause == null) View.VISIBLE else View.GONE)
-                setViewVisibility(R.id.widget_clock, if (pause != null) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.widget_title, if (showClock) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.widget_clock, if (showClock) View.VISIBLE else View.GONE)
                 setChronometerCountDown(R.id.widget_clock, true)
-                setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + (pause?.remainingSeconds ?: 0) * 1000, null, pause != null)
+                setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + (pause?.remainingSeconds ?: 0) * 1000, null, showClock)
                 styleWidget(options)
                 setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 4204,
                     Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
@@ -91,12 +95,16 @@ class BreakWidget : AppWidgetProvider() {
 
             val nextBoundary = lessons.flatMap { listOf(it.startTime, it.endTime) }.mapNotNull(::parseLessonTime)
                 .filter { it > time }.minOrNull()
-            val alarm = context.getSystemService(AlarmManager::class.java)
             val trigger = nextBoundary?.let { day.atTime(it).atZone(now.zone) } ?: day.plusDays(1).atStartOfDay(now.zone)
             val atMillis = trigger.toInstant().toEpochMilli()
             val action = boundaryIntent(context)
-            if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) {
-                alarm.setExact(AlarmManager.RTC, atMillis, action)
+            val hasLaterDay = week.keys.any { date -> date > day.toString() }
+            if (nextBoundary == null && !week.containsKey(day.toString()) && !hasLaterDay) {
+                alarm.cancel(action)
+                return
+            }
+            if (exact && nextBoundary != null) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, action)
             } else {
                 alarm.set(AlarmManager.RTC, atMillis, action)
             }
