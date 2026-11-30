@@ -24,7 +24,7 @@ internal fun LessonScheduleItem.roomLabel(): String =
 
 internal data class UpcomingLesson(val label: String, val lesson: LessonScheduleItem)
 
-internal data class LessonBreak(val next: LessonScheduleItem, val remainingSeconds: Long)
+internal data class LessonBreak(val next: LessonScheduleItem, val remainingSeconds: Long, val durationSeconds: Long)
 
 internal fun currentLessonBreak(lessons: List<LessonScheduleItem>, now: LocalTime): LessonBreak? {
     val slots = lessons.filterNot { it.isCanceled || it.isExtraActivity }.mapNotNull { lesson ->
@@ -33,10 +33,10 @@ internal fun currentLessonBreak(lessons: List<LessonScheduleItem>, now: LocalTim
         Triple(lesson, start, end).takeIf { start < end }
     }
     if (slots.any { (_, start, end) -> now >= start && now < end }) return null
-    if (slots.none { (_, _, end) -> now >= end }) return null
+    val previousEnd = slots.map { it.third }.filter { it <= now }.maxOrNull() ?: return null
     val next = slots.filter { (_, start, _) -> start > now }.minByOrNull { it.second } ?: return null
     val remaining = Duration.between(now, next.second)
-    return LessonBreak(next.first, remaining.seconds + if (remaining.nano > 0) 1 else 0)
+    return LessonBreak(next.first, remaining.seconds + (if (remaining.nano > 0) 1 else 0), Duration.between(previousEnd, next.second).seconds)
 }
 
 internal fun replacementOriginal(event: EventCalendarItemDTO, events: List<EventCalendarItemDTO>): EventCalendarItemDTO? {

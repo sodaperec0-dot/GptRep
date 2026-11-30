@@ -1,0 +1,113 @@
+package ru.mesh.expressive.service
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
+import ru.mesh.expressive.MainActivity
+import ru.mesh.expressive.R
+import ru.mesh.expressive.data.local.SessionManager
+import ru.mesh.expressive.ui.theme.UiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
+import ru.mesh.expressive.util.currentLessonBreak
+import ru.mesh.expressive.util.inProgressAt
+import ru.mesh.expressive.util.parseLessonTime
+import ru.mesh.expressive.util.roomLabel
+import java.time.ZonedDateTime
+
+class BreakWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        refresh(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            BOUNDARY, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> refresh(context)
+            else -> super.onReceive(context, intent)
+        }
+    }
+
+    override fun onDisabled(context: Context) {
+        context.getSystemService(AlarmManager::class.java).cancel(boundaryIntent(context))
+    }
+
+    companion object {
+        private const val BOUNDARY = "ru.mesh.expressive.WIDGET_BOUNDARY"
+
+        private fun boundaryIntent(context: Context) = PendingIntent.getBroadcast(
+            context, 0, Intent(context, BreakWidget::class.java).setAction(BOUNDARY),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        internal fun refresh(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, BreakWidget::class.java))
+            if (ids.isEmpty()) return
+            val session = SessionManager(context)
+            val options = UiCustomization.decode(session.uiCustomizationSpec)
+            val now = ZonedDateTime.now()
+            val day = now.toLocalDate()
+            val week = if (session.isLoggedIn) session.cachedWeekSchedule.orEmpty() else emptyMap()
+            val lessons = week[day.toString()].orEmpty().filterNot { it.isCanceled || it.isExtraActivity }
+            val time = now.toLocalTime()
+            val pause = currentLessonBreak(lessons, time)
+            val current = lessons.firstOrNull { it.inProgressAt(time) }
+            val title = when {
+                !week.containsKey(day.toString()) -> "Нет расписания"
+                current != null -> "Сейчас урок"
+                lessons.isEmpty() -> "Уроков нет"
+                lessons.any { parseLessonTime(it.startTime)?.isAfter(time) == true } -> "До первого урока"
+                else -> "Уроки закончились"
+            }
+            val detail = when {
+                pause != null -> listOf(pause.next.startTime, pause.next.subject,
+                    pause.next.roomLabel().takeIf { options[UiOption.WIDGET_ROOM] == 0 }.orEmpty())
+                    .filter(String::isNotBlank).joinToString(" · ")
+                current != null -> "${current.subject} · до ${current.endTime}"
+                !week.containsKey(day.toString()) -> "Откройте ReMesh для обновления"
+                else -> lessons.mapNotNull { parseLessonTime(it.startTime) }.filter { it > time }.minOrNull()
+                    ?.let { "Начало занятий в $it" } ?: day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("ru")))
+            }
+            val views = RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
+                setTextViewText(R.id.widget_label, if (pause == null) "Перемены" else "До конца перемены")
+                setTextViewText(R.id.widget_title, title)
+                setTextViewText(R.id.widget_detail, detail)
+                setViewVisibility(R.id.widget_title, if (pause == null) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.widget_clock, if (pause != null) View.VISIBLE else View.GONE)
+                setChronometerCountDown(R.id.widget_clock, true)
+                setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + (pause?.remainingSeconds ?: 0) * 1000, null, pause != null)
+                styleWidget(options)
+                setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 4204,
+                    Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            }
+            manager.updateAppWidget(ids, views)
+
+            val nextBoundary = lessons.flatMap { listOf(it.startTime, it.endTime) }.mapNotNull(::parseLessonTime)
+                .filter { it > time }.minOrNull()
+            val alarm = context.getSystemService(AlarmManager::class.java)
+            val trigger = nextBoundary?.let { day.atTime(it).atZone(now.zone) } ?: day.plusDays(1).atStartOfDay(now.zone)
+            val atMillis = trigger.toInstant().toEpochMilli()
+            val action = boundaryIntent(context)
+            if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) {
+                alarm.setExact(AlarmManager.RTC, atMillis, action)
+            } else {
+                alarm.set(AlarmManager.RTC, atMillis, action)
+            }
+        }
+    }
+}
+
+internal fun RemoteViews.styleWidget(options: UiCustomization) {
+    setInt(R.id.widget_root, "setBackgroundResource", when (options[UiOption.WIDGET_STYLE]) {
+        1 -> R.drawable.widget_lesson_blue
+        2 -> R.drawable.widget_lesson_dark
+        else -> R.drawable.widget_lesson_background
+    })
+}

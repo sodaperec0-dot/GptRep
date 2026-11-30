@@ -22,8 +22,8 @@ android {
         applicationId = "ru.mesh.expressive"
         minSdk = 26
         targetSdk = 34
-        versionCode = System.getenv("MESH_VERSION_CODE")?.toIntOrNull() ?: 40
-        versionName = System.getenv("MESH_VERSION_NAME") ?: "2.10.0"
+        versionCode = System.getenv("MESH_VERSION_CODE")?.toIntOrNull() ?: 41
+        versionName = System.getenv("MESH_VERSION_NAME") ?: "3.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

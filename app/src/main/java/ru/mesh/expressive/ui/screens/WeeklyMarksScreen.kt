@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.reMeshEntrance
+
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -213,13 +215,15 @@ internal fun WeeklyMarksScreen(
                         }
                     }
                     items(if (compact) shown else withMarks, key = { it.toString() }) { date ->
-                        if (compact) CompactMarkDay(date, shownMarks(date), onMarkClick)
-                        else DateMarksGroupCard(
-                            date = date.toString(),
-                            marks = shownMarks(date),
-                            onMarkClick = onMarkClick,
-                            title = date.format(marksDate).replaceFirstChar { it.uppercase() }
-                        )
+                        Box(Modifier.reMeshEntrance(dayNumber to filter)) {
+                            if (compact) CompactMarkDay(date, shownMarks(date), onMarkClick)
+                            else DateMarksGroupCard(
+                                date = date.toString(),
+                                marks = shownMarks(date),
+                                onMarkClick = onMarkClick,
+                                title = date.format(marksDate).replaceFirstChar { it.uppercase() }
+                            )
+                        }
                     }
                 }
             }

@@ -76,6 +76,15 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_lesson_widget" />
         </receiver>
+        <receiver android:name=".service.BreakWidget" android:exported="false"
+            android:label="@string/break_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/break_widget" />
+        </receiver>
         <service
             android:name=".service.StudyReminderJob"
             android:permission="android.permission.BIND_JOB_SERVICE"

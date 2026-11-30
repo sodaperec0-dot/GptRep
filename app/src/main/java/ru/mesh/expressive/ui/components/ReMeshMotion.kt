@@ -52,3 +52,17 @@ internal fun ReMeshVisibility(visible: Boolean, content: @Composable AnimatedVis
         content = content
     )
 }
+
+/** Reveal a page or row once when its content changes. */
+@Composable
+internal fun Modifier.reMeshEntrance(contentKey: Any, delayMillis: Int = 0): Modifier {
+    if (!reMeshMotionEnabled()) return this
+    val phase = androidx.compose.runtime.remember(contentKey) { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(phase) {
+        phase.animateTo(1f, tween(durationMillis = 240, delayMillis = delayMillis, easing = reMeshEasing))
+    }
+    return graphicsLayer {
+        alpha = phase.value
+        translationY = 8f * density * (1f - phase.value)
+    }
+}

@@ -17,6 +17,7 @@ class SchoolDayDesignTest {
         assertNull(currentLessonBreak(lessons, LocalTime.of(9, 14, 59)))
         assertEquals(900L, currentLessonBreak(lessons, LocalTime.of(9, 15))?.remainingSeconds)
         assertEquals(1L, currentLessonBreak(lessons, LocalTime.of(9, 29, 59, 999_000_000))?.remainingSeconds)
+        assertEquals(900L, currentLessonBreak(lessons, LocalTime.of(9, 25))?.durationSeconds)
         assertEquals(next, currentLessonBreak(lessons, LocalTime.of(9, 25))?.next)
         assertNull(currentLessonBreak(lessons, LocalTime.of(9, 30)))
         assertNull(currentLessonBreak(lessons, LocalTime.of(10, 15)))

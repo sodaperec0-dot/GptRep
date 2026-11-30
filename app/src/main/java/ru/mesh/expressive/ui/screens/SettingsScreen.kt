@@ -377,17 +377,22 @@ fun SettingsScreen(
                 SettingsActionRow(icon = ReMeshIcons.Palette, title = "Кастомизация",
                     subtitle = "Цвет, текст, карточки, панель, движение и виджет", onClick = { showCustomization = true })
                 SettingsActionRow(icon = ReMeshIcons.Home, title = "Настроить главную", subtitle = "Порядок и видимость блоков", onClick = { showDashboardEditor = true })
-                SettingsActionRow(
-                    icon = ReMeshIcons.Widgets, title = "Добавить виджет",
-                    subtitle = "Следующий урок на главном экране Android",
-                    onClick = {
-                        val manager = android.appwidget.AppWidgetManager.getInstance(context)
-                        val provider = android.content.ComponentName(context, ru.mesh.expressive.service.NextLessonWidget::class.java)
-                        if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
-                            android.widget.Toast.makeText(context, "Выберите ReMesh в меню виджетов лаунчера", android.widget.Toast.LENGTH_LONG).show()
+                listOf(
+                    "Следующий урок" to ru.mesh.expressive.service.NextLessonWidget::class.java,
+                    "До конца перемены" to ru.mesh.expressive.service.BreakWidget::class.java
+                ).forEach { (label, widget) ->
+                    SettingsActionRow(
+                        icon = ReMeshIcons.Widgets, title = "Виджет «$label»",
+                        subtitle = "Добавить на главный экран Android",
+                        onClick = {
+                            val manager = android.appwidget.AppWidgetManager.getInstance(context)
+                            val provider = android.content.ComponentName(context, widget)
+                            if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
+                                android.widget.Toast.makeText(context, "Выберите ReMesh в меню виджетов лаунчера", android.widget.Toast.LENGTH_LONG).show()
+                            }
                         }
-                    }
-                )
+                    )
+                }
                 SettingsActionRow(icon = ReMeshIcons.Menu, title = "Настроить нижнюю панель", subtitle = "Порядок и выбор вкладок", onClick = { showDockEditor = true })
                 SettingsToggleRow(
                     icon = ReMeshIcons.OpenInFull,

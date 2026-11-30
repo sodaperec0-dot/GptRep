@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           base=$(sed -nE 's/.*versionName = System.getenv\("MESH_VERSION_NAME"\) \?: "([0-9.]+)".*/\1/p' app/build.gradle.kts)
           test -n "$base"
-          echo "MESH_VERSION_NAME=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "MESH_VERSION_NAME=$base" >> "$GITHUB_ENV"
           echo "MESH_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
       - name: Build signed release

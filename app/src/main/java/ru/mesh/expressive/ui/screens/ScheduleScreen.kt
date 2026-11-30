@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.reMeshEntrance
+
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.components.MeshCard
@@ -348,10 +350,12 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                     val ongoing = selectedDateStr == now.toLocalDate().toString() && lesson.inProgressAt(now.toLocalTime())
                     val displayed = if (lesson.isOngoing == ongoing) lesson else lesson.copy(isOngoing = ongoing)
                     val open: (Offset?) -> Unit = { viewModel.openLessonDetails(lesson, it) }
-                    if (scheduleMode == 0) {
-                        ScheduleTimelineRow(displayed, lessons.getOrNull(index - 1), isCompactSchedule, open)
-                    } else {
-                        DetailedLessonCard(displayed, preferredMode > 0 || isCompactSchedule, open)
+                    Box(Modifier.reMeshEntrance(selectedDateStr, index.coerceAtMost(3) * 30)) {
+                        if (scheduleMode == 0) {
+                            ScheduleTimelineRow(displayed, lessons.getOrNull(index - 1), isCompactSchedule, open)
+                        } else {
+                            DetailedLessonCard(displayed, preferredMode > 0 || isCompactSchedule, open)
+                        }
                     }
                 }
             }

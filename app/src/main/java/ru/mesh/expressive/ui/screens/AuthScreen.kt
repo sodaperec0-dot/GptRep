@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.reMeshEntrance
+
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
@@ -565,20 +567,12 @@ private fun WelcomeLandingView(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .size(88.dp)
-                    .clip(M3Cookie7Shape(7))
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = ReMeshIcons.School,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(46.dp)
-                )
-            }
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(ru.mesh.expressive.R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.size(96.dp).clip(MaterialTheme.shapes.extraLarge)
+                    .reMeshEntrance(Unit).background(androidx.compose.ui.graphics.Color(0xFF103D36))
+            )
 
             Spacer(modifier = Modifier.height(20.dp))
 
@@ -593,7 +587,7 @@ private fun WelcomeLandingView(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Material 3 Expressive клиент без трекеров и телеметрии",
+                text = "Расписание, кабинет и время до звонка",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

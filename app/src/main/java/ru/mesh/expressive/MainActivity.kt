@@ -354,7 +354,7 @@ fun MeshMainApp(
     val reminderContext = LocalContext.current.applicationContext
     val widgetSchedule by viewModel.weekSchedule.collectAsState()
     val widgetOptions by viewModel.uiCustomization.collectAsState()
-    LaunchedEffect(widgetSchedule, widgetOptions, profile.id) {
+    LaunchedEffect(widgetSchedule, widgetOptions, profile.id, currentTab == MainTab.AUTH) {
         ru.mesh.expressive.service.NextLessonWidget.refresh(reminderContext)
         if (ru.mesh.expressive.service.StudyReminderJob.reconcile(reminderContext, viewModel.sessionManager, widgetSchedule)) {
             viewModel.studyNotesRevision.value++

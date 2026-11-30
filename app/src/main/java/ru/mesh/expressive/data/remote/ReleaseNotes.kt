@@ -30,7 +30,8 @@ internal fun bundledReleaseNotes(markdown: String, installed: String): List<GitH
     return sections.mapIndexedNotNull { section, match ->
         val version = match.groupValues[1]
         val parts = releaseVersionParts(version) ?: return@mapIndexedNotNull null
-        val tag = if (parts.size == 3) {
+        val legacyBase = parts.first() < 3 && parts.size == 3
+        val tag = if (legacyBase) {
             if ((hasExactVersion && installed != version) || installed.split('.').take(3).joinToString(".") != version) {
                 return@mapIndexedNotNull null
             }
@@ -43,7 +44,7 @@ internal fun bundledReleaseNotes(markdown: String, installed: String): List<GitH
             tagName = tag,
             name = "ReMesh ${tag.removePrefix("v")}",
             body = markdown.substring(match.range.last + 1, end).trim(),
-            htmlUrl = if (tag.count { it == '.' } == 3) "${GitHubUpdateManager.RELEASES_URL}/tag/$tag" else "",
+            htmlUrl = if (!legacyBase || tag.count { it == '.' } == 3) "${GitHubUpdateManager.RELEASES_URL}/tag/$tag" else "",
             apkDownloadUrl = null
         )
     }

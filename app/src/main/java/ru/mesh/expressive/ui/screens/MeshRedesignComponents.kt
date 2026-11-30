@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.reMeshEntrance
+
 import ru.mesh.expressive.data.model.LessonScheduleItem
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.MeshCard
@@ -77,22 +79,37 @@ internal fun subjectAccent(subject: String): Color {
 @Composable
 internal fun MeshBreakHero(pause: LessonBreak, onLesson: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = colors.primaryContainer,
-        contentColor = colors.onPrimaryContainer
-    ) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("До конца перемены", style = MaterialTheme.typography.titleMedium)
-            val time = "%d:%02d".format(java.util.Locale.ROOT, pause.remainingSeconds / 60, pause.remainingSeconds % 60)
-            Text(time, style = MaterialTheme.typography.displayLarge, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                fontWeight = FontWeight.Bold)
-            Text("Дальше · ${pause.next.subject} · ${pause.next.startTime}", style = MaterialTheme.typography.titleSmall)
-            val room = pause.next.roomLabel()
-            if (room.isNotBlank()) Text(room, style = MaterialTheme.typography.bodyMedium)
-            LessonStatusBadges(pause.next)
-            Button(onClick = onLesson, modifier = Modifier.fillMaxWidth()) { Text("Открыть следующий урок") }
+    val elapsed = 1f - pause.remainingSeconds.toFloat() / pause.durationSeconds.coerceAtLeast(1)
+    val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
+        elapsed.coerceIn(0f, 1f), ru.mesh.expressive.ui.components.reMeshTween(350,
+            ru.mesh.expressive.ui.components.reMeshMotionEnabled()), label = "breakProgress"
+    )
+    Column(Modifier.reMeshEntrance(pause.next.startTime), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.primary, contentColor = colors.onPrimary) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("До конца перемены", fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    style = MaterialTheme.typography.headlineSmall)
+                Text("%d:%02d".format(java.util.Locale.ROOT, pause.remainingSeconds / 60, pause.remainingSeconds % 60),
+                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Medium)
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(15.dp)) {
+                    val count = (size.width / 8.dp.toPx()).toInt().coerceAtLeast(1)
+                    for (tick in 0..count) {
+                        val x = tick * size.width / count
+                        drawLine(colors.onPrimary.copy(alpha = if (tick <= animatedProgress * count) 1f else .35f),
+                            Offset(x, if (tick % 5 == 0) 0f else size.height * .4f), Offset(x, size.height), 2.dp.toPx())
+                    }
+                }
+                Text("Звонок в ${pause.next.startTime}", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Surface(onClick = onLesson, shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Следующий урок", style = MaterialTheme.typography.labelMedium)
+                Text(listOf(pause.next.subject, pause.next.roomLabel()).filter(String::isNotBlank).joinToString(" · "),
+                    style = MaterialTheme.typography.titleLarge)
+                LessonStatusBadges(pause.next)
+            }
         }
     }
 }

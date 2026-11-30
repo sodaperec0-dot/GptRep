@@ -8,6 +8,13 @@ import org.junit.Test
 
 class ReleaseNotesTest {
     @Test
+    fun semanticVersionKeepsItsPublishedTagOnLaterInstalls() {
+        val release = bundledReleaseNotes("## 3.0.1\n- Виджеты", "3.1.0").single()
+        assertEquals("v3.0.1", release.tagName)
+        assertEquals("${GitHubUpdateManager.RELEASES_URL}/tag/v3.0.1", release.htmlUrl)
+    }
+
+    @Test
     fun comparisonsUseNumericPartsAndRejectInvalidTags() {
         assertTrue(isNewerRelease("v2.9.6.10", "2.9.6.9"))
         assertTrue(isNewerRelease("v2.9.6.8", "2.9.5.99"))

@@ -23,6 +23,7 @@ class NextLessonWidget : AppWidgetProvider() {
 
     companion object {
         internal fun refresh(context: Context) {
+            BreakWidget.refresh(context)
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, NextLessonWidget::class.java))
             if (ids.isNotEmpty()) render(context, manager, ids)
@@ -45,11 +46,7 @@ class NextLessonWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_label, next?.label ?: "Следующий урок")
                 setTextViewText(R.id.widget_title, next?.lesson?.subject ?: if (week.isEmpty()) "Нет расписания" else "Ближайших уроков нет")
                 setTextViewText(R.id.widget_detail, text)
-                setInt(R.id.widget_root, "setBackgroundResource", when (options[UiOption.WIDGET_STYLE]) {
-                    1 -> R.drawable.widget_lesson_blue
-                    2 -> R.drawable.widget_lesson_dark
-                    else -> R.drawable.widget_lesson_background
-                })
+                styleWidget(options)
                 setOnClickPendingIntent(R.id.widget_root, open)
             }
             manager.updateAppWidget(ids, view)
