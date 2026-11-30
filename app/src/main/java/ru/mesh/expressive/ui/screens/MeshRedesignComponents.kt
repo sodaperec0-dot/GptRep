@@ -2,7 +2,10 @@ package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.data.model.LessonScheduleItem
 import ru.mesh.expressive.ui.icons.ReMeshIcons
+import ru.mesh.expressive.ui.components.MeshCard
+import ru.mesh.expressive.ui.components.MeshCardLevel
 import ru.mesh.expressive.util.roomLabel
+import ru.mesh.expressive.util.LessonBreak
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +19,10 @@ import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
+import ru.mesh.expressive.ui.components.onScreenPosition
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,23 +35,82 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.ui.theme.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LessonReplacementBadge(lesson: LessonScheduleItem, modifier: Modifier = Modifier) {
-    if (!lesson.isReplacement || lesson.isCanceled) return
-    val orange = Color(0xFFFF9A2F)
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = Color(0xFF391D09),
-        contentColor = orange,
-        border = BorderStroke(1.dp, orange)
-    ) {
-        Text(
-            "Замена",
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold
+internal fun LessonStatusBadges(lesson: LessonScheduleItem, modifier: Modifier = Modifier, showChanges: Boolean = true) {
+    val control = lesson.isControlWork || lesson.lessonFormName?.contains("контрольн", ignoreCase = true) == true
+    if (!lesson.isCanceled && !lesson.isReplacement && !control) return
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (lesson.isCanceled) {
+            LessonStatusBadge("Урок отменён", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            if (lesson.isReplacement) LessonStatusBadge("Замена", Color(0xFF391D09), Color(0xFFFF9A2F))
+            if (control) LessonStatusBadge("Контрольная", Color(0xFFD3002D), Color.White)
+        }
+    }
+    if (showChanges && lesson.isReplacement && !lesson.isCanceled) {
+        val subject = lesson.originalSubject?.takeIf { it.isNotBlank() && !it.equals(lesson.subject, true) }
+        val oldRoom = lesson.originalRoom?.trim()?.removePrefix("Каб.")?.trim()
+        val newRoom = lesson.room.trim().removePrefix("Каб.").trim()
+        val changes = listOfNotNull(
+            subject?.let { "$it → ${lesson.subject}" },
+            oldRoom?.takeIf { it.isNotBlank() && newRoom.isNotBlank() && !it.equals(newRoom, true) }?.let { "Каб. $it → $newRoom" }
         )
+        if (changes.isNotEmpty()) Text(changes.joinToString(" · "), modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LessonStatusBadge(label: String, background: Color, foreground: Color) {
+    Surface(shape = MaterialTheme.shapes.small, color = background, contentColor = foreground) {
+        Text(label, Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+    }
+}
+
+internal fun subjectAccent(subject: String): Color {
+    val palette = listOf(0xFF478984, 0xFF7B65AB, 0xFF617DB5, 0xFF9B6F51, 0xFF5E855E, 0xFFAC627F)
+    return Color(palette[(subject.trim().lowercase().hashCode() and Int.MAX_VALUE) % palette.size])
+}
+
+@Composable
+internal fun MeshBreakHero(pause: LessonBreak, onLesson: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer
+    ) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("До конца перемены", style = MaterialTheme.typography.titleMedium)
+            val time = "%d:%02d".format(java.util.Locale.ROOT, pause.remainingSeconds / 60, pause.remainingSeconds % 60)
+            Text(time, style = MaterialTheme.typography.displayLarge, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                fontWeight = FontWeight.Bold)
+            Text("Дальше · ${pause.next.subject} · ${pause.next.startTime}", style = MaterialTheme.typography.titleSmall)
+            val room = pause.next.roomLabel()
+            if (room.isNotBlank()) Text(room, style = MaterialTheme.typography.bodyMedium)
+            LessonStatusBadges(pause.next)
+            Button(onClick = onLesson, modifier = Modifier.fillMaxWidth()) { Text("Открыть следующий урок") }
+        }
+    }
+}
+
+@Composable
+internal fun MeshTodayPriority(label: String, red: Boolean, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = if (red) colors.errorContainer else colors.tertiaryContainer,
+        contentColor = if (red) colors.onErrorContainer else colors.onTertiaryContainer) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(ReMeshIcons.Warning, contentDescription = null, Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Важное на сегодня", style = MaterialTheme.typography.labelMedium)
+                Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(ReMeshIcons.ChevronRight, contentDescription = null)
+        }
     }
 }
 
@@ -62,29 +128,33 @@ internal fun MeshDailyHero(
     date: String,
     upcoming: ru.mesh.expressive.util.UpcomingLesson?,
     homeworkCount: Int,
+    evening: Boolean = false,
+    size: Int = 1,
     onSchedule: () -> Unit,
-    onLesson: (LessonScheduleItem) -> Unit
+    onLesson: (LessonScheduleItem, Offset?) -> Unit
 ) {
     val color = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = color.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val view = LocalView.current
+    var origin by remember(upcoming?.lesson?.id) { mutableStateOf<Offset?>(null) }
+    MeshCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, level = MeshCardLevel.FEATURED) {
+        Column(modifier = Modifier.padding(listOf(13.dp, 20.dp, 25.dp)[size]), verticalArrangement = Arrangement.spacedBy(listOf(6.dp, 10.dp, 13.dp)[size])) {
             Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge)
             val lesson = upcoming?.lesson
             if (lesson == null) {
                 Text(if (name.isBlank()) "Учебный день" else "Привет, $name!", style = MaterialTheme.typography.headlineSmall)
                 Text("Ближайших уроков в расписании нет", style = MaterialTheme.typography.bodyMedium)
             } else {
-                Text(upcoming.label, style = MaterialTheme.typography.labelLarge)
-                Text(lesson.subject, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                LessonReplacementBadge(lesson)
+                Text(if (evening) "Подготовка к завтрашнему дню" else upcoming.label, style = MaterialTheme.typography.labelLarge)
+                Text(lesson.subject, Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }, style = if (size == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                LessonStatusBadges(lesson)
                 val timing = listOf(lesson.startTime, lesson.endTime).filter(String::isNotBlank).joinToString("–")
                 Text(listOf(timing, lesson.roomLabel()).filter(String::isNotBlank).joinToString(" · "),
                     style = MaterialTheme.typography.bodyLarge)
-                Button(onClick = { onLesson(lesson) }, modifier = Modifier.fillMaxWidth()) { Text("Открыть урок") }
+                Button(onClick = { onLesson(lesson, origin) }, modifier = Modifier.fillMaxWidth()) { Text("Открыть урок") }
             }
             HorizontalDivider(color = color.onPrimaryContainer.copy(alpha = 0.18f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Задания на завтра: $homeworkCount", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(if (evening) "Осталось подготовить: $homeworkCount" else "Задания на завтра: $homeworkCount", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = onSchedule) { Text("Расписание", color = color.onPrimaryContainer) }
             }
         }
@@ -92,7 +162,7 @@ internal fun MeshDailyHero(
 }
 
 @Composable
-internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon: ImageVector, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
@@ -101,13 +171,13 @@ internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon:
         shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = if (LocalMeshGlass.current) 0.7f else 0.55f))
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(if (compact) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
             Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
             }
-            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, minLines = if (compact) 1 else 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
+            if (!compact) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
         }
     }
 }

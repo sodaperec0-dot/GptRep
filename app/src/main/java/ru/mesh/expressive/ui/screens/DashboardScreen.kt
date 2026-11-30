@@ -1,6 +1,10 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.ui.icons.ReMeshIcons
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import ru.mesh.expressive.ui.components.onScreenPosition
+import androidx.compose.ui.platform.LocalView
 import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.components.MeshCard
 import androidx.compose.animation.AnimatedVisibility
@@ -77,13 +81,13 @@ fun DashboardScreen(
         onRefresh = { viewModel.refreshData() },
         onNavigate = onNavigate,
         onSelectDashboardDay = { viewModel.selectDashboardDay(it) },
-        onOpenLessonDetails = { viewModel.openLessonDetails(it) },
+        onOpenLessonDetails = { lesson, origin -> viewModel.openLessonDetails(lesson, origin) },
         onOpenHomeworkDetails = { viewModel.openHomeworkDetails(it) },
         onToggleHomework = { viewModel.toggleHomework(it) },
         layoutSpec = layoutSpec,
         onLayoutChanged = viewModel::setDashboardLayoutSpec,
-        vacationsCard = {
-            ru.mesh.expressive.ui.components.VacationsCard(viewModel = viewModel)
+        vacationsCard = { size ->
+            ru.mesh.expressive.ui.components.VacationsCard(viewModel = viewModel, cardSize = size)
         }
     )
 }
@@ -104,25 +108,53 @@ fun DashboardContent(
     onRefresh: () -> Unit,
     onNavigate: (MainTab) -> Unit,
     onSelectDashboardDay: (DashboardDay) -> Unit,
-    onOpenLessonDetails: (LessonScheduleItem) -> Unit,
+    onOpenLessonDetails: (LessonScheduleItem, Offset?) -> Unit,
     onOpenHomeworkDetails: (HomeworkItem) -> Unit,
     onToggleHomework: (String) -> Unit,
     layoutSpec: String = "",
     onLayoutChanged: ((String) -> Unit)? = null,
-    vacationsCard: @Composable () -> Unit = {}
+    vacationsCard: @Composable (Int) -> Unit = {}
 ) {
     val dashboardLayout = remember(layoutSpec) { ru.mesh.expressive.ui.layout.DashboardLayout.decode(layoutSpec) }
     var showLayoutEditor by remember { mutableStateOf(false) }
     if (showLayoutEditor && onLayoutChanged != null) {
         DashboardLayoutEditor(layoutSpec, onLayoutChanged) { showLayoutEditor = false }
     }
+    val latestLessons by rememberUpdatedState(scheduleToday)
     val now by produceState(initialValue = java.time.LocalDateTime.now()) {
         while (true) {
             value = java.time.LocalDateTime.now()
-            kotlinx.coroutines.delay(30_000)
+            val currentDate = value.toLocalDate().toString()
+            val duringBreak = ru.mesh.expressive.util.currentLessonBreak(
+                latestLessons.filter { it.date.isBlank() || it.date.substringBefore('T') == currentDate },
+                value.toLocalTime()
+            ) != null
+            kotlinx.coroutines.delay(if (duringBreak) 1000 else if (latestLessons.isNotEmpty()) 5000 else 30_000)
         }
     }
     val today = now.toLocalDate()
+    val actualToday = remember(scheduleToday, today) {
+        scheduleToday.filter { it.date.isBlank() || it.date.substringBefore('T') == today.toString() }
+    }
+    val dayBreak = ru.mesh.expressive.util.currentLessonBreak(actualToday, now.toLocalTime())
+    val endOfDay = remember(actualToday) {
+        actualToday.filterNot { it.isCanceled || it.isExtraActivity }.mapNotNull {
+            ru.mesh.expressive.util.parseLessonTime(it.endTime)
+        }.maxOrNull()
+    }
+    val evening = endOfDay?.let { now.toLocalTime() >= it } == true
+    val priorityLesson = actualToday.filter {
+        !it.isCanceled && it != dayBreak?.next && (it.isReplacement || it.isControlWork ||
+            it.lessonFormName?.contains("контрольн", ignoreCase = true) == true) &&
+            ru.mesh.expressive.util.parseLessonTime(it.endTime)?.let { end -> end > now.toLocalTime() } == true
+    }.minByOrNull { it.startTime }
+    val priorityHomework = homeworkList.firstOrNull {
+        !it.isDone && (it.rawDueDate.startsWith(today.toString()) || it.dueDate.equals("Сегодня", true))
+    }
+    val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(dayBreak?.next?.id) {
+        if (dayBreak != null) feedState.scrollToItem(0)
+    }
     val dates = remember(today) { ru.mesh.expressive.util.dashboardDates(today) }
     val formatter = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")) }
     val targetIso = dates.nextSchoolDay.toString()
@@ -155,12 +187,27 @@ fun DashboardContent(
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
+            state = feedState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 2).dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
+            contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
         ) {
+            if (dayBreak != null) {
+                item(key = "break_countdown") { MeshBreakHero(dayBreak) { onOpenLessonDetails(dayBreak.next, null) } }
+            }
+            if (priorityLesson != null || priorityHomework != null) {
+                item(key = "today_priority") {
+                    val label = priorityLesson?.let {
+                        "${if (it.isReplacement) "Замена" else "Контрольная"} · ${it.startTime} · ${it.subject}"
+                    } ?: "Сдать сегодня · ${priorityHomework?.subject.orEmpty()}"
+                    MeshTodayPriority(label, red = priorityLesson?.isReplacement == false) {
+                        if (priorityLesson != null) onOpenLessonDetails(priorityLesson, null)
+                        else if (priorityHomework != null) onOpenHomeworkDetails(priorityHomework)
+                    }
+                }
+            }
             if (!epguSyncError.isNullOrBlank()) {
                 item(key = "epgu_sync_error") {
                     Card(
@@ -254,28 +301,45 @@ fun DashboardContent(
                 }
             }
             dashboardLayout.order.filter { it in dashboardLayout.visible }.forEach { blockId ->
+                val blockSize = dashboardLayout.size(blockId)
                 when (blockId) {
                     "DAY" -> {
-            item(key = "daily_overview") {
+            if (dayBreak == null) item(key = "daily_overview") {
                 MeshDailyHero(
                     name = profile.firstName,
                     date = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("ru"))),
                     upcoming = ru.mesh.expressive.util.upcomingLesson(
-                        scheduleToday.filter { it.date.isBlank() || it.date.substringBefore('T') == today.toString() },
+                        actualToday,
                         scheduleTomorrow.filter { it.date.isBlank() || it.date.substringBefore('T') == today.plusDays(1).toString() },
                         now.toLocalTime()
                     ),
                     homeworkCount = tomorrowHw.size,
+                    evening = evening,
+                    size = blockSize,
                     onSchedule = { onNavigate(MainTab.SCHEDULE) },
                     onLesson = onOpenLessonDetails
                 )
+                if (evening && tomorrowHw.isNotEmpty()) {
+                    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        tomorrowHw.take(if (blockSize == 0) 1 else 2).forEach { task ->
+                            TextButton(onClick = { onOpenHomeworkDetails(task) }) {
+                                Text(task.subject, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
                     }
                     "SUMMARY" -> {
             item(key = "quick_summary") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MeshQuickStat("Средний балл", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", "Текущий период", ReMeshIcons.Grade, Modifier.weight(1f)) { onNavigate(MainTab.MARKS) }
-                    MeshQuickStat("Домашние задания", homeworkList.count { !it.isDone }.toString(), "Не выполнено", ReMeshIcons.EditNote, Modifier.weight(1f)) { onNavigate(MainTab.HOMEWORK) }
+                val stats: @Composable (Modifier) -> Unit = { width ->
+                    MeshQuickStat("Средний балл", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", "Текущий период", ReMeshIcons.Grade, width, compact = blockSize == 0) { onNavigate(MainTab.MARKS) }
+                    MeshQuickStat("Домашние задания", homeworkList.count { !it.isDone }.toString(), "Не выполнено", ReMeshIcons.EditNote, width, compact = blockSize == 0) { onNavigate(MainTab.HOMEWORK) }
+                }
+                if (blockSize == 2) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    stats(Modifier.fillMaxWidth())
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    stats(Modifier.weight(1f))
                 }
             }
                     }
@@ -296,7 +360,7 @@ fun DashboardContent(
                 }
             } else {
                 itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${dashboardDay.name}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->
-                    LessonCard(lesson = lesson, isCompact = isCompactSchedule, onClick = { onOpenLessonDetails(lesson) })
+                    LessonCard(lesson = lesson, isCompact = blockSize == 0 || (blockSize == 1 && isCompactSchedule), emphasized = blockSize == 2, onClick = { origin -> onOpenLessonDetails(lesson, origin) })
                 }
             }
                     }
@@ -309,7 +373,7 @@ fun DashboardContent(
                     ru.mesh.expressive.ui.components.ExpressiveEmptyState("Нет заданий", if (homeworkList.isEmpty()) "Домашних заданий не найдено" else "Все задания выполнены", ReMeshIcons.CheckCircleOutline)
                 }
             } else {
-                itemsIndexed(items = displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
+                itemsIndexed(items = if (blockSize == 0) displayedHw.take(1) else if (blockSize == 2) (if (hasTomorrowHw) tomorrowHw else homeworkList.filterNot { it.isDone }).take(5) else displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
                     HomeworkCard(homework = hw, onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw.id) })
                 }
             }
@@ -317,17 +381,22 @@ fun DashboardContent(
                     "SERVICES" -> {
             item(key = "services_header") { Text("Школьные сервисы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             item(key = "services") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MeshQuickStat("Москвёнок", String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub), "Баланс питания", ReMeshIcons.Restaurant, Modifier.weight(1f)) { onNavigate(MainTab.MEALS) }
-                    MeshQuickStat("Посещаемость", "Входы", "Проходы и пропуски", ReMeshIcons.CheckCircle, Modifier.weight(1f)) { onNavigate(MainTab.ATTENDANCE) }
+                val stats: @Composable (Modifier) -> Unit = { width ->
+                    MeshQuickStat("Москвёнок", String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub), "Баланс питания", ReMeshIcons.Restaurant, width, compact = blockSize == 0) { onNavigate(MainTab.MEALS) }
+                    MeshQuickStat("Посещаемость", "Входы", "Проходы и пропуски", ReMeshIcons.CheckCircle, width, compact = blockSize == 0) { onNavigate(MainTab.ATTENDANCE) }
+                }
+                if (blockSize == 2) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    stats(Modifier.fillMaxWidth())
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    stats(Modifier.weight(1f))
                 }
             }
                     }
                     "VACATIONS" -> {
         // Каникулы и учебные периоды внизу экрана
         item(key = "vacations_card") {
-            Spacer(modifier = Modifier.height(6.dp))
-            vacationsCard()
+            Spacer(modifier = Modifier.height(listOf(0.dp, 6.dp, 14.dp)[blockSize]))
+            vacationsCard(blockSize)
         }
                     }
                     else -> Unit
@@ -444,8 +513,12 @@ private fun rememberLessonProgress(startTime: String, endTime: String): Float {
 fun LessonCard(
     lesson: LessonScheduleItem,
     isCompact: Boolean = false,
-    onClick: (() -> Unit)? = null
+    emphasized: Boolean = false,
+    onClick: ((Offset?) -> Unit)? = null
 ) {
+    val view = LocalView.current
+    var origin by remember(lesson.id) { mutableStateOf<Offset?>(null) }
+    val trackTitle = Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }
     var isOngoing by remember(lesson.id, lesson.date, lesson.startTime, lesson.endTime, lesson.isOngoing, lesson.isCanceled) {
         mutableStateOf(isLessonCurrentlyOngoing(lesson))
     }
@@ -465,7 +538,7 @@ fun LessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(compactShape)
-                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = onClick) else Modifier),
+                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = { onClick(origin) }) else Modifier),
             shape = compactShape,
             containerColor = compactColor
         ) {
@@ -543,6 +616,7 @@ fun LessonCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = lesson.subject,
+                            modifier = trackTitle,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -576,7 +650,7 @@ fun LessonCard(
                     }
                 }
 
-                LessonReplacementBadge(lesson, Modifier.padding(top = 6.dp))
+                LessonStatusBadges(lesson, Modifier.padding(top = 6.dp))
                 if (!lesson.homework.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -596,7 +670,7 @@ fun LessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(meshCardShape())
-                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = onClick) else Modifier),
+                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = { onClick(origin) }) else Modifier),
             containerColor = if (isOngoing)
                 MaterialTheme.colorScheme.primaryContainer
             else
@@ -635,7 +709,7 @@ fun LessonCard(
                         }
                     }
                 }
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(if (emphasized) 21.dp else 16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -705,7 +779,8 @@ fun LessonCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = lesson.subject,
-                        style = MaterialTheme.typography.titleMedium,
+                            modifier = trackTitle,
+                        style = if (emphasized) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -726,7 +801,7 @@ fun LessonCard(
                     }
                 }
 
-                LessonReplacementBadge(lesson, Modifier.padding(top = 8.dp))
+                LessonStatusBadges(lesson, Modifier.padding(top = 8.dp))
                 if (!lesson.homework.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(
@@ -795,6 +870,8 @@ fun HomeworkCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(Modifier.width(3.dp).height(18.dp).background(subjectAccent(homework.subject), MaterialTheme.shapes.small))
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = homework.subject,
                         style = MaterialTheme.typography.labelMedium,
@@ -923,7 +1000,7 @@ fun DashboardScreenPreview() {
             onRefresh = {},
             onNavigate = {},
             onSelectDashboardDay = {},
-            onOpenLessonDetails = {},
+            onOpenLessonDetails = { _, _ -> },
             onOpenHomeworkDetails = {},
             onToggleHomework = {},
             vacationsCard = {}

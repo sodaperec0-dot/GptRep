@@ -10,6 +10,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -54,16 +58,20 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
     val viewMode by viewModel.marksViewMode.collectAsState()
     if (viewMode == MarksViewMode.BY_DATE) {
         val offline by viewModel.isOffline.collectAsState()
+        val options by viewModel.uiCustomization.collectAsState()
         WeeklyMarksScreen(
             summaries = subjectSummaries,
             refreshing = isRefreshing,
             offline = offline,
+            compact = options[UiOption.WEEKLY_MARK_STYLE] == 0,
+            onCompactChange = { viewModel.setUiCustomization(options.update(UiOption.WEEKLY_MARK_STYLE, if (it) 0 else 1)) },
             onRefresh = { viewModel.refreshData() },
             onModeChanged = viewModel::setMarksViewMode,
             onMarkClick = viewModel::openMarkDetails
         )
         return
     }
+    val target by viewModel.gpaTargetScore.collectAsState()
     val showWeightedGpa by viewModel.showWeightedGpa.collectAsState()
 
     val periodsSchedules by viewModel.periodsSchedules.collectAsState()
@@ -274,7 +282,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 6).dp),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 120.dp)
+                contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp)
             ) {
                 item(key = "marks_mode") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -329,6 +337,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                         SubjectMarksCard(
                             roundingLimits = roundingLimits,
                             subjectSummary = subject,
+                            target = target,
                             selectedPeriod = selectedPeriod,
                             showWeightedGpa = showWeightedGpa,
                             onOpenCalculator = {
@@ -779,7 +788,8 @@ fun SubjectMarksCard(
     showWeightedGpa: Boolean = true,
     onOpenCalculator: () -> Unit,
     onMarkClick: ((MarkItem) -> Unit)? = null,
-    roundingLimits: RoundingLimits = RoundingLimits()
+    roundingLimits: RoundingLimits = RoundingLimits(),
+    target: Float = 4.5f
 ) {
     var isExpanded by remember { mutableStateOf(false) }
 
@@ -824,6 +834,12 @@ fun SubjectMarksCard(
             .expressiveBounceClick(scaleDown = 0.985f) { isExpanded = !isExpanded }
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            val recent = validMarks.filter { it.date.isNotBlank() }.sortedBy { it.date }.takeLast(8)
+            if (recent.isNotEmpty()) {
+                SubjectTrend(recent, target, subjectAccent(subjectSummary.subject))
+                Spacer(Modifier.height(12.dp))
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1065,5 +1081,28 @@ fun SubjectMarksCard(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun SubjectTrend(marks: List<MarkItem>, target: Float, accent: Color) {
+    val goalColor = MaterialTheme.colorScheme.outline
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Canvas(Modifier.weight(1f).height(29.dp).semantics {
+            contentDescription = "Последние оценки: ${marks.joinToString { it.effectiveValue.toString() }}"
+        }) {
+            fun y(value: Float) = 3.dp.toPx() + (5f - value.coerceIn(2f, 5f)) / 3f * (size.height - 6.dp.toPx())
+            val targetY = y(target)
+            drawLine(goalColor.copy(alpha = .7f), Offset(0f, targetY), Offset(size.width, targetY), strokeWidth = 1.dp.toPx())
+            val inset = 4.dp.toPx()
+            val points = marks.mapIndexed { index, mark ->
+                val x = if (marks.size == 1) size.width / 2 else inset + (size.width - 2 * inset) * index / (marks.size - 1)
+                Offset(x, y(mark.effectiveValue.toFloat()))
+            }
+            points.zipWithNext().forEach { (from, to) -> drawLine(accent, from, to, strokeWidth = 2.dp.toPx()) }
+            points.forEach { drawCircle(accent, radius = 3.dp.toPx(), center = it) }
+        }
+        Text("Цель ${"%.1f".format(java.util.Locale.forLanguageTag("ru"), target)}", style = MaterialTheme.typography.labelSmall)
     }
 }

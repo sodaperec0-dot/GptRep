@@ -23,7 +23,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = System.getenv("MESH_VERSION_CODE")?.toIntOrNull() ?: 40
-        versionName = System.getenv("MESH_VERSION_NAME") ?: "2.9.6"
+        versionName = System.getenv("MESH_VERSION_NAME") ?: "2.10.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

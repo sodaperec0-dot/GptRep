@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
+import ru.mesh.expressive.ui.components.onScreenPosition
 import ru.mesh.expressive.util.inProgressAt
 import ru.mesh.expressive.util.parseLessonTime
 import ru.mesh.expressive.util.roomLabel
@@ -48,6 +53,7 @@ import ru.mesh.expressive.ui.components.expressiveBounceClick
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScheduleScreen(viewModel: MeshMainViewModel) {
     val haptic = LocalHapticFeedback.current
@@ -62,6 +68,12 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
         }
     }
     val isCompactSchedule by viewModel.isCompactSchedule.collectAsState()
+    val options by viewModel.uiCustomization.collectAsState()
+    val preferredMode = options[UiOption.SCHEDULE_VIEW]
+    val scheduleMode = if (preferredMode > 0) preferredMode - 1 else if (scheduleTimeline) 0 else 1
+    val setScheduleMode: (Int) -> Unit = { viewModel.setUiCustomization(options.update(UiOption.SCHEDULE_VIEW, it + 1)) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val hideExtraActivities by viewModel.hideExtraActivities.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
@@ -101,10 +113,10 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
         if (weekOffset != 0) {
             cal.add(java.util.Calendar.DAY_OF_MONTH, weekOffset * 7)
         }
-        val dayNames = listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ")
+        val dayNames = listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС")
         val curDateStr = sdf.format(java.util.Calendar.getInstance().time)
 
-        (0 until 6).map { i ->
+        (0 until 7).map { i ->
             val dateStr = sdf.format(cal.time)
             val dayNum = cal.get(java.util.Calendar.DAY_OF_MONTH).toString()
             val item = DaySelectorItem(
@@ -205,11 +217,12 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 6).dp),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp)
+            contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
         ) {
             item(key = "week_calendar") {
                 val isCurrentWeek = weekOffset == (if (isNextWeekAuto) 1 else 0)
@@ -226,7 +239,12 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                         if (!isCurrentWeek || !isCurrentDay) {
                             OutlinedButton(onClick = { weekOffset = if (isNextWeekAuto) 1 else 0; userManuallySelectedDay = false; selectedDayIndex = defaultSelectedDayIndex }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) { Text(if (isSunday) "К следующему понедельнику" else "К сегодняшнему дню") }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ru.mesh.expressive.ui.components.ExpressiveChipSegmentedToggle(
+                            items = listOf(0, 1, 2), selectedItem = scheduleMode, onItemSelected = setScheduleMode,
+                            label = { listOf("Шкала", "Список", "Неделя")[it] },
+                            icon = { listOf(ReMeshIcons.Schedule, ReMeshIcons.Subject, ReMeshIcons.CalendarMonth)[it] }
+                        )
+                        if (scheduleMode != 2) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             displayedWeekDays.forEach { day ->
                                 val selected = day.dayIndex == selectedDayIndex
                                 val colors = MaterialTheme.colorScheme
@@ -246,6 +264,40 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                 }
             }
 
+            if (scheduleMode == 2) {
+                item(key = "weekly_schedule_grid") {
+                    FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 2,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        weekDays.forEach { day ->
+                            val entries = weekSchedule[day.dateStr] ?: when (day.dateStr) {
+                                now.toLocalDate().toString() -> scheduleToday
+                                now.toLocalDate().plusDays(1).toString() -> scheduleTomorrow
+                                else -> emptyList()
+                            }
+                            val weekLessons = if (hideExtraActivities) entries.filterNot { it.isExtraActivity } else entries
+                            MeshCard(Modifier.fillMaxWidth(.48f), containerColor = if (day.isToday) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerLow) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    TextButton(onClick = {
+                                        selectedDayIndex = day.dayIndex
+                                        userManuallySelectedDay = true
+                                        setScheduleMode(1)
+                                    }, contentPadding = PaddingValues(0.dp)) { Text("${day.dayName} ${day.dayNumber}") }
+                                    if (weekLessons.isEmpty()) Text("Нет уроков", style = MaterialTheme.typography.bodySmall)
+                                    weekLessons.forEach { lesson ->
+                                        Column(Modifier.fillMaxWidth().clickable { viewModel.openLessonDetails(lesson) }.padding(start = 2.dp)) {
+                                            Text("${lesson.startTime} ${lesson.subject}", maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodySmall)
+                                            LessonStatusBadges(lesson, Modifier.padding(bottom = 3.dp), showChanges = false)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                return@LazyColumn
+            }
             // Lessons List for Selected Day
             val selectedDateStr = daysDates.getOrNull(selectedDayIndex) ?: ""
             val rawLessons = weekSchedule[selectedDateStr]
@@ -259,7 +311,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                     emptyList()
                 }
             val visibleLessons = if (hideExtraActivities) rawLessons.filterNot { it.isExtraActivity } else rawLessons
-            val lessons = if (scheduleTimeline) visibleLessons.sortedWith(
+            val lessons = if (scheduleMode == 0) visibleLessons.sortedWith(
                 compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: java.time.LocalTime.MAX }.thenBy { it.lessonNumber }
             ) else visibleLessons
 
@@ -268,8 +320,15 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                     Text("Уроки на выбранный день", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     val canceled = lessons.count { it.isCanceled }
                     val dailyTotal = if (lessons.isEmpty()) "Нет занятий" else "Уроков: ${lessons.size - canceled}"
-                    Text(if (canceled > 0) "$dailyTotal · отменено: $canceled" else dailyTotal,
+                    val endTime = lessons.filterNot { it.isCanceled }.mapNotNull { parseLessonTime(it.endTime) }.maxOrNull()
+                    val dayInfo = listOfNotNull(dailyTotal, endTime?.let { "до $it" }, "отменено: $canceled".takeIf { canceled > 0 })
+                    Text(dayInfo.joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val count = lessons.count { it.isReplacement && !it.isCanceled }
+                    if (count > 0) TextButton(onClick = {
+                        val first = lessons.indexOfFirst { it.isReplacement && !it.isCanceled }
+                        scope.launch { listState.animateScrollToItem(first + 2) }
+                    }) { Text("Замен: $count", color = MaterialTheme.colorScheme.primary) }
                 }
             }
             if (lessons.isEmpty()) {
@@ -288,11 +347,11 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                 ) { index, lesson ->
                     val ongoing = selectedDateStr == now.toLocalDate().toString() && lesson.inProgressAt(now.toLocalTime())
                     val displayed = if (lesson.isOngoing == ongoing) lesson else lesson.copy(isOngoing = ongoing)
-                    val open = { viewModel.openLessonDetails(lesson) }
-                    if (scheduleTimeline) {
+                    val open: (Offset?) -> Unit = { viewModel.openLessonDetails(lesson, it) }
+                    if (scheduleMode == 0) {
                         ScheduleTimelineRow(displayed, lessons.getOrNull(index - 1), isCompactSchedule, open)
                     } else {
-                        DetailedLessonCard(displayed, isCompactSchedule, open)
+                        DetailedLessonCard(displayed, preferredMode > 0 || isCompactSchedule, open)
                     }
                 }
             }
@@ -314,7 +373,7 @@ private fun ScheduleTimelineRow(
     lesson: LessonScheduleItem,
     previous: LessonScheduleItem?,
     compact: Boolean,
-    onClick: () -> Unit
+    onClick: (Offset?) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val start = parseLessonTime(lesson.startTime)
@@ -345,9 +404,8 @@ private fun ScheduleTimelineRow(
             if (gap > 0) {
                 Text("Перерыв · $gap мин", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
-            if (lesson.isOngoing || lesson.isCanceled) {
-                Text(if (lesson.isCanceled) "Урок отменён" else "Идёт сейчас", style = MaterialTheme.typography.labelLarge,
-                    color = if (lesson.isCanceled) colors.error else colors.primary)
+            if (lesson.isOngoing) {
+                Text("Идёт сейчас", style = MaterialTheme.typography.labelLarge, color = colors.primary)
             }
             DetailedLessonCard(lesson, compact, onClick, showTime = false)
         }
@@ -358,16 +416,17 @@ private fun ScheduleTimelineRow(
 fun DetailedLessonCard(
     lesson: LessonScheduleItem,
     isCompact: Boolean = false,
-    onClick: (() -> Unit)? = null,
+    onClick: ((Offset?) -> Unit)? = null,
     showTime: Boolean = true
 ) {
+    val view = LocalView.current
+    var origin by remember(lesson.id) { mutableStateOf<Offset?>(null) }
+    val trackTitle = Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }
     val location = lesson.roomLabel().takeUnless { lesson.room.isBlank() || lesson.room == "—" }
     val timeAndRoom = listOfNotNull(
         "${lesson.startTime}–${lesson.endTime}".takeIf { showTime && lesson.startTime.isNotBlank() },
         location
     ).joinToString(" · ")
-    val isControlWork = lesson.isControlWork ||
-        lesson.lessonFormName?.contains("Контрольн", ignoreCase = true) == true
     if (isCompact) {
         val compactShape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else RoundedCornerShape(14.dp)
         val compactColor = if (lesson.isOngoing)
@@ -378,7 +437,7 @@ fun DetailedLessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(compactShape)
-                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = onClick) else Modifier),
+                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = { onClick(origin) }) else Modifier),
             shape = compactShape,
             containerColor = compactColor
         ) {
@@ -394,7 +453,7 @@ fun DetailedLessonCard(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = if (lesson.isOngoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (lesson.isOngoing) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceVariant, subjectAccent(lesson.subject), .22f),
                             modifier = Modifier.size(24.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -419,24 +478,8 @@ fun DetailedLessonCard(
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = trackTitle.weight(1f, fill = false)
                         )
-                        if (isControlWork) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.errorContainer
-                            ) {
-                                Text(
-                                    text = "КР",
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                        }
                     }
 
                     val hasMark = lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
@@ -464,7 +507,7 @@ fun DetailedLessonCard(
                     }
                 }
 
-                LessonReplacementBadge(lesson, Modifier.padding(top = 6.dp))
+                LessonStatusBadges(lesson, Modifier.padding(top = 6.dp))
                 if (!lesson.homework.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -483,7 +526,7 @@ fun DetailedLessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(meshCardShape())
-                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = onClick) else Modifier),
+                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = { onClick(origin) }) else Modifier),
             containerColor = if (lesson.isOngoing)
                 MaterialTheme.colorScheme.primaryContainer
             else
@@ -498,7 +541,7 @@ fun DetailedLessonCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = CircleShape,
-                            color = if (lesson.isOngoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (lesson.isOngoing) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceVariant, subjectAccent(lesson.subject), .22f),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -554,26 +597,8 @@ fun DetailedLessonCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = trackTitle.weight(1f, fill = false)
                     )
-                    if (isControlWork) {
-                        val badgeText = lesson.lessonFormName?.takeIf { it.isNotBlank() } ?: "КР"
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = PillShape,
-                            color = MaterialTheme.colorScheme.errorContainer
-                        ) {
-                            Text(
-                                text = badgeText,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
                     if (lesson.isOngoing) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
@@ -591,7 +616,7 @@ fun DetailedLessonCard(
                     }
                 }
 
-                LessonReplacementBadge(lesson, Modifier.padding(top = 8.dp))
+                LessonStatusBadges(lesson, Modifier.padding(top = 8.dp))
                 if (!lesson.homework.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(

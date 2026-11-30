@@ -218,7 +218,7 @@ private fun ExamsResultsTab(
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp)
+        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
     ) {
         if (exams.isNotEmpty()) {
             item {
@@ -932,7 +932,7 @@ private fun ExamsPrepTab(
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp)
+        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
     ) {
         item {
             LazyRow(
@@ -1275,7 +1275,7 @@ private fun ExamsRatingTab(
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp)
+        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
     ) {
         item {
             Card(

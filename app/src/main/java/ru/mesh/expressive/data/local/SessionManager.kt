@@ -374,6 +374,15 @@ class SessionManager(context: Context) {
         get() = prefs.getString("ui_customization", "").orEmpty()
         set(value) = prefs.edit().putString("ui_customization", value).apply()
 
+    var appearancePresets: List<ru.mesh.expressive.ui.theme.AppearancePreset>
+        get() = runCatching {
+            gson.fromJson(
+                prefs.getString("appearance_presets", "[]"),
+                Array<ru.mesh.expressive.ui.theme.AppearancePreset>::class.java
+            ).orEmpty().toList()
+        }.getOrDefault(emptyList())
+        set(value) = prefs.edit().putString("appearance_presets", gson.toJson(value)).apply()
+
     var dockLayoutSpec: String
         get() = prefs.getString("dock_layout_v1", "").orEmpty()
         set(value) = prefs.edit().putString("dock_layout_v1", value).apply()

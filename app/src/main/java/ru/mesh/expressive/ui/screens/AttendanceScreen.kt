@@ -39,7 +39,7 @@ fun AttendanceScreen(viewModel: MeshMainViewModel) {
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 120.dp)
+        contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp)
     ) {
         // 1. Запланированные пропуски (Hero Card)
         if (attendance.plannedAbsences.isNotEmpty()) {

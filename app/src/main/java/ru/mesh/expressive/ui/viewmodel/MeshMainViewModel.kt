@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +75,37 @@ class MeshMainViewModel(
         _uiCustomization.value = options
     }
 
+    private val _appearancePresets = MutableStateFlow(sessionManager.appearancePresets)
+    internal val appearancePresets = _appearancePresets.asStateFlow()
+
+    internal fun saveAppearancePreset(name: String) {
+        val label = name.trim().take(32)
+        if (label.isEmpty()) return
+        val preset = ru.mesh.expressive.ui.theme.AppearancePreset(
+            label, _uiCustomization.value.encode(), meshThemeCss.value,
+            if (glassUiEnabled.value) "GLASS" else if (classicUiEnabled.value) "CLASSIC" else "EXPRESSIVE",
+            themeMode.value, isAmoledDark.value, glassOpacity.value
+        )
+        setAppearancePresets(_appearancePresets.value.filterNot { it.name.equals(label, true) } + preset)
+    }
+
+    internal fun applyAppearancePreset(preset: ru.mesh.expressive.ui.theme.AppearancePreset) {
+        setUiCustomization(ru.mesh.expressive.ui.theme.UiCustomization.decode(preset.spec))
+        setMeshThemeCss(preset.css)
+        setMeshAppearance(preset.style)
+        setThemeMode(preset.themeMode)
+        toggleAmoledDark(preset.amoled)
+        setGlassOpacity(preset.glassOpacity)
+    }
+
+    internal fun removeAppearancePreset(name: String) =
+        setAppearancePresets(_appearancePresets.value.filterNot { it.name == name })
+
+    private fun setAppearancePresets(presets: List<ru.mesh.expressive.ui.theme.AppearancePreset>) {
+        sessionManager.appearancePresets = presets
+        _appearancePresets.value = presets
+    }
+
     val dockLayoutSpec = MutableStateFlow(sessionManager.dockLayoutSpec)
     val scheduleTimeline = MutableStateFlow(sessionManager.scheduleTimeline)
     val fullScreenDetails = MutableStateFlow(sessionManager.fullScreenDetails)
@@ -87,6 +119,7 @@ class MeshMainViewModel(
     fun setScheduleTimeline(enabled: Boolean) {
         sessionManager.scheduleTimeline = enabled
         scheduleTimeline.value = enabled
+        setUiCustomization(_uiCustomization.value.update(ru.mesh.expressive.ui.theme.UiOption.SCHEDULE_VIEW, 0))
     }
 
     fun setFullScreenDetails(enabled: Boolean) {
@@ -1107,14 +1140,23 @@ class MeshMainViewModel(
     private val _isMarkSubjectRanksLoading = MutableStateFlow(false)
     val isMarkSubjectRanksLoading: StateFlow<Boolean> = _isMarkSubjectRanksLoading.asStateFlow()
 
-    fun openLessonDetails(lesson: LessonScheduleItem) {
+    internal var lessonTransitionOrigin: androidx.compose.ui.geometry.Offset? = null
+        private set
+
+    private var lessonDetailsJob: kotlinx.coroutines.Job? = null
+
+    fun openLessonDetails(lesson: LessonScheduleItem, origin: androidx.compose.ui.geometry.Offset? = null) {
+        lessonDetailsJob?.cancel()
+        lessonTransitionOrigin = origin
+        _isLessonDetailsLoading.value = false
         _selectedLessonForDetails.value = lesson
         val lessonIdLong = lesson.id.replace("ev_", "").substringBefore("_").toLongOrNull()
         if (lessonIdLong != null && lessonIdLong > 0) {
-            viewModelScope.launch {
+            lessonDetailsJob = viewModelScope.launch {
                 _isLessonDetailsLoading.value = true
                 val detailed = repository.fetchLessonDetails(lessonIdLong)
-                if (detailed != null) {
+                coroutineContext.ensureActive()
+                if (detailed != null && _selectedLessonForDetails.value === lesson) {
                     _selectedLessonForDetails.value = lesson.copy(
                         room = if (detailed.room.isNotBlank()) detailed.room else lesson.room,
                         teacherName = if (detailed.teacherName.isNotBlank() && detailed.teacherName != "Учитель") detailed.teacherName else lesson.teacherName,
@@ -1140,6 +1182,9 @@ class MeshMainViewModel(
     }
 
     fun closeLessonDetails() {
+        lessonDetailsJob?.cancel()
+        lessonTransitionOrigin = null
+        _isLessonDetailsLoading.value = false
         _selectedLessonForDetails.value = null
     }
 

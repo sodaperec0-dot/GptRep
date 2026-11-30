@@ -110,12 +110,16 @@ jobs:
             END { printf "%s", (exact ~ /[^[:space:]]/ ? exact : fallback) }
           ' app/src/main/res/raw/remesh_release_notes.md > "$notes"
           notes_args=(--generate-notes)
+          title="ReMesh $MESH_VERSION_NAME"
           if grep -q '[^[:space:]]' "$notes"; then
             notes_args=(--notes-file "$notes")
+            if grep -Eq '^### Крупное обновление ReMesh[[:space:]]*$' "$notes"; then
+              title="$title — крупное обновление"
+            fi
           fi
 
           gh release create "$tag" mesh-expressive.apk \
             --target "$GITHUB_SHA" \
-            --title "ReMesh $MESH_VERSION_NAME" \
+            --title "$title" \
             "${notes_args[@]}" \
             --latest

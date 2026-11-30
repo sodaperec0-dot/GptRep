@@ -277,37 +277,8 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             normalizedTestMaterials.forEach { testMat ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = testMat.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = testMat.typeName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (!testMat.url.isNullOrBlank()) {
-                                        Button(
-                                            onClick = {
-                                                viewModel.openTestExecution(testMat.url, "${hw.subject}: ${testMat.title}")
-                                            },
-                                            shape = PillShape,
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
-                                        ) {
-                                            Text("Выполнить", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
+                                TestAttachmentTile(testMat) {
+                                    testMat.url?.let { viewModel.openTestExecution(it, "${hw.subject}: ${testMat.title}") }
                                 }
                             }
                         }

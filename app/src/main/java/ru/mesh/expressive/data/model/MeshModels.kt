@@ -59,7 +59,9 @@ data class LessonScheduleItem(
     val source: String? = null,
     val isControlWork: Boolean = false,
     val lessonFormName: String? = null,
-    val isReplacement: Boolean = false
+    val isReplacement: Boolean = false,
+    val originalSubject: String? = null,
+    val originalRoom: String? = null
 ) {
     val isExtraActivity: Boolean
         get() = source.equals("AE", ignoreCase = true) || source.equals("EC", ignoreCase = true)
@@ -374,7 +376,8 @@ data class EventCalendarItemDTO(
     @SerializedName("bell_id") val bellId: Long? = null,
     @SerializedName("course_lesson_type") val courseLessonType: String? = null,
     @SerializedName("lesson_form") val lessonForm: LessonFormDTO? = null,
-    @SerializedName("replaced") val replaced: Boolean? = null
+    @SerializedName("replaced") val replaced: Boolean? = null,
+    @SerializedName("group_id") val groupId: Long? = null
 ) {
     val isReplacement: Boolean
         get() = replaced == true && cancelled != true && isMissedLesson != true

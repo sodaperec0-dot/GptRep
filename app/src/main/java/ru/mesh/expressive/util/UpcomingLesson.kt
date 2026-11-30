@@ -1,6 +1,8 @@
 package ru.mesh.expressive.util
 
 import ru.mesh.expressive.data.model.LessonScheduleItem
+import ru.mesh.expressive.data.model.EventCalendarItemDTO
+import java.time.Duration
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -21,6 +23,30 @@ internal fun LessonScheduleItem.roomLabel(): String =
     if (room.isBlank() || room.startsWith("каб", ignoreCase = true)) room else "Каб. $room"
 
 internal data class UpcomingLesson(val label: String, val lesson: LessonScheduleItem)
+
+internal data class LessonBreak(val next: LessonScheduleItem, val remainingSeconds: Long)
+
+internal fun currentLessonBreak(lessons: List<LessonScheduleItem>, now: LocalTime): LessonBreak? {
+    val slots = lessons.filterNot { it.isCanceled || it.isExtraActivity }.mapNotNull { lesson ->
+        val start = parseLessonTime(lesson.startTime) ?: return@mapNotNull null
+        val end = parseLessonTime(lesson.endTime) ?: return@mapNotNull null
+        Triple(lesson, start, end).takeIf { start < end }
+    }
+    if (slots.any { (_, start, end) -> now >= start && now < end }) return null
+    if (slots.none { (_, _, end) -> now >= end }) return null
+    val next = slots.filter { (_, start, _) -> start > now }.minByOrNull { it.second } ?: return null
+    val remaining = Duration.between(now, next.second)
+    return LessonBreak(next.first, remaining.seconds + if (remaining.nano > 0) 1 else 0)
+}
+
+internal fun replacementOriginal(event: EventCalendarItemDTO, events: List<EventCalendarItemDTO>): EventCalendarItemDTO? {
+    val group = event.groupId ?: return null
+    if (!event.isReplacement || event.source.isNullOrBlank() || event.startAt.isNullOrBlank() || event.finishAt.isNullOrBlank()) return null
+    return events.singleOrNull {
+        it.id != event.id && it.cancelled == true && it.groupId == group &&
+            it.source == event.source && it.startAt == event.startAt && it.finishAt == event.finishAt
+    }
+}
 
 internal fun upcomingLesson(
     today: List<LessonScheduleItem>,

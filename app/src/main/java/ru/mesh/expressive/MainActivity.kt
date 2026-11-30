@@ -24,8 +24,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.border
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +50,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -226,6 +231,32 @@ fun MeshMainApp(
                 while (true) {
                     viewModel.triggerBackgroundUpdateAndCounterCheck()
                     kotlinx.coroutines.delay(30 * 60 * 1000L)
+                }
+            }
+        }
+    }
+    var lastBreakOpened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(updateLifecycleOwner, useSavedStartTab) {
+        if (!useSavedStartTab) return@LaunchedEffect
+        updateLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            kotlinx.coroutines.delay(150)
+            val startingTab = viewModel.currentTab.value
+            if (startingTab == MainTab.AUTH || viewModel.selectedLessonForDetails.value != null ||
+                viewModel.selectedHomeworkForDetails.value != null || viewModel.calculatorSubject.value != null) return@repeatOnLifecycle
+            val schedule = kotlinx.coroutines.withTimeoutOrNull(2500) {
+                viewModel.scheduleToday.first { it.isNotEmpty() }
+            }.orEmpty()
+            val now = java.time.LocalDateTime.now()
+            val today = now.toLocalDate().toString()
+            val pause = ru.mesh.expressive.util.currentLessonBreak(
+                schedule.filter { it.date.isBlank() || it.date.substringBefore('T') == today },
+                now.toLocalTime()
+            )
+            if (pause != null && viewModel.currentTab.value == startingTab) {
+                val key = "$today:${pause.next.id}:${pause.next.startTime}"
+                if (key != lastBreakOpened) {
+                    lastBreakOpened = key
+                    viewModel.selectTab(MainTab.DASHBOARD)
                 }
             }
         }
@@ -969,9 +1000,11 @@ fun MeshMainApp(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                var dockHeight by remember { mutableIntStateOf(0) }
                 AnimatedContent(
                     targetState = currentTab.takeUnless(dockTabs::contains),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().padding(bottom = if (currentTab == MainTab.AUTH) 0.dp else
+                        with(density) { dockHeight.toDp() }),
                     transitionSpec = {
                         if (appMotion) {
                             val distance = if (glassMotion) 16.dp else 10.dp
@@ -1013,6 +1046,7 @@ fun MeshMainApp(
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .onSizeChanged { dockHeight = it.height }
                             .onGloballyPositioned { dockTargetRect = it.boundsInRoot() }
                     )
                 }
@@ -1271,52 +1305,49 @@ fun ExpressiveFloatingDock(
     val panelStyle = uiOptions[UiOption.DOCK_APPEARANCE]
     val dockShape = if (panelStyle == 1) MaterialTheme.shapes.medium else MaterialTheme.shapes.extraLarge
     val labels = uiOptions[UiOption.DOCK_LABELS]
-    NavigationBar(
-        modifier = modifier.fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .clip(dockShape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, dockShape),
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current && panelStyle != 2) LocalMeshGlassOpacity.current else 1f),
-        tonalElevation = 0.dp
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 4.dp),
+        shape = dockShape,
+        color = colors.surface.copy(alpha = if (LocalMeshGlass.current && panelStyle != 2) LocalMeshGlassOpacity.current else 1f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        tabs.forEach { (tab, image, label) ->
-            val selected = currentTab == tab
-            val animate = reMeshMotionEnabled()
-            val iconScale by animateFloatAsState(if (selected) 1.08f else 1f,
-                animationSpec = reMeshTween(205, animate), label = "dockIconScale")
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onTabSelected(tab) },
-                icon = {
-                    Icon(
-                        imageVector = image,
-                        modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                        contentDescription = if (labels != 0) label else null
-                    )
-                },
-                label = if (labels == 2) null else ({
-                    Text(label, maxLines = 1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }),
-                alwaysShowLabel = labels == 0,
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
-        }
-        if (onOpenMenu != null) {
-            NavigationBarItem(
-                selected = tabs.none { it.first == currentTab },
-                onClick = onOpenMenu,
-                icon = { Icon(ReMeshIcons.MoreHoriz, contentDescription = if (labels != 0) "Ещё" else null) },
-                label = if (labels == 2) null else ({ Text("Ещё") }), alwaysShowLabel = labels == 0,
-                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)
-            )
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 58.dp).selectableGroup().padding(horizontal = 5.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { (tab, image, label) ->
+                ReMeshDockItem(currentTab == tab, image, label, labels, Modifier.weight(1f)) { onTabSelected(tab) }
+            }
+            if (onOpenMenu != null) {
+                ReMeshDockItem(tabs.none { it.first == currentTab }, ReMeshIcons.MoreHoriz, "Ещё", labels, Modifier.weight(1f), onOpenMenu)
+            }
         }
     }
+}
+
+@Composable
+private fun ReMeshDockItem(selected: Boolean, image: ImageVector, label: String, labels: Int, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val showLabel = labels == 0 || (labels == 1 && selected)
+    val iconScale by animateFloatAsState(if (selected) 1.06f else 1f,
+        animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIconScale")
+    val indicator by androidx.compose.animation.animateColorAsState(
+        if (selected) colors.primaryContainer else Color.Transparent,
+        animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIndicator"
+    )
+    Column(
+        modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium).selectable(selected, role = Role.Tab, onClick = onClick),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.widthIn(min = 42.dp).height(29.dp).background(indicator, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+            Icon(image, if (showLabel) null else label, Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
+        }
+        if (showLabel) Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+
 }
 
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true, widthDp = 412, heightDp = 390)

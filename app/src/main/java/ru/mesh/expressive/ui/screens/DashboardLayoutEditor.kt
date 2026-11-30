@@ -22,13 +22,18 @@ internal fun DashboardLayoutEditor(encoded: String, onSave: (String) -> Unit, on
         title = { Text("Настроить главную") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                Text("Включайте нужные блоки и меняйте порядок стрелками.", style = MaterialTheme.typography.bodyMedium)
+                Text("Выберите блоки, их порядок и размер.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
                 draft.order.forEachIndexed { i, id ->
                     key(id) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = id in draft.visible, onCheckedChange = { draft = draft.toggle(id) })
-                            Text(layoutLabels[id] ?: id, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Column(Modifier.weight(1f)) {
+                                Text(layoutLabels[id] ?: id, style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = { draft = draft.resize(id) }) {
+                                    Text(listOf("Компактный", "Обычный", "Крупный")[draft.size(id)])
+                                }
+                            }
                             IconButton(onClick = { draft = draft.move(id, -1) }, enabled = i > 0) {
                                 Icon(ReMeshIcons.KeyboardArrowUp, "Выше: ${layoutLabels[id]}")
                             }

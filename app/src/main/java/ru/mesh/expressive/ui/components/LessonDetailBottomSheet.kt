@@ -115,7 +115,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                                color = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primaryContainer, ru.mesh.expressive.ui.screens.subjectAccent(lesson.subject), .22f),
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -127,13 +127,8 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                     )
                                 }
                             }
-                            Text(
-                                text = lesson.subject,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
+                            LessonDetailTitle(lesson.subject, viewModel.lessonTransitionOrigin,
+                                ru.mesh.expressive.ui.screens.subjectAccent(lesson.subject), Modifier.weight(1f))
 
                             val hasMarkOrPoint = lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
                             if (hasMarkOrPoint) {
@@ -175,40 +170,10 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                         val hasTime = lesson.startTime.isNotBlank() && lesson.endTime.isNotBlank()
                         val hasRoom = lesson.room.isNotBlank()
                         val hasTeacher = lesson.teacherName.isNotBlank() && lesson.teacherName != "Учитель"
-                        val isControlWork = lesson.isControlWork ||
-                            lesson.lessonFormName?.contains("Контрольн", ignoreCase = true) == true
-                        if (hasTime || hasRoom || hasTeacher || isControlWork) {
+                        ru.mesh.expressive.ui.screens.LessonStatusBadges(lesson, Modifier.padding(top = 10.dp))
+                        if (hasTime || hasRoom || hasTeacher) {
                             Spacer(modifier = Modifier.height(12.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (isControlWork) {
-                                    item {
-                                        val badgeText = lesson.lessonFormName?.takeIf { it.isNotBlank() }
-                                            ?: "Контрольная работа"
-                                        Surface(
-                                            shape = PillShape,
-                                            color = MaterialTheme.colorScheme.errorContainer
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Icon(
-                                                    ReMeshIcons.Assignment,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(14.dp),
-                                                    tint = MaterialTheme.colorScheme.onErrorContainer
-                                                )
-                                                Text(
-                                                    text = badgeText,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
                                 if (hasTime) {
                                     item {
                                         Surface(
@@ -623,37 +588,8 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             normalizedLessonTests.forEach { testMat ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = testMat.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = testMat.typeName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (!testMat.url.isNullOrBlank()) {
-                                        Button(
-                                            onClick = {
-                                                viewModel.openTestExecution(testMat.url, "${lesson.subject}: ${testMat.title}")
-                                            },
-                                            shape = PillShape,
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
-                                        ) {
-                                            Text("Выполнить", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
+                                TestAttachmentTile(testMat) {
+                                    testMat.url?.let { viewModel.openTestExecution(it, "${lesson.subject}: ${testMat.title}") }
                                 }
                             }
                         }

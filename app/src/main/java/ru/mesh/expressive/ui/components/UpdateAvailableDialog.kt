@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import ru.mesh.expressive.data.remote.GitHubReleaseInfo
 import ru.mesh.expressive.data.remote.GitHubUpdateManager
 import ru.mesh.expressive.data.remote.visibleReleaseNotes
+import ru.mesh.expressive.data.remote.isMajorRelease
 import ru.mesh.expressive.ui.theme.ExpressiveCardShape
 import ru.mesh.expressive.ui.theme.PillShape
 import java.io.File
@@ -202,7 +203,7 @@ fun UpdateAvailableDialog(
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Доступно обновление",
+                    text = if (releaseInfo.isMajorRelease()) "Крупное обновление ReMesh" else "Доступно обновление",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface

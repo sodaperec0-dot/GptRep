@@ -104,7 +104,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 0).dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
+            contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
         ) {
             item(key = "homework_header") {
                 val remaining = homeworkList.count { !it.isDone }

@@ -252,7 +252,7 @@ fun PromoDashboardPinkPreview() {
                 onRefresh = {},
                 onNavigate = {},
                 onSelectDashboardDay = {},
-                onOpenLessonDetails = {},
+                onOpenLessonDetails = { _, _ -> },
                 onOpenHomeworkDetails = {},
                 onToggleHomework = {},
                 vacationsCard = {}

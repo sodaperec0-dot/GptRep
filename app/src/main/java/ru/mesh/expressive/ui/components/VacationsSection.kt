@@ -27,7 +27,8 @@ import java.util.*
 @Composable
 fun VacationsCard(
     viewModel: MeshMainViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cardSize: Int = 1
 ) {
     val upcomingVacation by viewModel.upcomingVacation.collectAsState()
     val allVacations by viewModel.vacationPeriods.collectAsState()
@@ -47,7 +48,7 @@ fun VacationsCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(listOf(10.dp, 16.dp, 22.dp)[cardSize]),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {

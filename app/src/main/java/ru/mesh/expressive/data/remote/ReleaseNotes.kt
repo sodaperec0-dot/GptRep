@@ -4,6 +4,9 @@ private val versionPattern = Regex("[vV]?[0-9]+(?:\\.[0-9]+){1,3}")
 private val sectionPattern = Regex("(?m)^## ([0-9.]+)[ \\t]*$")
 private val markdownLink = Regex("\\[([^]]+)]\\(https?://[^)]+\\)")
 
+internal fun GitHubReleaseInfo.isMajorRelease(): Boolean =
+    body.lineSequence().any { it.trim() == "### Крупное обновление ReMesh" }
+
 internal fun releaseVersionParts(version: String): List<Int>? {
     val tag = version.trim()
     if (!versionPattern.matches(tag)) return null

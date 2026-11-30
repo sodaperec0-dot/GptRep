@@ -19,6 +19,7 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.model.*
+import ru.mesh.expressive.util.replacementOriginal
 import ru.mesh.expressive.data.remote.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -243,7 +244,8 @@ object DemoMockDataProvider {
             room = "Каб. 210",
             teacherName = "Петров С.В.",
             homework = "Параграф 14, вопросы 1-5",
-            isReplacement = true
+            isReplacement = true,
+            originalRoom = "Каб. 208"
         ),
         LessonScheduleItem(
             id = "demo_3",
@@ -254,7 +256,8 @@ object DemoMockDataProvider {
             room = "Каб. 412",
             teacherName = "Смирнова О.Н.",
             mark = 4,
-            homework = "Упр. 118 по заданию"
+            homework = "Упр. 118 по заданию",
+            isControlWork = true
         ),
         LessonScheduleItem(
             id = "demo_4",
@@ -1220,6 +1223,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                         val eventMatCount = (ev.homework?.materials?.let { (it.countHomework ?: 0) + (it.countLearn ?: 0) + (it.countExecute ?: 0) } ?: 0) +
                             (ev.materials?.let { (it.countHomework ?: 0) + (it.countLearn ?: 0) + (it.countExecute ?: 0) } ?: 0)
 
+                        val original = replacementOriginal(ev, eventsList)
                         val lessonItem = LessonScheduleItem(
                             id = ev.id?.toString() ?: "ev_${lessonNum}_$dateKey",
                             subject = ev.subjectName ?: "Урок",
@@ -1233,6 +1237,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                             isOngoing = false,
                             isCanceled = ev.cancelled == true || ev.isMissedLesson == true,
                             isReplacement = ev.isReplacement,
+                            originalSubject = original?.subjectName,
+                            originalRoom = original?.roomNumber ?: original?.roomName,
                             mark = markVal,
                             rawMark = rawMarkStr,
                             isPoint = isPt,
@@ -4514,6 +4520,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                     val eventMatCount = (ev.homework?.materials?.let { (it.countHomework ?: 0) + (it.countLearn ?: 0) + (it.countExecute ?: 0) } ?: 0) +
                         (ev.materials?.let { (it.countHomework ?: 0) + (it.countLearn ?: 0) + (it.countExecute ?: 0) } ?: 0)
 
+                    val original = replacementOriginal(ev, eventsList)
                     val lessonItem = LessonScheduleItem(
                         id = ev.id?.toString() ?: "ev_${lessonNum}_$dateKey",
                         subject = ev.subjectName ?: "Урок",
@@ -4527,6 +4534,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                         isOngoing = false,
                         isCanceled = ev.cancelled == true || ev.isMissedLesson == true,
                         isReplacement = ev.isReplacement,
+                        originalSubject = original?.subjectName,
+                        originalRoom = original?.roomNumber ?: original?.roomName,
                         mark = markVal,
                         rawMark = rawMarkStr,
                         isPoint = isPt,

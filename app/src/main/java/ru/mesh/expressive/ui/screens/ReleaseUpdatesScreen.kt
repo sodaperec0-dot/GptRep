@@ -43,6 +43,7 @@ import ru.mesh.expressive.data.remote.bundledReleaseNotes
 import ru.mesh.expressive.data.remote.isNewerRelease
 import ru.mesh.expressive.data.remote.mergeReleaseNotes
 import ru.mesh.expressive.data.remote.visibleReleaseNotes
+import ru.mesh.expressive.data.remote.isMajorRelease
 import ru.mesh.expressive.ui.components.MeshButton
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.MeshFilledTonalButton
@@ -87,7 +88,7 @@ internal fun ReleaseUpdatesScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp)
+        contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)
     ) {
         item(key = "release_status") {
             ReleaseStatusCard(catalog, installed, viewModel::refreshReleaseCatalog, viewModel::openReleaseInstaller)
@@ -97,7 +98,7 @@ internal fun ReleaseUpdatesScreen(
                 ReleaseNotesCard(
                     release = installedRelease,
                     title = "Что нового",
-                    subtitle = "Изменения в ReMesh $installed",
+                    subtitle = if (installedRelease.isMajorRelease()) "Крупное обновление · $installed" else "Изменения в ReMesh $installed",
                     expanded = showInstalledNotes,
                     onExpand = onToggleInstalledNotes,
                     highlight = hasUnseenRelease,
@@ -239,6 +240,9 @@ private fun ReleaseNotesCard(
         ) {
             Icon(if (highlight) ReMeshIcons.Star else ReMeshIcons.History, contentDescription = null, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                if (release.isMajorRelease()) {
+                    Text("Крупное обновление", color = colors.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall)
             }

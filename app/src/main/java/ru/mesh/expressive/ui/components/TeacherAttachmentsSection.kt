@@ -1,30 +1,21 @@
 package ru.mesh.expressive.ui.components
 
-import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import ru.mesh.expressive.ui.components.MeshFilledTonalButton as FilledTonalButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.data.model.LessonMaterialItem
-import ru.mesh.expressive.ui.theme.ExpressiveSheetCardShape
-import ru.mesh.expressive.ui.theme.expressiveSheetSegmentShape
-import ru.mesh.expressive.ui.theme.PillShape
+import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
-import ru.mesh.expressive.util.MeshFileDownloader
 
 @Composable
 fun TeacherAttachmentsSection(
@@ -33,179 +24,81 @@ fun TeacherAttachmentsSection(
     modifier: Modifier = Modifier
 ) {
     if (files.isEmpty()) return
-
     val context = LocalContext.current
-    val downloadedFiles by viewModel.downloadedFileNames.collectAsState()
+    val uriHandler = LocalUriHandler.current
     val downloadingUrl by viewModel.currentlyDownloadingUrl.collectAsState()
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = ReMeshIcons.AttachFile,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "ФАЙЛЫ ОТ УЧИТЕЛЯ",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.sp
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Surface(
-                shape = PillShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-            ) {
-                Text(
-                    text = "${files.size}",
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Файлы от учителя", style = MaterialTheme.typography.titleSmall)
+        files.forEach { file ->
+            val ext = file.title.substringAfterLast('.', "").lowercase().takeIf { it.length in 2..6 && it.all(Char::isLetterOrDigit) }.orEmpty()
+            val link = !file.isFile && ext.isBlank() &&
+                (file.url?.startsWith("https://", true) == true || file.url?.startsWith("http://", true) == true)
+            val image = ext in setOf("png", "jpg", "jpeg", "webp", "gif")
+            val (icon, tint) = if (link) ReMeshIcons.OpenInNew to MaterialTheme.colorScheme.primary else getFileVisuals(ext)
+            val url = file.url?.takeIf(String::isNotBlank)
+            val type = when {
+                link -> "Ссылка"
+                image -> "Изображение"
+                ext == "pdf" -> "PDF"
+                ext.isNotBlank() -> ext.uppercase()
+                else -> file.typeName
             }
+            AttachmentTile(
+                title = file.title, type = listOfNotNull(type, file.sizeText?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                icon = icon, tint = tint,
+                action = if (image) "Посмотреть" else "Открыть",
+                enabled = url != null, loading = url != null && url == downloadingUrl,
+                onOpen = {
+                    if (url != null) {
+                        if (link) uriHandler.openUri(url) else viewModel.openAttachment(context, url, file.title)
+                    }
+                },
+                onDownload = if (url != null && !link) {
+                    { viewModel.downloadAttachment(context, url, file.title, openAfterDownload = false) }
+                } else null
+            )
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(6.dp))
+@Composable
+internal fun TestAttachmentTile(file: LessonMaterialItem, onOpen: () -> Unit) {
+    AttachmentTile(
+        file.title, file.typeName.ifBlank { "Тест" }, ReMeshIcons.AssignmentTurnedIn, MaterialTheme.colorScheme.primary,
+        action = "Пройти", enabled = !file.url.isNullOrBlank(), onOpen = onOpen
+    )
+}
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        files.forEachIndexed { idx, fileMat ->
-            val ext = fileMat.title.substringAfterLast('.', "").lowercase()
-            val (icon, tintColor) = getFileVisuals(ext)
-            val isDownloaded = downloadedFiles.contains(fileMat.title) || MeshFileDownloader.isDownloaded(context, fileMat.title)
-            val isCurrentDownloading = downloadingUrl == fileMat.url && !fileMat.url.isNullOrBlank()
-            val segShape = expressiveSheetSegmentShape(idx, files.size)
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(segShape)
-                    .clickable {
-                        if (!fileMat.url.isNullOrBlank()) {
-                            viewModel.openAttachment(context, fileMat.url, fileMat.title)
-                        }
-                    },
-                shape = segShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(tintColor.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = tintColor
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = fileMat.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = fileMat.typeName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    if (isCurrentDownloading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.5.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else if (isDownloaded) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ExpressiveIconButton(
-                                tooltipText = "Скачать",
-                                shape = RoundedCornerShape(14.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                onClick = {
-                                    if (!fileMat.url.isNullOrBlank()) {
-                                        viewModel.downloadAttachment(context, fileMat.url, fileMat.title, openAfterDownload = false)
-                                    }
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    ReMeshIcons.Download,
-                                    contentDescription = "Скачать",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            FilledTonalButton(
-                                onClick = {
-                                    viewModel.openAttachment(context, fileMat.url.orEmpty(), fileMat.title)
-                                },
-                                shape = PillShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Icon(
-                                    ReMeshIcons.Visibility,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Открыть", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    } else {
-                        FilledTonalButton(
-                            onClick = {
-                                if (!fileMat.url.isNullOrBlank()) {
-                                    viewModel.downloadAttachment(context, fileMat.url, fileMat.title, openAfterDownload = false)
-                                }
-                            },
-                            shape = PillShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Icon(
-                                ReMeshIcons.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Скачать", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+@Composable
+private fun AttachmentTile(
+    title: String,
+    type: String,
+    icon: ImageVector,
+    tint: Color,
+    action: String,
+    enabled: Boolean,
+    loading: Boolean = false,
+    onOpen: () -> Unit,
+    onDownload: (() -> Unit)? = null
+) {
+    MeshCard(Modifier.fillMaxWidth(), level = MeshCardLevel.FLAT) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).background(tint.copy(alpha = .13f), MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(21.dp), tint)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(type, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (loading) {
+                CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
+            } else {
+                MeshTextButton(onClick = onOpen, enabled = enabled, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(action) }
+                if (onDownload != null) IconButton(onClick = onDownload, modifier = Modifier.size(39.dp)) {
+                    Icon(ReMeshIcons.Download, "Скачать")
                 }
             }
-        }
         }
     }
 }

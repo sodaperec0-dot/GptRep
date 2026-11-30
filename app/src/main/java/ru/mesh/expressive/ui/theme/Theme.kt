@@ -18,6 +18,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 
@@ -109,6 +110,32 @@ private val ClassicDark = darkColorScheme(
     outlineVariant = Color(0xFF3D4B5D)
 )
 
+private val OpenBookLight = lightColorScheme(
+    primary = Color(0xFF19624C), onPrimary = Color.White,
+    primaryContainer = Color(0xFFBFEBD6), onPrimaryContainer = Color(0xFF0C3529),
+    secondary = Color(0xFF76603B), secondaryContainer = Color(0xFFF4E0B8),
+    onSecondaryContainer = Color(0xFF302309),
+    tertiary = Color(0xFF4D725E), tertiaryContainer = Color(0xFFC9E8D2), onTertiaryContainer = Color(0xFF193A29),
+    background = Color(0xFFF6F0E3), onBackground = Color(0xFF172A22),
+    surface = Color(0xFFFFFAEF), onSurface = Color(0xFF172A22), onSurfaceVariant = Color(0xFF475B51),
+    surfaceVariant = Color(0xFFE1E9D9), surfaceContainerLow = Color(0xFFFBF7EA),
+    surfaceContainer = Color(0xFFF0ECDD), surfaceContainerHigh = Color(0xFFE9E9D9), surfaceContainerHighest = Color(0xFFE1E5D7),
+    outline = Color(0xFF697B6F), outlineVariant = Color(0xFFC5D1C5)
+)
+
+private val OpenBookDark = darkColorScheme(
+    primary = Color(0xFF9CE1C1), onPrimary = Color(0xFF062D21),
+    primaryContainer = Color(0xFF235743), onPrimaryContainer = Color(0xFFC4F2DB),
+    secondary = Color(0xFFDBC49C), secondaryContainer = Color(0xFF483A25),
+    onSecondaryContainer = Color(0xFFF5E1BA),
+    tertiary = Color(0xFFAAD4BB), tertiaryContainer = Color(0xFF2E4F3D), onTertiaryContainer = Color(0xFFD3EDDB),
+    background = Color(0xFF101F19), onBackground = Color(0xFFEBEFE4),
+    surface = Color(0xFF182C23), onSurface = Color(0xFFEBEFE4), onSurfaceVariant = Color(0xFFBDCCC1),
+    surfaceVariant = Color(0xFF2E453A), surfaceContainerLow = Color(0xFF192D24),
+    surfaceContainer = Color(0xFF20352B), surfaceContainerHigh = Color(0xFF283E33), surfaceContainerHighest = Color(0xFF344C3F),
+    outline = Color(0xFF9AADA0), outlineVariant = Color(0xFF425A4E)
+)
+
 @Composable
 fun MeshExpressiveTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -121,8 +148,11 @@ fun MeshExpressiveTheme(
     content: @Composable () -> Unit
 ) {
     val tokens = remember(customCss) { MeshThemeTokens.parse(customCss).getOrDefault(MeshThemeTokens()) }
-    val glassOpacity = tokens.glassOpacity ?: preferredGlassOpacity
+    val options = LocalUiCustomization.current
+    val highContrast = options[UiOption.HIGH_CONTRAST] == 1
+    val glassOpacity = if (highContrast) 1f else tokens.glassOpacity ?: preferredGlassOpacity
     val selectedScheme = when {
+        options[UiOption.BOOK_STYLE] == 1 -> if (darkTheme) OpenBookDark else OpenBookLight
         classicStyle || glassStyle -> if (darkTheme) ClassicDark else ClassicLight
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
@@ -132,29 +162,37 @@ fun MeshExpressiveTheme(
         else -> LightColorScheme
     }
 
-    val options = LocalUiCustomization.current
-    val customAccent = tokens.accent ?: options.accent
+    val customAccent = options.customColor(AppColorRole.PRIMARY) ?: tokens.accent ?: options.accent
+    val customSecondary = options.customColor(AppColorRole.SECONDARY)
+    val customBackground = options.customColor(AppColorRole.BACKGROUND) ?: tokens.background
+    val customSurface = options.customColor(AppColorRole.SURFACE) ?: tokens.surface
     val radiusOverride = tokens.cardRadius ?: options.radius
     val accent = customAccent?.let { Color(it) } ?: selectedScheme.primary
-    val bg = tokens.background?.let { Color(it) } ?: selectedScheme.background
-    val surface = tokens.surface?.let { Color(it) } ?: selectedScheme.surface
-    // Shared text colors must remain legible on every derived surface.
-    val surfaceText = tokens.surface?.let { readableOn(surface) } ?: selectedScheme.onSurface
-    val muted = if (tokens.surface != null) surfaceText.copy(alpha = 0.86f) else selectedScheme.onSurfaceVariant
-    val customSurface = tokens.surface != null
-    val accentContainer = if (customAccent != null) androidx.compose.ui.graphics.lerp(surface, accent, 0.23f) else selectedScheme.primaryContainer
+    val secondary = customSecondary?.let { Color(it) } ?: selectedScheme.secondary
+    val bg = customBackground?.let { Color(it) } ?: selectedScheme.background
+    val surface = customSurface?.let { Color(it) } ?: selectedScheme.surface
+    val surfaceText = if (customSurface != null || highContrast) readableOn(surface) else selectedScheme.onSurface
+    val fill = if (surfaceText == Color.White) Color.Black else Color.White
+    fun tier(level: Float, fallback: Color) = if (customSurface != null) lerp(surface, fill, level) else fallback
+    val accentContainer = if (customAccent != null) lerp(surface, accent, 0.23f) else selectedScheme.primaryContainer
+    val secondaryContainer = if (customSecondary != null) lerp(surface, secondary, 0.23f) else selectedScheme.secondaryContainer
     val baseColorScheme = selectedScheme.copy(
         primary = accent, onPrimary = if (customAccent != null) readableOn(accent) else selectedScheme.onPrimary,
-        primaryContainer = accentContainer, onPrimaryContainer = if (customAccent != null) readableOn(accentContainer) else selectedScheme.onPrimaryContainer,
-        background = bg, onBackground = if (tokens.background != null) readableOn(bg) else selectedScheme.onBackground,
+        primaryContainer = accentContainer, onPrimaryContainer = if (customAccent != null || highContrast) readableOn(accentContainer) else selectedScheme.onPrimaryContainer,
+        secondary = secondary, onSecondary = if (customSecondary != null) readableOn(secondary) else selectedScheme.onSecondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = if (customSecondary != null || highContrast) readableOn(secondaryContainer) else selectedScheme.onSecondaryContainer,
+        background = bg, onBackground = if (customBackground != null || highContrast) readableOn(bg) else selectedScheme.onBackground,
         surface = surface, onSurface = surfaceText,
-        onSurfaceVariant = muted,
-        surfaceVariant = if (customSurface) surface else selectedScheme.surfaceVariant,
-        surfaceContainerLowest = if (customSurface) surface else selectedScheme.surfaceContainerLowest,
-        surfaceContainerLow = if (glassStyle) surface.copy(alpha = glassOpacity) else if (classicStyle || customSurface) surface else selectedScheme.surfaceContainerLow,
-        surfaceContainer = if (customSurface) surface else selectedScheme.surfaceContainer,
-        surfaceContainerHigh = if (glassStyle) surface.copy(alpha = glassOpacity) else if (customSurface) surface else selectedScheme.surfaceContainerHigh,
-        surfaceContainerHighest = if (customSurface) surface else selectedScheme.surfaceContainerHighest
+        onSurfaceVariant = if (highContrast || customSurface != null) surfaceText else selectedScheme.onSurfaceVariant,
+        surfaceVariant = tier(.18f, selectedScheme.surfaceVariant),
+        surfaceContainerLowest = tier(.18f, selectedScheme.surfaceContainerLowest),
+        surfaceContainerLow = tier(.10f, selectedScheme.surfaceContainerLow),
+        surfaceContainer = tier(.06f, selectedScheme.surfaceContainer),
+        surfaceContainerHigh = tier(.03f, selectedScheme.surfaceContainerHigh),
+        surfaceContainerHighest = tier(0f, selectedScheme.surfaceContainerHighest),
+        outline = if (highContrast) surfaceText else selectedScheme.outline,
+        outlineVariant = if (highContrast) surfaceText.copy(alpha = .72f) else selectedScheme.outlineVariant
     )
     val colorScheme = if (darkTheme && amoledDark) {
         baseColorScheme.copy(

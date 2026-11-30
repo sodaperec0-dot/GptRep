@@ -2,6 +2,13 @@ package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import ru.mesh.expressive.ui.components.ExpressiveMarkPlaque
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +31,7 @@ import ru.mesh.expressive.ui.components.ExpressiveChipSegmentedToggle
 import ru.mesh.expressive.ui.components.ExpressiveEmptyState
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
 import ru.mesh.expressive.ui.components.MeshCard
+import ru.mesh.expressive.ui.components.MeshCardLevel
 import ru.mesh.expressive.ui.components.MeshTextButton
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.viewmodel.MarksViewMode
@@ -56,6 +64,8 @@ internal fun WeeklyMarksScreen(
     summaries: List<SubjectSummary>,
     refreshing: Boolean,
     offline: Boolean,
+    compact: Boolean,
+    onCompactChange: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onModeChanged: (MarksViewMode) -> Unit,
     onMarkClick: (MarkItem) -> Unit
@@ -96,11 +106,20 @@ internal fun WeeklyMarksScreen(
                 val monday = firstWeek.plusWeeks(page.toLong())
                 var dayNumber by rememberSaveable(monday.toString()) { mutableIntStateOf(-1) }
                 val days = remember(monday) { List(7) { monday.plusDays(it.toLong()) } }
+                var filter by rememberSaveable(monday.toString()) { mutableIntStateOf(0) }
                 val shown = if (dayNumber in days.indices) listOf(days[dayNumber]) else days
-                val withMarks = shown.filter { byDay[it].orEmpty().isNotEmpty() }
+                val weekMarks = days.flatMap { byDay[it].orEmpty() }
+                fun shownMarks(day: LocalDate) = byDay[day].orEmpty().filter {
+                    when (filter) {
+                        1 -> it.isControlMark()
+                        2 -> it.isPointMark()
+                        else -> true
+                    }
+                }
+                val withMarks = shown.filter { shownMarks(it).isNotEmpty() }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(gap)
                 ) {
                     item(key = "week_picker") {
@@ -150,6 +169,18 @@ internal fun WeeklyMarksScreen(
                                         }
                                     }
                                 }
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(
+                                        "Все · ${weekMarks.size}",
+                                        "Контрольные · ${weekMarks.count { it.isControlMark() }}",
+                                        "Точки · ${weekMarks.count { it.isPointMark() }}"
+                                    ).forEachIndexed { index, title ->
+                                        FilterChip(selected = filter == index, onClick = { filter = index; dayNumber = -1 }, label = { Text(title) })
+                                    }
+                                }
+                                MeshTextButton(onClick = { onCompactChange(!compact) }) {
+                                    Text(if (compact) "Вид: компактная лента" else "Вид: карточки")
+                                }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically) {
                                     MeshTextButton(onClick = { dayNumber = -1 }, enabled = dayNumber != -1) { Text("Вся неделя") }
@@ -171,7 +202,7 @@ internal fun WeeklyMarksScreen(
                             }
                         }
                     }
-                    if (withMarks.isEmpty()) {
+                    if (withMarks.isEmpty() && !compact) {
                         item(key = "no_week_marks") {
                             ExpressiveEmptyState(
                                 title = if (dayNumber == -1) "Нет оценок за неделю" else "Нет оценок за день",
@@ -181,10 +212,11 @@ internal fun WeeklyMarksScreen(
                             )
                         }
                     }
-                    items(withMarks, key = { it.toString() }) { date ->
-                        DateMarksGroupCard(
+                    items(if (compact) shown else withMarks, key = { it.toString() }) { date ->
+                        if (compact) CompactMarkDay(date, shownMarks(date), onMarkClick)
+                        else DateMarksGroupCard(
                             date = date.toString(),
-                            marks = byDay[date].orEmpty(),
+                            marks = shownMarks(date),
                             onMarkClick = onMarkClick,
                             title = date.format(marksDate).replaceFirstChar { it.uppercase() }
                         )
@@ -200,4 +232,41 @@ private fun weekLabel(start: LocalDate): String {
     return if (start.month == end.month) "${start.dayOfMonth}–${end.format(marksMonthDay)}"
     else if (start.year == end.year) "${start.format(marksMonthDay)} – ${end.format(marksMonthDay)}"
     else "${start.format(marksMonthDay)} ${start.year} – ${end.format(marksMonthDay)} ${end.year}"
+}
+
+
+private fun MarkItem.isControlMark() = controlFormName?.contains("контрольн", ignoreCase = true) == true
+
+private fun MarkItem.isPointMark() = isPoint || !pointDate.isNullOrBlank() || rawValue.endsWith(".")
+
+@Composable
+private fun CompactMarkDay(date: LocalDate, marks: List<MarkItem>, onMarkClick: (MarkItem) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    MeshCard(Modifier.fillMaxWidth(), level = MeshCardLevel.FLAT) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.width(42.dp).padding(top = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(marksDayLetters[date.dayOfWeek.value - 1], style = MaterialTheme.typography.labelSmall)
+                Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium)
+            }
+            Column(Modifier.weight(1f)) {
+                if (marks.isEmpty()) Text("Нет оценок", Modifier.padding(vertical = 12.dp),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                marks.forEachIndexed { index, mark ->
+                    if (index > 0) HorizontalDivider(color = colors.outlineVariant)
+                    Row(Modifier.fillMaxWidth().clickable { onMarkClick(mark) }.heightIn(min = 48.dp)
+                        .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.width(3.dp).height(26.dp).background(subjectAccent(mark.subject), MaterialTheme.shapes.small))
+                        Column(Modifier.weight(1f)) {
+                            Text(mark.subject.ifBlank { "Оценка" }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val work = mark.controlFormName?.takeUnless { it.isBlank() } ?: mark.topic
+                            if (work.isNotBlank()) Text(work, style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        ExpressiveMarkPlaque(mark, size = 34.dp, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
 }

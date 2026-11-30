@@ -1,6 +1,8 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.ui.icons.ReMeshIcons
+import ru.mesh.expressive.data.remote.bundledReleaseNotes
+import ru.mesh.expressive.data.remote.isMajorRelease
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -87,6 +89,12 @@ fun SettingsScreen(
     val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
     val bypassVpnForNetwork by viewModel.bypassVpnForNetwork.collectAsState()
     val hasUnseenRelease by viewModel.hasUnseenRelease.collectAsState()
+    val majorRelease = remember(context.resources) {
+        val version = ru.mesh.expressive.BuildConfig.VERSION_NAME
+        context.resources.openRawResource(ru.mesh.expressive.R.raw.remesh_release_notes).bufferedReader().use {
+            bundledReleaseNotes(it.readText(), version).any { release -> release.tagName == "v$version" && release.isMajorRelease() }
+        }
+    }
     val notifyConfig by viewModel.marksNotifyConfig.collectAsState()
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -161,7 +169,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp)
+            contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)
         ) {
         if (selectedSettingsTab.first == "GENERAL") {
         if (hasUnseenRelease) {
@@ -170,7 +178,7 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = ReMeshIcons.Star,
                         title = "Что нового",
-                        subtitle = "Изменения в ReMesh ${ru.mesh.expressive.BuildConfig.VERSION_NAME}",
+                        subtitle = if (majorRelease) "Крупное обновление ReMesh" else "Изменения в ReMesh ${ru.mesh.expressive.BuildConfig.VERSION_NAME}",
                         accentIcon = true,
                         onClick = {
                             showInstalledNotes = true

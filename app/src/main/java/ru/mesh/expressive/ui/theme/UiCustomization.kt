@@ -18,14 +18,46 @@ internal enum class UiOption(val title: String, vararg val choices: String) {
     MARK_DETAIL("Оценка", "Общий режим", "Панель", "Экран"),
     HOMEWORK_START("Стартовый фильтр заданий", "На завтра", "По сроку", "Все", "Невыполненные"),
     WIDGET_ROOM("Кабинет в виджете", "Показывать", "Скрывать"),
-    WIDGET_STYLE("Цвет виджета", "Зелёный", "Синий", "Тёмный")
+    WIDGET_STYLE("Цвет виджета", "Зелёный", "Синий", "Тёмный"),
+    SCHEDULE_VIEW("Вид расписания", "По настройкам", "Шкала", "Компактный список", "Вся неделя"),
+    WEEKLY_MARK_STYLE("Оценки по неделям", "Компактная лента", "Карточки"),
+    BOOK_STYLE("Палитра ReMesh", "Текущая тема", "Открытая книга"),
+    HIGH_CONTRAST("Контраст", "Обычный", "Высокий")
 }
+
+internal enum class AppColorRole(val title: String) {
+    PRIMARY("Акцент"), SECONDARY("Дополнительный акцент"), BACKGROUND("Фон"), SURFACE("Карточки")
+}
+
+internal fun normalizeHex(value: String): String? {
+    val digits = value.trim().removePrefix("#")
+    return digits.takeIf { it.length == 6 && it.all { char -> char in '0'..'9' || char.lowercaseChar() in 'a'..'f' } }?.uppercase()
+}
+
+data class AppearancePreset(
+    val name: String,
+    val spec: String,
+    val css: String,
+    val style: String,
+    val themeMode: String,
+    val amoled: Boolean,
+    val glassOpacity: Float
+)
 
 internal data class UiCustomization(private val choices: Map<String, Int> = emptyMap()) {
     operator fun get(option: UiOption): Int = choices[option.name]?.takeIf { it in option.choices.indices } ?: 0
 
     fun update(option: UiOption, value: Int): UiCustomization =
         UiCustomization(if (value == 0) choices - option.name else choices + (option.name to value))
+
+    fun withColor(role: AppColorRole, hex: String?): UiCustomization {
+        val key = "HEX_${role.name}"
+        if (hex == null) return UiCustomization(choices - key)
+        val rgb = normalizeHex(hex)?.toInt(16) ?: return this
+        return UiCustomization(choices + (key to rgb))
+    }
+
+    fun customColor(role: AppColorRole): Long? = choices["HEX_${role.name}"]?.let { 0xFF000000L or it.toLong() }
 
     val accent: Long? get() = listOf(null, 0xFF11816AL, 0xFF315DDE, 0xFFAA5918L, 0xFF7747A0L)[get(UiOption.ACCENT)]?.toLong()
     val radius: Int? get() = listOf(null, 12, 20, 28)[get(UiOption.CORNERS)]
@@ -45,10 +77,11 @@ internal data class UiCustomization(private val choices: Map<String, Int> = empt
         fun decode(spec: String): UiCustomization {
             val choices = spec.split(',').mapNotNull { item ->
                 val key = item.substringBefore(':')
-                val option = UiOption.entries.firstOrNull { it.name == key } ?: return@mapNotNull null
-                val value = item.substringAfter(':', "").toIntOrNull()
-                    ?.takeIf { it in 1 until option.choices.size } ?: return@mapNotNull null
-                key to value
+                val value = item.substringAfter(':', "").toIntOrNull() ?: return@mapNotNull null
+                val option = UiOption.entries.firstOrNull { it.name == key }
+                val isColor = AppColorRole.entries.any { "HEX_${it.name}" == key }
+                if ((option != null && value in 1 until option.choices.size) || (isColor && value in 0..0xFFFFFF)) key to value
+                else null
             }.toMap()
             return UiCustomization(choices)
         }
