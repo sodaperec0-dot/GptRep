@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.data.model.LessonScheduleItem
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.util.roomLabel
 import androidx.compose.foundation.BorderStroke
@@ -28,6 +29,26 @@ import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.ui.theme.*
 
 @Composable
+internal fun LessonReplacementBadge(lesson: LessonScheduleItem, modifier: Modifier = Modifier) {
+    if (!lesson.isReplacement || lesson.isCanceled) return
+    val orange = Color(0xFFFF9A2F)
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = Color(0xFF391D09),
+        contentColor = orange,
+        border = BorderStroke(1.dp, orange)
+    ) {
+        Text(
+            "Замена",
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
 internal fun MeshSectionTitle(title: String, action: String, onAction: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -42,7 +63,7 @@ internal fun MeshDailyHero(
     upcoming: ru.mesh.expressive.util.UpcomingLesson?,
     homeworkCount: Int,
     onSchedule: () -> Unit,
-    onLesson: (ru.mesh.expressive.data.model.LessonScheduleItem) -> Unit
+    onLesson: (LessonScheduleItem) -> Unit
 ) {
     val color = MaterialTheme.colorScheme
     Surface(shape = MaterialTheme.shapes.extraLarge, color = color.primaryContainer, modifier = Modifier.fillMaxWidth()) {
@@ -55,6 +76,7 @@ internal fun MeshDailyHero(
             } else {
                 Text(upcoming.label, style = MaterialTheme.typography.labelLarge)
                 Text(lesson.subject, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                LessonReplacementBadge(lesson)
                 val timing = listOf(lesson.startTime, lesson.endTime).filter(String::isNotBlank).joinToString("–")
                 Text(listOf(timing, lesson.roomLabel()).filter(String::isNotBlank).joinToString(" · "),
                     style = MaterialTheme.typography.bodyLarge)

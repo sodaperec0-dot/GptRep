@@ -242,7 +242,8 @@ object DemoMockDataProvider {
             endTime = "10:15",
             room = "Каб. 210",
             teacherName = "Петров С.В.",
-            homework = "Параграф 14, вопросы 1-5"
+            homework = "Параграф 14, вопросы 1-5",
+            isReplacement = true
         ),
         LessonScheduleItem(
             id = "demo_3",
@@ -1231,6 +1232,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                             teacherName = if (teacherFormatted.isNotBlank()) teacherFormatted else "Учитель",
                             isOngoing = false,
                             isCanceled = ev.cancelled == true || ev.isMissedLesson == true,
+                            isReplacement = ev.isReplacement,
                             mark = markVal,
                             rawMark = rawMarkStr,
                             isPoint = isPt,
@@ -2315,7 +2317,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                 endTime = lesson.endTime,
                 room = lesson.room,
                 teacherName = lesson.teacherName,
-                isCanceled = index == 3
+                isCanceled = index == 3,
+                isReplacement = index == 0
             )
         }
         _weekSchedule.value = mapOf(today.toString() to lessonsToday, tomorrow.toString() to lessonsTomorrow)
@@ -4523,6 +4526,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                         teacherName = if (teacherFormatted.isNotBlank()) teacherFormatted else "Учитель",
                         isOngoing = false,
                         isCanceled = ev.cancelled == true || ev.isMissedLesson == true,
+                        isReplacement = ev.isReplacement,
                         mark = markVal,
                         rawMark = rawMarkStr,
                         isPoint = isPt,

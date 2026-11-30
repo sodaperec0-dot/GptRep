@@ -464,6 +464,7 @@ fun DetailedLessonCard(
                     }
                 }
 
+                LessonReplacementBadge(lesson, Modifier.padding(top = 6.dp))
                 if (!lesson.homework.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -590,6 +591,7 @@ fun DetailedLessonCard(
                     }
                 }
 
+                LessonReplacementBadge(lesson, Modifier.padding(top = 8.dp))
                 if (!lesson.homework.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(
