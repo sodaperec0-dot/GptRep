@@ -6,17 +6,16 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import ru.mesh.expressive.data.local.SessionManager
 
 class MeshApplication : Application() {
-
     override fun onCreate() {
         super.onCreate()
         appContext = applicationContext
-        if (SessionManager(this).bypassVpnForNetwork) {
-            bindPhysicalNetwork(this)
-        }
+        if (SessionManager(this).bypassVpnForNetwork) bindPhysicalNetwork(this)
     }
 
     companion object {
@@ -24,82 +23,80 @@ class MeshApplication : Application() {
         var appContext: Context? = null
             private set
 
-        @Volatile
-        private var activeCallback: ConnectivityManager.NetworkCallback? = null
-
-        private fun safeBindProcessToNetwork(cm: ConnectivityManager, network: Network?): Boolean {
-            return try {
-                val bound = cm.bindProcessToNetwork(network)
-                if (!bound) {
-                    Log.w("MeshApp", "bindProcessToNetwork($network) returned false")
-                }
-                bound
-            } catch (t: Throwable) {
-                Log.w("MeshApp", "bindProcessToNetwork($network) failed", t)
-                false
-            }
-        }
+        // Both setting changes and callback reconciliation run on the main looper.
+        private var monitor: PhysicalNetworkMonitor? = null
 
         fun bindPhysicalNetwork(context: Context) {
+            if (monitor != null) return
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val newMonitor = PhysicalNetworkMonitor(cm)
             try {
-                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-
-                val physicalNetwork = cm.allNetworks.firstOrNull { net ->
-                    val caps = cm.getNetworkCapabilities(net) ?: return@firstOrNull false
-                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                }
-
-                if (physicalNetwork != null && safeBindProcessToNetwork(cm, physicalNetwork)) {
-                    Log.i("MeshApp", "Process bound to direct physical network: $physicalNetwork")
-                }
-
-                if (activeCallback != null) return
-
-                val request = NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    .build()
-
-                val callback = object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) {
-                        if (safeBindProcessToNetwork(cm, network)) {
-                            Log.i("MeshApp", "Switched process binding to physical network: $network")
-                        }
-                    }
-
-                    override fun onLost(network: Network) {
-                        try {
-                            val fallback = cm.allNetworks.firstOrNull { net ->
-                                val caps = cm.getNetworkCapabilities(net) ?: return@firstOrNull false
-                                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                            }
-                            safeBindProcessToNetwork(cm, fallback)
-                        } catch (e: Exception) {
-                            Log.w("MeshApp", "Failed fallback network bind", e)
-                        }
-                    }
-                }
-                activeCallback = callback
-                cm.registerNetworkCallback(request, callback)
-            } catch (e: Exception) {
-                Log.w("MeshApp", "Error binding to physical network", e)
+                monitor = newMonitor
+                newMonitor.start()
+            } catch (error: RuntimeException) {
+                unbindPhysicalNetwork(context)
+                Log.w("MeshApp", "Could not monitor VPN routing", error)
             }
         }
 
         fun unbindPhysicalNetwork(context: Context) {
-            try {
-                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-                activeCallback?.let {
-                    runCatching { cm.unregisterNetworkCallback(it) }
-                    activeCallback = null
-                }
-                safeBindProcessToNetwork(cm, null)
-                Log.i("MeshApp", "Unbound process from physical network (VPN allowed)")
-            } catch (e: Exception) {
-                Log.w("MeshApp", "Error unbinding physical network", e)
-            }
+            monitor?.stop()
+            monitor = null
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            if (cm.boundNetworkForProcess != null) cm.bindProcessToNetwork(null)
         }
     }
 }
+
+private class PhysicalNetworkMonitor(private val cm: ConnectivityManager) {
+    private val handler = Handler(Looper.getMainLooper())
+    private var active = false
+    private val reconcile = Runnable { if (active) updateBinding() }
+
+    private inner class Changes : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = changed()
+        override fun onLost(network: Network) = changed()
+        private fun changed() {
+            handler.removeCallbacks(reconcile)
+            handler.post(reconcile)
+        }
+    }
+
+    private val physical = Changes()
+    private val default = Changes()
+
+    fun start() {
+        active = true
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        cm.registerNetworkCallback(request, physical, handler)
+        cm.registerDefaultNetworkCallback(default, handler)
+        updateBinding()
+    }
+
+    fun stop() {
+        active = false
+        handler.removeCallbacks(reconcile)
+        listOf(physical, default).forEach { runCatching { cm.unregisterNetworkCallback(it) } }
+    }
+
+    private fun updateBinding() {
+        val vpn = cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        // Let Android handle Wi-Fi, Ethernet and cellular handovers unless a VPN is actually active.
+        val target = if (vpn) cm.allNetworks.mapNotNull { network ->
+            val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) return@mapNotNull null
+            val rank = directNetworkRank(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+            network to rank
+        }.maxByOrNull { it.second }?.first else null
+        if (cm.boundNetworkForProcess != target && !cm.bindProcessToNetwork(target)) cm.bindProcessToNetwork(null)
+    }
+}
+
+internal fun directNetworkRank(validated: Boolean, local: Boolean): Int =
+    (if (validated) 2 else 0) + (if (local) 1 else 0)

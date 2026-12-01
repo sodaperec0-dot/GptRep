@@ -7,6 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import ru.mesh.expressive.BuildConfig
 import java.net.HttpURLConnection
+import ru.mesh.expressive.util.FileTransfer
+import ru.mesh.expressive.util.HttpStatusException
+import java.io.IOException
 import java.net.URL
 import java.time.LocalDate
 
@@ -22,6 +25,7 @@ data class GitHubReleaseInfo(
 class GitHubUpdateManager {
 
     companion object {
+        private val transfer = FileTransfer()
         private const val GITHUB_REPO = "sodaperec0-dot/GptRep"
         const val RELEASES_URL = "https://github.com/$GITHUB_REPO/releases"
     }
@@ -31,7 +35,13 @@ class GitHubUpdateManager {
     }
 
     suspend fun latestRelease(): GitHubReleaseInfo = withContext(Dispatchers.IO) {
-        checkNotNull(parseRelease(JSONObject(fetchReleases("/latest")))) { "Invalid latest release" }
+        try {
+            checkNotNull(parseRelease(JSONObject(fetchReleases("/latest")))) { "Invalid latest release" }
+        } catch (failure: IOException) {
+            // The unauthenticated API quota is shared by everyone behind the same public IP.
+            if (failure is HttpStatusException && failure.status !in setOf(403, 429) && failure.status < 500) throw failure
+            latestFromWebsite()
+        }
     }
 
     suspend fun releaseHistory(): List<GitHubReleaseInfo> = withContext(Dispatchers.IO) {
@@ -48,11 +58,42 @@ class GitHubUpdateManager {
             setRequestProperty("Accept", "application/vnd.github+json")
         }
         try {
-            check(connection.responseCode in 200..299) { "GitHub HTTP ${connection.responseCode}" }
+            if (connection.responseCode !in 200..299) throw HttpStatusException(connection.responseCode)
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun latestFromWebsite(): GitHubReleaseInfo {
+        val connection = (URL("$RELEASES_URL/latest").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            requestMethod = "HEAD"
+            connectTimeout = 8000
+            readTimeout = 8000
+        }
+        val tag = try {
+            if (connection.responseCode !in 300..399) throw IOException("GitHub: нет ссылки на релиз")
+            officialReleaseTag(connection.getHeaderField("Location")) ?: throw IOException("Некорректный адрес релиза")
+        } finally {
+            connection.disconnect()
+        }
+        val apk = "$RELEASES_URL/download/$tag/mesh-expressive.apk"
+        val probe = (URL(apk).openConnection() as HttpURLConnection).apply {
+            requestMethod = "HEAD"
+            connectTimeout = 8000
+            readTimeout = 8000
+        }
+        val hasApk = try {
+            when (val code = probe.responseCode) {
+                in 200..299 -> true
+                404 -> false
+                else -> throw HttpStatusException(code)
+            }
+        } finally {
+            probe.disconnect()
+        }
+        return GitHubReleaseInfo(tag, "ReMesh ${tag.removePrefix("v")}", "", "$RELEASES_URL/tag/$tag", apk.takeIf { hasApk })
     }
 
     private fun parseRelease(json: JSONObject): GitHubReleaseInfo? {
@@ -81,45 +122,17 @@ class GitHubUpdateManager {
         onProgress: (Float) -> Unit
     ): Result<java.io.File> = withContext(Dispatchers.IO) {
         try {
-            val client = okhttp3.OkHttpClient.Builder()
-                .followRedirects(true)
-                .followSslRedirects(true)
-                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                .build()
-            val req = okhttp3.Request.Builder()
-                .url(downloadUrl)
-                .addHeader("User-Agent", "MeshExpressive-Android")
-                .build()
-            val resp = client.newCall(req).execute()
-            if (!resp.isSuccessful) {
-                return@withContext Result.failure(IllegalStateException("HTTP ${resp.code}"))
-            }
-            val body = resp.body ?: return@withContext Result.failure(IllegalStateException("Пустой ответ"))
-            val totalBytes = body.contentLength()
-            val safeTag = tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val outFile = java.io.File(context.cacheDir, "mesh_update_$safeTag.apk")
-            if (outFile.exists()) outFile.delete()
-
-            body.byteStream().use { input ->
-                outFile.outputStream().use { output: java.io.FileOutputStream ->
-                    val buf = ByteArray(16 * 1024)
-                    var downloaded = 0L
-                    var read: Int
-                    while (input.read(buf).also { read = it } != -1) {
-                        output.write(buf, 0, read)
-                        downloaded += read
-                        if (totalBytes > 0L) {
-                            onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
-                        }
-                    }
-                    output.flush()
-                }
-            }
-            onProgress(1f)
+            require(releaseVersionParts(tagName) != null && downloadUrl == "$RELEASES_URL/download/$tagName/mesh-expressive.apk")
+            val request = okhttp3.Request.Builder().url(downloadUrl).header("User-Agent", "ReMesh-Android").build()
+            val outFile = transfer.download(request, { java.io.File(context.cacheDir, "mesh_update_$tagName.apk") }, onProgress)
             Result.success(outFile)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+}
+
+internal fun officialReleaseTag(location: String?): String? {
+    val prefix = "${GitHubUpdateManager.RELEASES_URL}/tag/"
+    return location?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { releaseVersionParts(it) != null && it == it.trim() }
 }

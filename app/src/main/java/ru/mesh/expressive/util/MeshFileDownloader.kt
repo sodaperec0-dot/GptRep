@@ -12,14 +12,11 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import ru.mesh.expressive.data.local.SessionManager
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
-import java.util.concurrent.TimeUnit
 
 sealed class DownloadResult {
     data class Success(val uri: Uri, val fileName: String, val mimeType: String) : DownloadResult()
@@ -28,12 +25,7 @@ sealed class DownloadResult {
 
 object MeshFileDownloader {
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val transfer = FileTransfer()
 
     fun getMimeType(fileName: String): String {
         val extension = fileName.substringAfterLast('.', "").lowercase()
@@ -120,47 +112,36 @@ object MeshFileDownloader {
                 requestBuilder.addHeader("client-type", "diary-mobile")
             }
 
-            val response = httpClient.newCall(requestBuilder.build()).execute()
-            if (!response.isSuccessful) {
-                return@withContext DownloadResult.Error("Сервер вернул ошибку: ${response.code}")
-            }
-
-            val responseBody = response.body ?: return@withContext DownloadResult.Error("Тело ответа пустое")
-
-            // Извлечение имени файла из Content-Disposition или URL
-            var resolvedName = suggestedFileName.trim()
-            val disposition = response.header("Content-Disposition")
-            if (disposition != null) {
-                val utf8Match = Regex("filename\\*=UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(disposition)
-                if (utf8Match != null) {
-                    resolvedName = java.net.URLDecoder.decode(utf8Match.groupValues[1], "UTF-8")
-                } else {
-                    val plainMatch = Regex("filename=\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(disposition)
-                    if (plainMatch != null) {
-                        resolvedName = plainMatch.groupValues[1]
+            val localFile = transfer.download(requestBuilder.build(), destination = { response ->
+                // Извлечение имени файла из Content-Disposition или URL
+                var resolvedName = suggestedFileName.trim()
+                val disposition = response.header("Content-Disposition")
+                if (disposition != null) {
+                    val utf8Match = Regex("filename\\*=UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(disposition)
+                    if (utf8Match != null) {
+                        resolvedName = java.net.URLDecoder.decode(utf8Match.groupValues[1], "UTF-8")
+                    } else {
+                        val plainMatch = Regex("filename=\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(disposition)
+                        if (plainMatch != null) {
+                            resolvedName = plainMatch.groupValues[1]
+                        }
                     }
                 }
-            }
 
-            if (resolvedName.isBlank() || resolvedName == "Файл") {
-                val pathSegment = Uri.parse(fullUrl).lastPathSegment
-                if (!pathSegment.isNullOrBlank()) {
-                    resolvedName = pathSegment
+                if (resolvedName.isBlank() || resolvedName == "Файл") {
+                    val pathSegment = Uri.parse(fullUrl).lastPathSegment
+                    if (!pathSegment.isNullOrBlank()) {
+                        resolvedName = pathSegment
+                    }
                 }
-            }
-            if (resolvedName.isBlank()) {
-                resolvedName = "mesh_file_${System.currentTimeMillis()}"
-            }
+                if (resolvedName.isBlank()) {
+                    resolvedName = "mesh_file_${System.currentTimeMillis()}"
+                }
 
+                getAttachmentFile(context, resolvedName.takeUnless { it == "." || it == ".." || it == ".pending" } ?: "mesh_file")
+            })
+            val resolvedName = localFile.name
             val mimeType = getMimeType(resolvedName)
-
-            // 1. Сохраняем в локальную директорию приложения
-            val localFile = getAttachmentFile(context, resolvedName)
-            responseBody.byteStream().use { input ->
-                FileOutputStream(localFile).use { output ->
-                    input.copyTo(output)
-                }
-            }
 
             // 2. Также дублируем в системные Загрузки (MediaStore / Public Downloads)
             try {
