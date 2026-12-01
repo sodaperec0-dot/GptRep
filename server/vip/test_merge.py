@@ -24,32 +24,32 @@ class MergeTest(unittest.TestCase):
         return self.call('admin',self.owner,id='222222222222',action='grant',plan=plan,days=30)
     def test_production_schema_migration(self):
         for _ in range(2):
-            code,info=self.call('me',self.user);self.assertEqual(code,200);self.assertEqual(info['id'],'222222222222');self.assertEqual(info['plan'],'pro');self.assertEqual(info['expires'],self.expiry);self.assertEqual(info['period_remaining'],900000-2*8208)
-            self.assertEqual(self.call('assist',self.user,'GET')[1]['period_remaining'],info['period_remaining'])
+            code,info=self.call('me',self.user);self.assertEqual(code,200);self.assertEqual(info['id'],'222222222222');self.assertEqual(info['plan'],'pro');self.assertEqual(info['expires'],self.expiry);self.assertEqual(info['daily_remaining'],28000-2*8208)
+            self.assertEqual(self.call('assist',self.user,'GET')[1]['daily_remaining'],info['daily_remaining'])
             self.assertEqual(self.call('me',self.owner)[1]['role'],'owner')
             self.assertEqual(self.call('assist',self.free,'GET')[0],403)
-            self.assertEqual(self.call('assist',self.beta,'GET')[1]['daily_remaining'],17)
+            self.assertEqual(self.call('assist',self.beta,'GET')[1]['daily_remaining'],0)
         with service.closing(service.database()) as db:
             self.assertEqual(db.execute('SELECT action FROM audit').fetchall(),[('old audit',)])
     def test_grant_new_balance_both_models(self):
-        code,info=self.grant('ultra');self.assertEqual(code,200);self.assertEqual(info['period_remaining'],2200000)
+        code,info=self.grant('ultra');self.assertEqual(code,200);self.assertEqual(info['daily_remaining'],68000)
         self.assertEqual(service.reserve(self.user,'deepseek-flash',400)[0],200)
-        self.assertEqual(self.call('me',self.user)[1]['period_remaining'],2199900)
+        self.assertEqual(self.call('me',self.user)[1]['daily_remaining'],67900)
         self.assertEqual(service.reserve(self.user,'deepseek-v4-pro',400)[0],200)
-        self.assertEqual(self.call('me',self.user)[1]['period_remaining'],2199800)
+        self.assertEqual(self.call('me',self.user)[1]['daily_remaining'],67800)
     def test_inflight_old_reserve_cannot_refund_new_grant(self):
-        _,_,reservation=service.reserve(self.user,service.MODEL,40000)
+        _,_,reservation=service.reserve(self.user,service.MODEL,4000)
         self.grant();service.reserve(self.user,service.MODEL,4000)
         service.settle(self.user,reservation,{'prompt_tokens':1,'completion_tokens':1})
-        self.assertEqual(self.call('me',self.user)[1]['period_remaining'],899000)
+        self.assertEqual(self.call('me',self.user)[1]['daily_remaining'],27000)
     def test_revoke_and_renew(self):
         self.grant();self.assertEqual(self.call('admin',self.owner,id='222222222222',action='revoke')[0],200)
         self.assertEqual(self.call('assist',self.user,'GET')[0],403);self.assertEqual(self.call('me',self.user)[1]['plan'],'none')
-        self.grant('ultra');self.assertEqual(self.call('assist',self.user,'GET')[1]['period_remaining'],2200000)
+        self.grant('ultra');self.assertEqual(self.call('assist',self.user,'GET')[1]['daily_remaining'],68000)
     def test_unauthorized_paths(self):
         for path,method in [('assist','GET'),('assist','POST'),('me','POST'),('admin','POST')]:self.assertEqual(self.call(path,method=method)[0],403)
     def test_new_registration_no_paid_access(self):
         code,member=self.call('register');self.assertEqual(code,200);self.assertEqual(member['plan'],'none');self.assertEqual(self.call('assist',member['credential'],'GET')[0],403)
     def test_legacy_arbitrary_limit_cannot_override_plan(self):
         code,info=self.call('admin',self.owner,id='222222222222',action='grant',plan='pro',days=30,daily_limit=999999999)
-        self.assertEqual(code,200);self.assertEqual(info['daily_limit'],90000)
+        self.assertEqual(code,200);self.assertEqual(info['daily_limit'],28000)

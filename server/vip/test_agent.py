@@ -20,9 +20,9 @@ class AgentTests(unittest.TestCase):
             return code,data,payload
     def tool(self,name,args):return {'type':'function','id':'call_1','function':{'name':name,'arguments':json.dumps(args)}}
     def test_proposal_and_charge(self):
-        code,d,p=self.call(self.diary,[self.tool('set_homework_done',{'target':'H1','done':True})]);self.assertEqual(code,200);self.assertEqual(d['action'],{'name':'set_homework_done','target':'H1','done':True});self.assertEqual(d['quota']['period_remaining'],899550);self.assertIn('tools',p);self.assertIn('Математика',p['messages'][-1]['content'])
+        code,d,p=self.call(self.diary,[self.tool('set_homework_done',{'target':'H1','done':True})]);self.assertEqual(code,200);self.assertEqual(d['action'],{'name':'set_homework_done','target':'H1','done':True});self.assertEqual(d['quota']['daily_remaining'],27550);self.assertIn('tools',p);self.assertIn('Математика',p['messages'][-1]['content'])
     def test_flash_charge(self):
-        code,d,p=self.call(self.diary,[self.tool('set_homework_done',{'target':'H1','done':True})],model='deepseek-flash');self.assertEqual(code,200);self.assertEqual(d['quota']['period_remaining'],899875)
+        code,d,p=self.call(self.diary,[self.tool('set_homework_done',{'target':'H1','done':True})],model='deepseek-flash');self.assertEqual(code,200);self.assertEqual(d['quota']['daily_remaining'],27875)
     def test_unknown_target_rejected(self):
         code,d,_=self.call(self.diary,[self.tool('set_homework_done',{'target':'H2','done':True})]);self.assertEqual(code,502);self.assertNotIn('action',d)
     def test_no_tools_without_consent_snapshot(self):
@@ -36,7 +36,7 @@ class AgentTests(unittest.TestCase):
     def test_read_only(self):
         d=dict(self.diary,kind='schedule',rows=[{'text':'Математика'}]);code,r,p=self.call(d,None,'Урок');self.assertEqual(code,200);self.assertNotIn('tools',p)
     def test_invalid_snapshot_before_reserve(self):
-        d=dict(self.diary,rows=[{'id':'H1','text':'x'*7000}]);code,r,p=self.call(d,None,'Ответ');self.assertEqual(code,400);self.assertIsNone(p);self.assertEqual(self.q.status()['period_remaining'],900000)
+        d=dict(self.diary,rows=[{'id':'H1','text':'x'*7000}]);code,r,p=self.call(d,None,'Ответ');self.assertEqual(code,400);self.assertIsNone(p);self.assertEqual(self.q.status()['daily_remaining'],28000)
     def test_valid_reminder(self):
         code,d,_=self.call(self.diary,[self.tool('set_reminder',{'target':'H1','when':'2026-12-02T08:00'})]);self.assertEqual(code,200);self.assertEqual(d['action']['when'],'2026-12-02T08:00')
     def test_bad_reminder(self):

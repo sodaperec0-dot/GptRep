@@ -22,6 +22,7 @@ internal fun AdministrationScreen(session: SessionManager, self: VipMember, refr
     var id by remember { mutableStateOf("") }
     var member by remember { mutableStateOf<VipMember?>(null) }
     var plan by remember { mutableStateOf("pro") }
+    var bonus by remember { mutableStateOf("5000") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<String?>(null) }
@@ -33,7 +34,7 @@ internal fun AdministrationScreen(session: SessionManager, self: VipMember, refr
             try {
                 val freshSelf = VipAccounts.me(session.vipInvite)
                 check(freshSelf.canAdminister) { "Права администратора отозваны." }
-                member = VipAccounts.manage(session.vipInvite, target, action, plan, 30, 20)
+                member = VipAccounts.manage(session.vipInvite, target, action, plan, 30, 20, bonus.toIntOrNull() ?: 0)
                 message = if (action == "lookup") "" else "Изменения сохранены"
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { member = null; message = e.localizedMessage ?: "Ошибка запроса"; refreshRights() }
@@ -44,6 +45,8 @@ internal fun AdministrationScreen(session: SessionManager, self: VipMember, refr
         AlertDialog(onDismissRequest = { confirm = null }, title = { Text("Подтвердите изменение") },
             text = { Text(when (action) {
                 "grant" -> "Выдать ${if (plan == "pro") "Про" else "Ультра"} пользователю $id на 30 дней? Текущий баланс заменится новым."
+                "bonus_tokens" -> "Добавить $bonus токенов до следующего дневного сброса?"
+                "reset_daily" -> "Восстановить дневной остаток до базового лимита?"
                 "revoke" -> "Отозвать подписку у $id?"
                 "make_admin" -> "Разрешить $id выдавать и отзывать подписки?"
                 else -> "Снять права администратора у $id?"
@@ -63,16 +66,22 @@ internal fun AdministrationScreen(session: SessionManager, self: VipMember, refr
         if (message.isNotBlank()) Text(message)
         member?.let { target ->
             Text("${target.id} · ${target.displayRole} · ${target.displayPlan}", style = MaterialTheme.typography.titleMedium)
-            Text(if (target.unit == "remesh_tokens") "Остаток: ${target.dailyRemaining} / ${target.dailyLimit} в сутки, ${target.periodRemaining} / ${target.periodLimit} за период" else "Лимит: ${target.dailyLimit} запросов в сутки")
+            Text("Остаток: ${vipNumber(target.dailyRemaining)} / ${vipNumber(target.dailyLimit)} в сутки")
+            if(target.bonusTokens>0) Text("Дополнительный лимит: ${vipNumber(target.bonusTokens)}")
             Text(if (target.expires > 4102444800L) "Бессрочный доступ · баланс ограничен"
                 else if (target.expires * 1000 <= System.currentTimeMillis()) "Подписка неактивна"
                 else "До ${java.time.Instant.ofEpochSecond(target.expires).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}")
+            if (self.role == "owner" && target.expires > System.currentTimeMillis()/1000 && target.unit == "remesh_tokens") {
+                OutlinedTextField(bonus,{ bonus=it.filter(Char::isDigit).take(7) },singleLine=true,label={Text("Дополнительные токены на сегодня")},modifier=Modifier.fillMaxWidth())
+                OutlinedButton(enabled=!busy && (bonus.toIntOrNull() ?: 0) in 1..1000000,onClick={confirm="bonus_tokens"}){Text("Добавить токены")}
+                OutlinedButton(enabled=!busy,onClick={confirm="reset_daily"}){Text("Восстановить дневной лимит")}
+            }
             if (target.role != "owner" && (self.role == "owner" || target.role == "user")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = plan == "pro", onClick = { plan = "pro" }, label = { Text("Про") })
                     FilterChip(selected = plan == "ultra", onClick = { plan = "ultra" }, label = { Text("Ультра") })
                 }
-                Text(if (plan == "pro") "30 дней · 900 000 токенов · 90 000 в сутки" else "30 дней · 2 200 000 токенов · 220 000 в сутки")
+                Text(if (plan == "pro") "30 дней · 28 000 токенов в сутки" else "30 дней · 68 000 токенов в сутки")
                 Button(enabled = !busy,
                     onClick = { confirm = "grant" }) { Text("Выдать / продлить подписку") }
                 OutlinedButton(enabled = !busy, onClick = { confirm = "revoke" }) { Text("Отозвать подписку") }

@@ -44,6 +44,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.mesh.expressive.data.local.SessionManager
+import ru.mesh.expressive.data.remote.VipAccounts
+import ru.mesh.expressive.data.remote.VipMember
 import ru.mesh.expressive.ui.components.MeshButton
 import ru.mesh.expressive.ui.components.MeshTextButton
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
@@ -63,14 +65,15 @@ private fun inviteUrl(text: String): HttpUrl? = text.trim().toHttpUrlOrNull()?.t
     it.isHttps && it.encodedPath == "/" && it.query == null && it.username.isEmpty() && it.password.isEmpty() &&
         it.fragment.orEmpty().matches(Regex("[A-Za-z0-9_-]{43}"))
 }
-private data class VipQuota(val plan: String, val model: String, val daily: Int, val dailyLimit: Int, val period: Int?, val periodLimit: Int?, val expires: Long, val unit: String, val models: List<String>, val agentVersion: Int) {
+private data class VipQuota(val plan: String, val model: String, val daily: Int, val dailyLimit: Int, val period: Int?, val periodLimit: Int?, val expires: Long, val unit: String, val models: List<String>, val agentVersion: Int,
+    val apiVersion: Int, val resetAt: Long, val bonus: Int, val baseDaily: Int) {
     val label: String get() = when (plan) { "pro" -> "Pro"; "ultra" -> "Ultra"; else -> "Бета" }
     val available: Boolean get() = daily > 0 && (period == null || period > 0)
     val unitLabel: String get() = if (unit == "remesh_tokens") "токенов ReMesh" else "сообщений"
     companion object {
         fun read(j: JSONObject): VipQuota = VipQuota(j.getString("plan"),j.getString("model"),j.getInt("daily_remaining"),j.getInt("daily_limit"),
             if (j.isNull("period_remaining")) null else j.getInt("period_remaining"), if (j.isNull("period_limit")) null else j.getInt("period_limit"), j.getLong("expires"), j.optString("unit", "messages"),
-            j.optJSONArray("models")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: listOf(j.getString("model")),j.optInt("agent_version",0))
+            j.optJSONArray("models")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: listOf(j.getString("model")),j.optInt("agent_version",0), j.optInt("api_version",1), j.optLong("reset_at",0), j.optInt("bonus_tokens",0), j.optInt("base_daily_limit",j.getInt("daily_limit")))
     }
 }
 private data class VipReply(val code: Int, val data: JSONObject)
@@ -116,6 +119,10 @@ private class VipHistoryStore(context: Context, private val key: String) {
     fun save(chats: List<VipChat>) { prefs.edit().putString(key,gson.toJson(chats)).apply() }
     fun loadModel(): String = prefs.getString("${key}_model", VIP_PRO) ?: VIP_PRO
     fun saveModel(model: String) { prefs.edit().putString("${key}_model", model).apply() }
+    fun prompt(): String = prefs.getString("${key}_prompt", "").orEmpty()
+    fun savePrompt(value: String) { check(prefs.edit().putString("${key}_prompt",value).commit()) }
+    fun permission(origin: String, name: String): Boolean = prefs.getBoolean("${key}_${origin}_$name",false)
+    fun savePermission(origin: String, name: String, value: Boolean) { check(prefs.edit().putBoolean("${key}_${origin}_$name",value).commit()) }
 }
 
 @Composable
@@ -140,6 +147,17 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
     var invite by remember { mutableStateOf(session.vipInvite) }
     var connected by remember { mutableStateOf(inviteUrl(session.vipInvite)) }
     var quota by remember { mutableStateOf<VipQuota?>(null) }
+    var account by remember { mutableStateOf<VipMember?>(null) }
+    var customPrompt by remember(store) { mutableStateOf(runCatching { store?.prompt().orEmpty() }.getOrDefault("")) }
+    var permissionDialog by remember { mutableStateOf(false) }
+    val permissionKey = remember(connected) {
+        connected?.takeIf { it.host == "diktan.ru" && it.port == 443 }?.fragment?.let { token ->
+            java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
+        }.orEmpty()
+    }
+    var autoRead by remember(store,permissionKey) { mutableStateOf(permissionKey.isNotBlank() && runCatching { store?.permission(permissionKey,"read") == true }.getOrDefault(false)) }
+    var autoWrite by remember(store,permissionKey) { mutableStateOf(permissionKey.isNotBlank() && runCatching { store?.permission(permissionKey,"write") == true }.getOrDefault(false)) }
+    var useDiary by remember { mutableStateOf(true) }
     var selectedModel by remember { mutableStateOf(runCatching { store?.loadModel() }.getOrNull() ?: VIP_PRO) }
     fun acceptQuota(next: VipQuota) {
         quota = next
@@ -158,9 +176,8 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
     var diaryKind by remember { mutableStateOf<VipDiaryKind?>(null) }
     var diaryMenu by remember { mutableStateOf(false) }
     var previewSnapshot by remember { mutableStateOf<VipDiarySnapshot?>(null) }
-    var pendingAction by remember { mutableStateOf<Pair<String,VipDiaryAction>?>(null) }
+    var pendingAction by remember { mutableStateOf<Pair<String,List<VipDiaryAction>>?>(null) }
     val agentAvailable = viewModel != null && profileScope != null && quota?.agentVersion == 1 && connected?.host == "diktan.ru" && connected?.port == 443
-    var historyOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(connected == null) }
     var search by remember { mutableStateOf("") }
     var deleteId by remember { mutableStateOf<String?>(null) }
@@ -175,11 +192,18 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
     }
     fun refresh(origin: HttpUrl) {
         busy = true; error = ""
+        account = null
         scope.launch {
             try {
                 val r = vipRequest(origin)
+                if (origin.host == "diktan.ru" && origin.port == 443) {
+                    try { account = VipAccounts.me(origin.toString()) } catch (e: CancellationException) { throw e } catch (_: Exception) { account = null }
+                }
                 if (r.code == 200) {
                     acceptQuota(VipQuota.read(r.data)); connected = origin; session.vipInvite = origin.toString(); settingsOpen = false
+                } else if(r.code==403 && account!=null) {
+                    quota=null; connected=origin; session.vipInvite=origin.toString(); settingsOpen=true
+                    error="Аккаунт подключён. Для чата нужна действующая подписка."
                 } else { quota = null; error = vipError(r.code) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { quota = null; error = "Не удалось проверить подписку. Проверь подключение." }
@@ -187,6 +211,34 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
         }
     }
     LaunchedEffect(Unit) { connected?.let { refresh(it) } }
+    // Refresh when the drawer opens, not by guessing a balance from the client clock.
+    LaunchedEffect(drawer.isOpen) {
+        if (drawer.isOpen && !busy) {
+            val origin = connected
+            if (origin != null) try {
+                val r = vipRequest(origin)
+                if(!busy && connected == origin) {
+                    if(r.code==200) acceptQuota(VipQuota.read(r.data))
+                    else if(r.code==403) { quota=null; error=vipError(r.code) }
+                }
+            } catch(e: CancellationException) { throw e } catch(_: Exception) { }
+        }
+    }
+    LaunchedEffect(quota?.resetAt,connected) {
+        val reset=quota?.resetAt ?: 0L
+        val origin=connected
+        if(reset>0L && origin!=null) {
+            kotlinx.coroutines.delay((reset*1000-System.currentTimeMillis()).coerceAtLeast(0L)+1000L)
+            while(busy) kotlinx.coroutines.delay(500L)
+            try {
+                val r=vipRequest(origin)
+                if(!busy && connected==origin) {
+                    if(r.code==200) acceptQuota(VipQuota.read(r.data))
+                    else if(r.code==403) { quota=null;error=vipError(r.code) }
+                }
+            } catch(e: CancellationException) { throw e } catch(_: Exception) { }
+        }
+    }
     LaunchedEffect(active, messages.size, pending) {
         if (messages.isNotEmpty() || pending != null) listState.animateScrollToItem(
             (messages.size + if (pending != null) 1 else -1).coerceAtLeast(0))
@@ -207,7 +259,7 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
     }
     fun send(snapshot: VipDiarySnapshot? = null, previous: List<VipMessage> = messages, replacement: String? = null) {
         val origin = connected ?: return
-        if (busy || quota?.available != true || (replacement ?: draft).isBlank() || (replacement ?: draft).trim().vipBytes() > VIP_QUESTION_BYTES) return
+        if (busy || pendingAction != null || quota?.available != true || (replacement ?: draft).isBlank() || (replacement ?: draft).trim().vipBytes() > VIP_QUESTION_BYTES) return
         if (snapshot != null && (!agentAvailable || session.vipHistoryScope != snapshot.profile)) {
             error = "Профиль или доступ изменился. Запроси данные заново."; return
         }
@@ -216,7 +268,11 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
         vipContext(previous,question,allowDiary=snapshot!=null).forEach { history.put(JSONObject().put("role",it.role).put("content",it.content)) }
         val body = JSONObject().put("question",question).put("history",history)
         if (quota?.unit == "remesh_tokens") body.put("model", selectedModel)
-        if (snapshot != null) body.put("diary",snapshot.json())
+        if (snapshot != null) {
+            body.put("diary",snapshot.json())
+            if(snapshot.kind==VipDiaryKind.OVERVIEW && quota?.apiVersion==2) body.put("auto_diary",true)
+        }
+        if (quota?.apiVersion == 2 && origin.host == "diktan.ru" && origin.port == 443 && customPrompt.isNotBlank()) body.put("custom_prompt",customPrompt)
         diaryKind = null; previewSnapshot = null
         pending = question; pendingDiary = snapshot != null; draft = ""; editIndex = null; error = ""; busy = true
         generation = scope.launch {
@@ -230,15 +286,28 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                     if(session.vipHistoryScope!=profileScope) {
                         error="Профиль изменился. Ответ не сохранён.";return@launch
                     }
-                    val actionRaw=r.data.optJSONObject("action")
-                    val action=if(actionRaw!=null && snapshot!=null) vipDiaryAction(actionRaw,snapshot) else null
-                    val recorded=when {
-                        action!=null -> "Предложено действие (ещё не выполнено):\n${action.preview}"
-                        actionRaw!=null -> "Действие отклонено: не удалось проверить цель или параметры."
+                    val rawBatch = r.data.optJSONArray("actions")
+                    val rawSingle = r.data.optJSONObject("action")
+                    val proposed = rawBatch != null || rawSingle != null
+                    val raws = if (rawBatch != null && rawBatch.length() in 1..4 && rawSingle == null)
+                        (0 until rawBatch.length()).map { rawBatch.optJSONObject(it) }
+                        else if(rawBatch == null && rawSingle != null) listOf(rawSingle) else emptyList()
+                    val actions = if(snapshot == null) emptyList() else raws.mapNotNull { raw -> raw?.let { vipDiaryAction(it,snapshot) } }
+                    val valid = proposed && raws.isNotEmpty() && actions.size == raws.size && actions.map { it.target.target.key }.distinct().size == actions.size
+                    val read = r.data.optJSONArray("read_categories")?.let { a -> (0 until a.length()).mapNotNull { i -> VipDiaryKind.entries.firstOrNull { it.wire==a.optString(i) }?.label }.distinct() }.orEmpty()
+                    val recorded = when {
+                        valid -> "Предложены действия (ещё не выполнены):\n" + actions.joinToString("\n\n") { it.preview }
+                        proposed -> "Действия отклонены: не удалось проверить цели или параметры."
                         else -> answer
                     }
-                    save(vipAppend(chats.map { if(it.id==id) it.copy(messages=previous) else it },id,question,recorded,System.currentTimeMillis(),diary=snapshot!=null))
-                    if(action!=null) pendingAction=id to action
+                    save(vipAppend(chats.map { if(it.id==id) it.copy(messages=previous) else it },id,question,(if(read.isNotEmpty()) "Данные дневника: ${read.joinToString(", ")}\n\n" else "")+recorded,System.currentTimeMillis(),diary=snapshot!=null))
+                    if(valid) {
+                        val vm = viewModel
+                        if (autoRead && autoWrite && replacement==null && permissionKey.isNotBlank() && vm != null && actions.size == 1 && vipCanAutoExecute(vm,question,actions.single())) {
+                            val result = runCatching { vipExecuteDiaryAction(context,vm,actions.single()) }.getOrElse { "Не удалось подтвердить изменение. Проверь дневник." }
+                            if(session.vipHistoryScope==profileScope) save(vipRecordAction(chats,id,result))
+                        } else pendingAction=id to actions
+                    }
                 } else { draft = question; error = vipError(r.code); if(nextQuota==null) quota = null }
             } catch (e: CancellationException) { draft=question; throw e }
             catch (_: Exception) { draft=question; quota=null; error="Связь прервалась. Проверь остаток перед повторной отправкой." }
@@ -246,21 +315,27 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
         }
     }
     fun requestSend() {
-        val kind=diaryKind
+        val kind = diaryKind ?: if(autoRead && useDiary && agentAvailable && quota?.apiVersion == 2) VipDiaryKind.OVERVIEW else null
         if(kind==null) { send(previous=editIndex?.let {messages.take(it)} ?: messages);return }
+        if (kind==VipDiaryKind.OVERVIEW && autoRead) {
+            val snap = viewModel?.let { vipDiarySnapshot(it,kind) }
+            if(snap==null) { error="Не удалось получить данные текущего профиля."; return }
+            send(snap,previous=editIndex?.let {messages.take(it)} ?: messages);return
+        }
         val vm=viewModel
         if(!agentAvailable || vm==null) { error="Режим дневника недоступен. Обнови сервер и проверь приглашение.";return }
         previewSnapshot=vipDiarySnapshot(vm,kind)
         if(previewSnapshot==null) error="Не удалось получить данные текущего профиля."
     }
     fun finishAction(confirmed: Boolean) {
-        val (id,action)=pendingAction ?: return
+        val (id,actions)=pendingAction ?: return
         pendingAction=null
-        val result=if(!confirmed) "Действие отменено пользователем." else if(viewModel==null) "Дневник недоступен." else
-            runCatching { vipExecuteDiaryAction(context,viewModel,action) }.getOrElse { "Не удалось подтвердить выполнение действия. Проверь дневник вручную." }
+        val result=if(!confirmed) "Действия отменены пользователем." else if(viewModel==null) "Дневник недоступен." else
+            actions.joinToString("\n\n") { action -> action.preview + "\n" + runCatching { vipExecuteDiaryAction(context,viewModel,action) }.getOrElse { "Не удалось подтвердить выполнение. Проверь дневник вручную." } }
         if(session.vipHistoryScope==profileScope) save(vipRecordAction(chats,id,result))
     }
     fun newChat() {
+        settingsOpen = false
         active = UUID.randomUUID().toString()
         draft = ""
         editIndex = null
@@ -273,6 +348,7 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
             ModalDrawerSheet {
                 Column(Modifier.fillMaxHeight().widthIn(max=320.dp).padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("ReMesh AI",style=MaterialTheme.typography.headlineSmall)
+                    quota?.let { VipDailyCard(it, compact=true) }
                     MeshButton(onClick={newChat()},enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("+ Новый чат") }
                     OutlinedTextField(search,{search=it},singleLine=true,label={Text("Поиск переписок")},modifier=Modifier.fillMaxWidth())
                     LazyColumn(Modifier.weight(1f)) {
@@ -281,15 +357,25 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                     Text(chat.title,maxLines=2,overflow=TextOverflow.Ellipsis)
                                     Row {
-                                        TextButton(enabled=!busy,onClick={renameId=chat.id;renameText=chat.title}){Text("Название")}
-                                        TextButton(enabled=!busy,onClick={deleteId=chat.id}){Text("Удалить")}
+                                        TextButton(colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current),enabled=!busy,onClick={renameId=chat.id;renameText=chat.title}){Text("Название")}
+                                        TextButton(colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current),enabled=!busy,onClick={deleteId=chat.id}){Text("Удалить")}
                                     }
                                 }
                             }
                         }
                         if(chats.isEmpty()) item { Text("Переписки сохраняются на этом устройстве.",Modifier.padding(12.dp)) }
                     }
-                    TextButton(onClick={settingsOpen=true;scope.launch{drawer.close()}}){Text("Подключение и лимиты")}
+                    HorizontalDivider()
+                    Surface(onClick={settingsOpen=true;scope.launch{drawer.close()}},shape=MaterialTheme.shapes.large,color=colors.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Surface(shape=RoundedCornerShape(50),color=colors.primaryContainer,modifier=Modifier.size(40.dp)) { Box(contentAlignment=Alignment.Center) { Text("R",fontWeight=FontWeight.Bold) } }
+                            Column(Modifier.weight(1f)) {
+                                Text("Аккаунт ReMesh",style=MaterialTheme.typography.titleSmall)
+                                Text(account?.let { "${it.displayRole} · ${it.displayPlan}" } ?: (quota?.label ?: "Настройки"),style=MaterialTheme.typography.labelSmall,color=colors.onSurfaceVariant)
+                            }
+                            Text("›",style=MaterialTheme.typography.titleLarge)
+                        }
+                    }
                 }
             }
         }) {
@@ -326,15 +412,34 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                     if(error.isNotBlank()) Text(error,color=colors.error,modifier=Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall)
                     if(settingsOpen) {
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Text("Подключение",style=MaterialTheme.typography.headlineSmall)
+                            Text("Настройки ReMesh AI",style=MaterialTheme.typography.headlineSmall)
+                            account?.let { member ->
+                                Text("${member.displayRole} · ${member.displayPlan}",style=MaterialTheme.typography.titleMedium)
+                                Text("ID: ${member.id}",style=MaterialTheme.typography.bodySmall)
+                                MeshTextButton(onClick={clipboard.setText(AnnotatedString(member.id))}) { Text("Копировать ID") }
+                            }
+                            quota?.let { VipDailyCard(it, compact=false) }
+                            Text("Пользовательские инструкции",style=MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(customPrompt,{ value -> if(value.vipBytes()<=2000 && !busy) customPrompt=value },enabled=!busy && store!=null,modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6,label={Text("Системный промпт")},placeholder={Text("Например: отвечай кратко и объясняй на примерах")},supportingText={Text("${customPrompt.vipBytes()} / 2000 байт · не меняет права агента")})
+                            MeshTextButton(enabled=!busy && store!=null,onClick={runCatching { store?.savePrompt(customPrompt) }.onFailure { storageWarning=true; error="Не удалось сохранить инструкции." }}){Text("Сохранить инструкции")}
+                            Text("Доступ агента",style=MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)){Text("Автоматически читать дневник");Text("Задания, оценки, расписание, напоминания",style=MaterialTheme.typography.bodySmall)}
+                                Switch(autoRead,enabled=!busy && store!=null && permissionKey.isNotBlank() && quota?.apiVersion==2,onCheckedChange={ enabled ->
+                                    if(enabled) permissionDialog=true else { autoWrite=false;autoRead=false;runCatching { store?.savePermission(permissionKey,"write",false);store?.savePermission(permissionKey,"read",false) }.onFailure { error="Не удалось сохранить отзыв разрешения. Доступ выключен в текущем сеансе." } }
+                                })
+                            }
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)){Text("Быстрые действия");Text("Без повторного подтверждения только однозначные команды",style=MaterialTheme.typography.bodySmall)}
+                                Switch(autoWrite,enabled=!busy && autoRead && store!=null,onCheckedChange={ enabled -> runCatching { store?.savePermission(permissionKey,"write",enabled);autoWrite=enabled }.onFailure { error="Не удалось сохранить разрешение." } })
+                            }
+                            if(autoRead) Text("Доступ можно отключить здесь или на время запроса через меню +. Неоднозначные и пакетные изменения требуют подтверждения.",style=MaterialTheme.typography.bodySmall)
+                            HorizontalDivider()
+                            Text("Подключение",style=MaterialTheme.typography.titleMedium)
                             OutlinedTextField(invite,{invite=it.trim()},modifier=Modifier.fillMaxWidth(),enabled=!busy,singleLine=true,
                                 visualTransformation=PasswordVisualTransformation(),label={Text("Приглашение")})
-                            Text("Вопрос и недавняя история передаются серверу и DeepSeek. Данные дневника — после отдельного согласия.")
-                            quota?.let { q ->
-                                Text("${q.label} · ${vipNumber(q.daily)} из ${vipNumber(q.dailyLimit)} ${q.unitLabel} сегодня")
-                                q.period?.let { Text("${vipNumber(it)} из ${vipNumber(q.periodLimit ?: 0)} за период") }
-                                Text("Обе модели используют общий баланс. Flash расходует его медленнее.")
-                            }
+                            Text("Вопрос и недавняя история передаются серверу и DeepSeek. Данные дневника — в соответствии с выбранным разрешением.")
+                            Text("Обе модели используют общий баланс. Flash расходует его медленнее. Для новых настроек требуется сервер API v2.",style=MaterialTheme.typography.bodySmall)
                             MeshButton(onClick={inviteUrl(invite)?.let { refresh(it) }},enabled=!busy && inviteUrl(invite)!=null){Text("Проверить доступ")}
                             TextButton(onClick={settingsOpen=false}){Text("Вернуться к чату")}
                         }
@@ -347,7 +452,7 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                                         Icon(ReMeshIcons.School,null,Modifier.size(44.dp),tint=colors.primary)
                                         Text("С чего начнём?",style=MaterialTheme.typography.headlineLarge)
                                         Text("Разберём сложную тему или подготовим твой школьный день.",color=colors.onSurfaceVariant)
-                                        listOf("Объясни тему простыми словами","Проверь моё решение","Помоги подготовиться к контрольной").forEach { prompt ->
+                                        listOf("Составь план учёбы на завтра","Что мне нужно сделать сегодня?","По каким предметам нужно улучшить оценки?","Помоги подготовиться к контрольной").forEach { prompt ->
                                             Surface(onClick={draft=prompt},shape=MaterialTheme.shapes.large,color=colors.surfaceContainerLow) {
                                                 Text(prompt,Modifier.fillMaxWidth().padding(16.dp))
                                             }
@@ -364,7 +469,7 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                                             error=""
                                         }){Text("Редактировать")}
                                         else if(index>0 && messages[index-1].role=="user") TextButton(enabled=!busy,onClick={
-                                            if(m.diary) {draft=messages[index-1].content;error="Выбери данные дневника заново в меню +."}
+                                            if(m.diary) {draft=messages[index-1].content;editIndex=index-1;error="Повтори отправку с актуальными данными дневника."}
                                             else send(previous=messages.take(index-1),replacement=messages[index-1].content)
                                         }){Text("Повторить ответ")}
                                     }
@@ -393,8 +498,8 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                                     Text("Редактирование · ответы ниже будут заменены",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
                                     TextButton(onClick={editIndex=null;draft=""}){Text("Отмена")}
                                 }
-                                if(diaryKind!=null) Text("Данные: ${diaryKind!!.label} · проверка перед отправкой",
-                                    Modifier.padding(horizontal=8.dp),style=MaterialTheme.typography.labelSmall)
+                                if(diaryKind!=null) Text("Данные: ${diaryKind!!.label} · проверка перед отправкой",Modifier.padding(horizontal=8.dp),style=MaterialTheme.typography.labelSmall)
+                                else if(autoRead && agentAvailable && quota?.apiVersion==2) Text(if(useDiary) "Агент · автоматический доступ к дневнику" else "Дневник отключён",Modifier.padding(horizontal=8.dp),style=MaterialTheme.typography.labelSmall,color=colors.primary)
                                 TextField(draft,{if(it.length<=6000)draft=it},modifier=Modifier.fillMaxWidth(),maxLines=5,
                                     placeholder={Text("Сообщение ReMesh AI")},enabled=!busy,
                                     colors=TextFieldDefaults.colors(focusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent,
@@ -405,9 +510,10 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                                     Box {
                                         IconButton(onClick={diaryMenu=true},enabled=!busy){Text("+",style=MaterialTheme.typography.headlineSmall)}
                                         DropdownMenu(diaryMenu,{diaryMenu=false}) {
-                                            DropdownMenuItem(text={Text("Без дневника")},onClick={diaryKind=null;diaryMenu=false})
-                                            if(agentAvailable) VipDiaryKind.entries.forEach { kind ->
-                                                DropdownMenuItem(text={Text(kind.label)},onClick={diaryKind=kind;diaryMenu=false})
+                                            DropdownMenuItem(text={Text("Без дневника")},onClick={diaryKind=null;useDiary=false;diaryMenu=false})
+                                            if(agentAvailable && quota?.apiVersion==2) DropdownMenuItem(text={Text(if(autoRead) "Автоматический режим" else "Разрешить автоматический доступ")},onClick={diaryMenu=false;diaryKind=null;useDiary=true;if(!autoRead)permissionDialog=true})
+                                            if(agentAvailable) VipDiaryKind.entries.filter { it != VipDiaryKind.OVERVIEW || quota?.apiVersion==2 }.forEach { kind ->
+                                                DropdownMenuItem(text={Text(kind.label)},onClick={diaryKind=kind;useDiary=true;diaryMenu=false})
                                             }
                                             DropdownMenuItem(text={Text("Подключение и лимиты")},onClick={diaryMenu=false;settingsOpen=true})
                                         }
@@ -422,7 +528,7 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                                     if(pending!=null) TextButton(onClick={
                                         generation?.cancel();error="Ожидание остановлено. Сервер мог уже обработать запрос; обнови остаток перед повтором."
                                     }){Text("Стоп")}
-                                    else MeshButton(onClick={requestSend()},enabled=!busy && quota?.available==true && draft.isNotBlank() && draft.vipBytes()<=VIP_QUESTION_BYTES){Text("Отправить ↑")}
+                                    else MeshButton(onClick={requestSend()},enabled=!busy && pendingAction==null && quota?.available==true && draft.isNotBlank() && draft.vipBytes()<=VIP_QUESTION_BYTES){Text("Отправить ↑")}
                                 }
                             }
                         }
@@ -446,12 +552,13 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
             }
         },confirmButton={TextButton(onClick={send(snapshot,previous=editIndex?.let {messages.take(it)} ?: messages)}){Text("Разрешить и отправить")}},dismissButton={TextButton(onClick={previewSnapshot=null}){Text("Отмена")}})
     }
-    pendingAction?.let { (_,action) ->
-        AlertDialog(onDismissRequest={finishAction(false)},title={Text("Подтверди действие")},text={Surface(shape=MaterialTheme.shapes.large,color=colors.primaryContainer) {
-            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Предложение агента",style=MaterialTheme.typography.labelLarge)
-                Text(action.preview)
-                Text("Изменение будет выполнено после подтверждения.",style=MaterialTheme.typography.bodySmall)
+    if(permissionDialog) AlertDialog(onDismissRequest={permissionDialog=false},title={Text("Разрешить доступ к дневнику?")},text={Text("При сообщениях в режиме агента ограниченный снимок заданий, оценок, расписания и напоминаний этого профиля будет отправляться на diktan.ru. DeepSeek запрашивает нужные категории; история диалога также передаётся модели. Текст задания может содержать личные сведения. Доступ можно отозвать в настройках; ключ МЭШ не передаётся. Быстрые изменяющие действия включаются отдельно.")},confirmButton={TextButton(enabled=store!=null && permissionKey.isNotBlank(),onClick={runCatching { store?.savePermission(permissionKey,"read",true);autoRead=true;useDiary=true }.onFailure {error="Не удалось сохранить разрешение."};permissionDialog=false}){Text("Разрешить")}},dismissButton={TextButton(onClick={permissionDialog=false}){Text("Отмена")}})
+    pendingAction?.let { (_,actions) ->
+        AlertDialog(onDismissRequest={finishAction(false)},title={Text("Подтверди действия")},text={Surface(shape=MaterialTheme.shapes.large,color=colors.primaryContainer) {
+            Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Предложения агента",style=MaterialTheme.typography.labelLarge)
+                actions.forEach { action -> Text(action.preview); HorizontalDivider() }
+                Text("Изменения будут выполнены после подтверждения. Возможен частичный результат.",style=MaterialTheme.typography.bodySmall)
             }
         }},
             confirmButton={MeshButton(onClick={finishAction(true)}){Text("Выполнить")}},dismissButton={TextButton(onClick={finishAction(false)}){Text("Отмена")}})
@@ -473,6 +580,23 @@ private fun VipBubble(message: VipMessage, copy: () -> Unit, speak: (() -> Unit)
                 if(user) Text(message.content,style=MaterialTheme.typography.bodyLarge) else AiMarkdown(message.content)
                 if(!user) Row { MeshTextButton(onClick=copy){Text("Копировать")};if(speak!=null) MeshTextButton(onClick=speak){Text("Озвучить / стоп")} }
             }
+        }
+    }
+}
+
+@Composable
+private fun VipDailyCard(q: VipQuota, compact: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color=colors.surfaceContainerLow,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text("Дневной лимит · ${q.label}",style=MaterialTheme.typography.labelLarge)
+            Text("${vipNumber(q.daily)} / ${vipNumber(q.dailyLimit)}",style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+            LinearProgressIndicator(progress=(q.daily.toFloat()/q.dailyLimit.coerceAtLeast(1)).coerceIn(0f,1f),modifier=Modifier.fillMaxWidth())
+            Text(q.unitLabel+" осталось",style=MaterialTheme.typography.labelSmall,color=colors.onSurfaceVariant)
+            if(!compact && q.expires in 1L..4102444800L) Text("Подписка до: "+java.time.Instant.ofEpochSecond(q.expires).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm")),style=MaterialTheme.typography.labelSmall)
+            if(q.bonus>0) Text("Выдано дополнительно сегодня: +${vipNumber(q.bonus)}",style=MaterialTheme.typography.bodySmall,color=colors.primary)
+            if(q.resetAt>0) Text("Обновится: "+java.time.Instant.ofEpochSecond(q.resetAt).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM · HH:mm")),style=MaterialTheme.typography.labelSmall)
+            q.period?.let { Text("Остаток за период: ${vipNumber(it)} (старый сервер)",style=MaterialTheme.typography.labelSmall) }
         }
     }
 }

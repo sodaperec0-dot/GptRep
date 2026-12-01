@@ -19,21 +19,22 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 internal enum class VipDiaryKind(val wire: String, val label: String) {
-    HOMEWORK("homework", "Задания"), MARKS("marks", "Оценки"), SCHEDULE("schedule", "Расписание"), REMINDERS("reminders", "Напоминания")
+    HOMEWORK("homework", "Задания"), MARKS("marks", "Оценки"), SCHEDULE("schedule", "Расписание"), REMINDERS("reminders", "Напоминания"), OVERVIEW("overview", "Все данные · автоматически")
 }
 internal data class VipDiaryTarget(val target: PersonalNoteTarget, val homework: HomeworkItem? = null,
                                   val existing: PersonalStudyNote? = null)
-internal data class VipDiaryRow(val text: String, val alias: String? = null, val target: VipDiaryTarget? = null)
+internal data class VipDiaryRow(val text: String, val alias: String? = null, val target: VipDiaryTarget? = null, val category: VipDiaryKind? = null)
 internal data class VipDiarySnapshot(val kind: VipDiaryKind, val profile: String, val now: String, val zone: String,
                                     val rows: List<VipDiaryRow>, val limited: Boolean) {
     fun json(): JSONObject = JSONObject().put("kind",kind.wire).put("now",now).put("zone",zone).put("limited",limited)
-        .put("rows",JSONArray().apply { rows.forEach { row -> put(JSONObject().put("text",row.text).apply { row.alias?.let { put("id",it) } }) } })
+        .put("rows",JSONArray().apply { rows.forEach { row -> put(JSONObject().put("text",row.text).apply { row.alias?.let { put("id",it) }; row.category?.let { put("category",it.wire) } }) } })
     fun preview(): String = "$now · $zone\n\n" + rows.joinToString("\n\n") { (it.alias?.let { a -> "$a · " } ?: "") + it.text } +
         if(limited) "\n\nПоказана часть загруженных данных." else if(rows.isEmpty()) "Нет загруженных данных." else ""
 }
 
 /** Never serialize the full model: no account IDs, auth tokens, names, URLs or attachments. */
 internal fun vipDiarySnapshot(vm: MeshMainViewModel, kind: VipDiaryKind): VipDiarySnapshot? {
+    if (kind == VipDiaryKind.OVERVIEW) return vipDiaryOverview(vm)
     val session=vm.sessionManager
     val profile=session.vipHistoryScope ?: return null
     val notes=session.studyNotes.associateBy { it.target.key }
@@ -52,6 +53,7 @@ internal fun vipDiarySnapshot(vm: MeshMainViewModel, kind: VipDiaryKind): VipDia
     fun target(key: String, subject: String, subjectId: Long, hw: HomeworkItem?=null): VipDiaryTarget =
         VipDiaryTarget(PersonalNoteTarget(key,subject,subjectId),hw,notes[key])
     when(kind) {
+        VipDiaryKind.OVERVIEW -> return null // handled above
         VipDiaryKind.HOMEWORK -> vm.homeworkList.value.sortedWith(compareBy<HomeworkItem> { it.isDone }.thenBy { homeworkDueDay(it) ?: LocalDate.MAX }).forEachIndexed { i, hw ->
             if(i>=32) { limited=true;return@forEachIndexed }
             val day=homeworkDueDay(hw)?.toString() ?: "дата неизвестна"
@@ -88,8 +90,45 @@ internal fun vipDiarySnapshot(vm: MeshMainViewModel, kind: VipDiaryKind): VipDia
     return VipDiarySnapshot(kind,profile,now,zone.id,rows.toList(),limited)
 }
 
+/** Round-robin selection: each category gets space, while IDs remain local aliases. */
+private fun vipDiaryOverview(vm: MeshMainViewModel): VipDiarySnapshot? {
+    val snapshots = VipDiaryKind.entries.filter { it != VipDiaryKind.OVERVIEW }.map { vipDiarySnapshot(vm,it) ?: return null }
+    val first = snapshots.first()
+    if (snapshots.any { it.profile != first.profile || it.zone != first.zone }) return null
+    val rows = mutableListOf<VipDiaryRow>()
+    var limited = snapshots.any { it.limited }
+    for (i in 0 until 32) {
+        for (snapshot in snapshots) {
+            val row = snapshot.rows.getOrNull(i) ?: continue
+            val labelled = row.copy(text = (snapshot.kind.label + " · " + row.text).take(350), category=snapshot.kind)
+            val candidate = VipDiarySnapshot(VipDiaryKind.OVERVIEW,first.profile,first.now,first.zone,rows+labelled,true)
+            if (rows.size >= 32 || candidate.json().toString().vipBytes() > 4500) limited = true
+            else rows += labelled
+        }
+    }
+    return VipDiarySnapshot(VipDiaryKind.OVERVIEW,first.profile,first.now,first.zone,rows,limited)
+}
+
+/** Check the original user command and all currently loaded targets, not just the model's selection. */
+internal fun vipCanAutoExecute(vm: MeshMainViewModel, question: String, action: VipDiaryAction): Boolean {
+    if (vm.sessionManager.vipHistoryScope != action.profile) return false
+    val target = action.target
+    val subject = target.target.subject
+    val unique = when {
+        action.name == "clear_reminder" -> vm.sessionManager.studyNotes.count { it.target.subject.equals(subject,true) && (it.remindAt != null || it.followNextLesson) } == 1
+        target.homework != null -> vm.homeworkList.value.count { it.subject.equals(subject,true) } == 1
+        target.existing != null -> vm.sessionManager.studyNotes.count { it.target.subject.equals(subject,true) && (it.remindAt != null || it.followNextLesson) } == 1
+        else -> false
+    }
+    if (!unique) return false
+    val zone = ZoneId.systemDefault()
+    if (action.zone != null && action.zone != zone.id) return false
+    val time = action.time?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime() }
+    return VipAgentPolicy.allows(question,subject,action.name,action.done,time,LocalDateTime.now(zone))
+}
+
 internal data class VipDiaryAction(val name: String, val target: VipDiaryTarget, val preview: String,
-                                   val profile: String, val done: Boolean?=null, val time: Long?=null, val zone: String?=null)
+                                   val profile: String, val done: Boolean?=null, val time: Long?=null, val zone: String?=null, val noteText: String?=null)
 
 internal fun vipDiaryAction(raw: JSONObject, snapshot: VipDiarySnapshot): VipDiaryAction? {
     val alias=raw.opt("target") as? String ?: return null
@@ -99,7 +138,7 @@ internal fun vipDiaryAction(raw: JSONObject, snapshot: VipDiarySnapshot): VipDia
     val label=snapshot.rows.single { it.alias==alias }.text
     return when(name) {
         "set_homework_done" -> {
-            if(snapshot.kind!=VipDiaryKind.HOMEWORK || target.homework==null || keys!=setOf("name","target","done")) return null
+            if(snapshot.kind !in setOf(VipDiaryKind.HOMEWORK,VipDiaryKind.OVERVIEW) || !alias.startsWith("H") || target.homework==null || keys!=setOf("name","target","done")) return null
             val done=raw.opt("done") as? Boolean ?: return null
             VipDiaryAction(name,target,"${if(done) "Отметить выполненным" else "Отметить невыполненным"}:\n$label",snapshot.profile,done=done)
         }
@@ -109,15 +148,21 @@ internal fun vipDiaryAction(raw: JSONObject, snapshot: VipDiarySnapshot): VipDia
             val time=vipReminderInstant(whenText,snapshot.zone,Instant.now()) ?: return null
             VipDiaryAction(name,target,"Напоминание: ${whenText.replace('T',' ')} (${snapshot.zone})\n$label" + if(target.existing?.remindAt!=null || target.existing?.followNextLesson==true) "\nЗаменит прежнее напоминание." else "",snapshot.profile,time=time.toEpochMilli(),zone=snapshot.zone)
         }
+        "set_study_note" -> {
+            if(snapshot.kind!=VipDiaryKind.OVERVIEW || keys!=setOf("name","target","text")) return null
+            val text=raw.opt("text") as? String ?: return null
+            if(text.isBlank() || text.length>500 || text.vipBytes()>1000) return null
+            VipDiaryAction(name,target,"Сохранить личную заметку:\n$label\n$text" + if(target.existing?.text?.isNotBlank()==true) "\nПредыдущий текст будет заменён." else "",snapshot.profile,noteText=text)
+        }
         "clear_reminder" -> {
-            if(snapshot.kind!=VipDiaryKind.REMINDERS || target.existing==null || keys!=setOf("name","target")) return null
+            if(snapshot.kind !in setOf(VipDiaryKind.REMINDERS,VipDiaryKind.OVERVIEW) || !alias.startsWith("R") || target.existing==null || keys!=setOf("name","target")) return null
             VipDiaryAction(name,target,"Отключить напоминание, сохранив заметку:\n$label",snapshot.profile)
         }
         else -> null
     }
 }
 
-/** Execute only from the confirmation button. Revalidate live profile, object and state. */
+/** Execute after explicit confirmation or a locally verified auto-permission. Revalidate profile, object and state. */
 internal fun vipExecuteDiaryAction(context: Context, vm: MeshMainViewModel, action: VipDiaryAction): String {
     val session=vm.sessionManager
     if(session.vipHistoryScope!=action.profile) return "Действие отменено: профиль изменился."
@@ -145,13 +190,19 @@ internal fun vipExecuteDiaryAction(context: Context, vm: MeshMainViewModel, acti
             if(time<=System.currentTimeMillis() || action.zone!=ZoneId.systemDefault().id) return "Время уже прошло или часовой пояс изменился."
             (old ?: PersonalStudyNote(target.target,PersonalNoteKind.REMINDER,"",null)).copy(remindAt=time,notified=false,followNextLesson=false)
         }
+        "set_study_note" -> {
+            val text=action.noteText ?: return "Текст отсутствует."
+            if(text.isBlank() || text.length>500 || text.vipBytes()>1000) return "Некорректный текст заметки."
+            (old ?: PersonalStudyNote(target.target,PersonalNoteKind.REMINDER,"",null)).copy(text=text)
+        }
         "clear_reminder" -> (old ?: return "Напоминание уже удалено.").copy(remindAt=null,followNextLesson=false,notified=false)
         else -> return "Действие не поддерживается."
     }
     session.studyNotes=latest.filterNot { it.target.key==target.target.key }+updated
     vm.studyNotesRevision.value++
     StudyReminderJob.schedule(context,session)
-    return if(action.name=="clear_reminder") "Напоминание отключено. Личная заметка сохранена."
+    return if(action.name=="set_study_note") "Личная заметка сохранена. Время напоминания не изменено."
+    else if(action.name=="clear_reminder") "Напоминание отключено. Личная заметка сохранена."
     else if(!MarksNotificationManager.hasNotificationPermission(context)) "Напоминание сохранено, но уведомления запрещены. Разреши их в настройках Android."
     else "Напоминание сохранено и передано планировщику Android. Система может доставить его с задержкой."
 }

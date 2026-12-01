@@ -10,7 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-internal data class VipMember(val id: String, val role: String, val plan: String, val expires: Long, val dailyLimit: Int, val unit: String = "messages", val dailyRemaining: Int = 0, val periodLimit: Int = 0, val periodRemaining: Int = 0) {
+internal data class VipMember(val id: String, val role: String, val plan: String, val expires: Long, val dailyLimit: Int, val unit: String = "messages", val dailyRemaining: Int = 0, val periodLimit: Int = 0, val periodRemaining: Int = 0, val bonusTokens: Int = 0, val resetAt: Long = 0) {
     val canAdminister get() = role == "owner" || role == "admin"
     val displayRole get() = when (role) { "owner" -> "Владелец"; "admin" -> "Администратор"; else -> "Участник" }
     val displayPlan get() = when (plan) { "pro" -> "Про"; "ultra" -> "Ультра"; "beta" -> "Бета"; else -> "Без подписки" }
@@ -46,11 +46,11 @@ internal object VipAccounts {
     }
 
     private fun member(json: JSONObject) = VipMember(json.getString("id"), json.getString("role"),
-        json.getString("plan"), json.getLong("expires"), json.getInt("daily_limit"), json.optString("unit", "messages"), json.optInt("daily_remaining"), json.optInt("period_limit"), json.optInt("period_remaining"))
+        json.getString("plan"), json.getLong("expires"), json.getInt("daily_limit"), json.optString("unit", "messages"), json.optInt("daily_remaining"), json.optInt("period_limit"), json.optInt("period_remaining"),json.optInt("bonus_tokens"),json.optLong("reset_at"))
 
     suspend fun me(invite: String) = member(call("me", invite))
     suspend fun register(): String = "$ORIGIN/#" + call("register").getString("credential")
-    suspend fun manage(invite: String, id: String, action: String, plan: String = "pro", days: Int = 30, limit: Int = 20): VipMember =
+    suspend fun manage(invite: String, id: String, action: String, plan: String = "pro", days: Int = 30, limit: Int = 20, tokens: Int = 0): VipMember =
         member(call("admin", invite, JSONObject().put("id", id).put("action", action)
-            .put("plan", plan).put("days", days).put("daily_limit", limit)))
+            .put("plan", plan).put("days", days).put("daily_limit", limit).put("tokens",tokens)))
 }

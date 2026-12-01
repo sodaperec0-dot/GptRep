@@ -20,8 +20,8 @@ import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.ui.components.MeshButton
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
-private data class AiPlan(val name: String,val price:Int,val daily:Int,val period:Int,val subtitle:String)
-private val aiPlans = listOf(AiPlan("Pro",299,90000,900000,"Для учебных вопросов"),AiPlan("Ultra",699,220000,2200000,"Для регулярной учёбы"))
+private data class AiPlan(val name: String,val price:Int,val daily:Int,val subtitle:String)
+private val aiPlans = listOf(AiPlan("Pro",299,28000,"Для учебных вопросов"),AiPlan("Ultra",699,68000,"Для регулярной учёбы"))
 
 @Composable
 internal fun SubscriptionsDialog(session: SessionManager, viewModel: MeshMainViewModel? = null, dismiss: () -> Unit) {
@@ -51,7 +51,7 @@ internal fun SubscriptionsDialog(session: SessionManager, viewModel: MeshMainVie
                 account?.let { member ->
                     Text("ID ReMesh: ${member.id}")
                     Text("${member.displayRole} · ${member.displayPlan}")
-                    if (member.unit == "remesh_tokens") Text("Остаток: ${member.periodRemaining} токенов за период")
+                    if (member.unit == "remesh_tokens") Text("Остаток: ${vipNumber(member.dailyRemaining)} токенов сегодня")
                     TextButton(onClick = { clipboard.setText(AnnotatedString(member.id)) }) { Text("Скопировать ID") }
                 }
                 if (account == null && session.vipInvite.isBlank()) TextButton(enabled = !loading, onClick = {
@@ -74,12 +74,12 @@ internal fun SubscriptionsDialog(session: SessionManager, viewModel: MeshMainVie
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {Text(p.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));RadioButton(chosen,onClick={selected=i})}
                         Text("${p.price} ₽ / 30 дней",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                        Text("${vipNumber(p.period)} токенов ReMesh / 30 дней · ${vipNumber(p.daily)} в сутки",style=MaterialTheme.typography.bodyMedium)
+                        Text("${vipNumber(p.daily)} токенов ReMesh в сутки",style=MaterialTheme.typography.bodyMedium)
                         Text(p.subtitle,style=MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-            Text("В каждом плане: история, контекст, диктовка, озвучивание и работа с дневником после подтверждения. Общий баланс: Pro — 1 токен ReMesh за входящий токен, 3 за выходящий; Flash — 0,25 и 1. Flash даёт в 3–4 раза больше реальных токенов. Дневной лимит обновляется в 00:00 UTC. При отсутствии данных usage после ошибки сохраняется предварительный резерв.",style=MaterialTheme.typography.bodySmall)
+            Text("В каждом плане: история, контекст, диктовка, озвучивание и режим агента с управляемыми разрешениями. Общий баланс: Pro — 1 токен ReMesh за входящий токен, 3 за выходящий; Flash — 0,25 и 1. Flash даёт в 3–4 раза больше реальных токенов. Дневной лимит обновляется в 00:00 UTC. При отсутствии данных usage после ошибки сохраняется предварительный резерв.",style=MaterialTheme.typography.bodySmall)
             Text("Закрытая бета: доступ по приглашениям. Цены для будущего запуска; оплаты и автопродления пока нет. План назначает сервер, а не выбор карточки.",style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
         }
     },confirmButton={MeshButton(onClick={assistant=true}){Text(if(session.vipInvite.isBlank())"Войти по приглашению" else "Открыть помощника")}},dismissButton={TextButton(onClick=dismiss){Text("Закрыть")}})

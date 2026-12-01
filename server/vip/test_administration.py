@@ -81,7 +81,7 @@ class AdministrationTest(unittest.TestCase):
         status, data = self.call("admin", "admin", id=self.user, action="grant", plan="ultra", days=30, daily_limit=60)
         self.assertEqual(status, 200)
         self.assertEqual(data["plan"], "ultra")
-        self.assertEqual(data["daily_limit"], 220000)
+        self.assertEqual(data["daily_limit"], 68000)
         self.assertEqual(service.reserve("user",service.MODEL,4000)[0], 200)
         self.assertEqual(self.call("admin", "admin", id=self.user, action="revoke")[0], 200)
         self.assertEqual(service.reserve("user",service.MODEL,4000)[0], 403)
@@ -101,9 +101,9 @@ class AdministrationTest(unittest.TestCase):
 
     def test_quota_reservation_serializes_concurrent_requests(self):
         with service.closing(service.database()) as db, db:
-            db.execute("UPDATE passes SET daily_limit=1 WHERE digest=?", (service.digest("user"),))
+            db.execute("UPDATE passes SET used_units=0 WHERE digest=?", (service.digest("user"),))
         with ThreadPoolExecutor(max_workers=4) as pool:
-            codes = list(pool.map(lambda _: service.reserve("user",service.MODEL,4000)[0], range(4)))
+            codes = list(pool.map(lambda _: service.reserve("user",service.MODEL,40000)[0], range(4)))
         self.assertEqual(codes.count(200), 1)
         self.assertEqual(codes.count(429), 3)
 
