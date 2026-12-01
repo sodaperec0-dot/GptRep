@@ -16,7 +16,7 @@ import ru.mesh.expressive.R
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.ui.theme.UiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
-import ru.mesh.expressive.util.currentLessonBreak
+import ru.mesh.expressive.util.schoolCountdown
 import ru.mesh.expressive.util.inProgressAt
 import ru.mesh.expressive.util.parseLessonTime
 import ru.mesh.expressive.util.roomLabel
@@ -57,13 +57,14 @@ class BreakWidget : AppWidgetProvider() {
             val week = if (session.isLoggedIn) session.cachedWeekSchedule.orEmpty() else emptyMap()
             val lessons = week[day.toString()].orEmpty().filterNot { it.isCanceled || it.isExtraActivity }
             val time = now.toLocalTime()
-            val pause = currentLessonBreak(lessons, time)
+            val timer = schoolCountdown(lessons, time)
+            val pause = timer?.takeUnless { it.duringLesson }
             val current = lessons.firstOrNull { it.inProgressAt(time) }
             val alarm = context.getSystemService(AlarmManager::class.java)
             val exact = Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
-            val showClock = pause != null && exact
+            val showClock = timer != null && exact
             val title = when {
-                pause != null -> "До ${pause.next.startTime}"
+                timer != null -> "До ${timer.bellTime}"
                 !week.containsKey(day.toString()) -> "Нет расписания"
                 current != null -> "Сейчас урок"
                 lessons.isEmpty() -> "Уроков нет"
@@ -71,8 +72,8 @@ class BreakWidget : AppWidgetProvider() {
                 else -> "Уроки закончились"
             }
             val detail = when {
-                pause != null -> listOf(pause.next.startTime, pause.next.subject,
-                    pause.next.roomLabel().takeIf { options[UiOption.WIDGET_ROOM] == 0 }.orEmpty())
+                pause != null -> listOf(pause.lesson.startTime, pause.lesson.subject,
+                    pause.lesson.roomLabel().takeIf { options[UiOption.WIDGET_ROOM] == 0 }.orEmpty())
                     .filter(String::isNotBlank).joinToString(" · ")
                 current != null -> "${current.subject} · до ${current.endTime}"
                 !week.containsKey(day.toString()) -> "Откройте ReMesh для обновления"
@@ -80,13 +81,13 @@ class BreakWidget : AppWidgetProvider() {
                     ?.let { "Начало занятий в $it" } ?: day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("ru")))
             }
             val views = RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
-                setTextViewText(R.id.widget_label, if (pause == null) "Перемены" else "До конца перемены")
+                setTextViewText(R.id.widget_label, timer?.label ?: "Уроки и перемены")
                 setTextViewText(R.id.widget_title, title)
                 setTextViewText(R.id.widget_detail, detail)
                 setViewVisibility(R.id.widget_title, if (showClock) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_clock, if (showClock) View.VISIBLE else View.GONE)
                 setChronometerCountDown(R.id.widget_clock, true)
-                setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + (pause?.remainingSeconds ?: 0) * 1000, null, showClock)
+                setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + (timer?.remainingSeconds ?: 0) * 1000, null, showClock)
                 styleWidget(options)
                 setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 4204,
                     Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))

@@ -10,6 +10,15 @@ class SchoolDayDesignTest {
     private val before = LessonScheduleItem(id = "one", startTime = "8:30", endTime = "9:15")
     private val next = LessonScheduleItem(id = "two", startTime = "9:30", endTime = "10:15", isReplacement = true)
 
+    @Test fun lessonClockHandsOverAtTheBell() {
+        val lessons = listOf(before, next)
+        assertEquals(2700L, schoolCountdown(lessons, LocalTime.of(8,30))?.remainingSeconds)
+        assertEquals(true, schoolCountdown(lessons, LocalTime.of(9,14,59))?.duringLesson)
+        assertEquals(false, schoolCountdown(lessons, LocalTime.of(9,15))?.duringLesson)
+        assertEquals(next, schoolCountdown(lessons, LocalTime.of(9,30))?.lesson)
+        assertNull(schoolCountdown(lessons, LocalTime.of(10,15)))
+    }
+
     @Test
     fun countdownOnlyRunsBetweenRealLessons() {
         val lessons = listOf(before, next)
@@ -18,7 +27,7 @@ class SchoolDayDesignTest {
         assertEquals(900L, currentLessonBreak(lessons, LocalTime.of(9, 15))?.remainingSeconds)
         assertEquals(1L, currentLessonBreak(lessons, LocalTime.of(9, 29, 59, 999_000_000))?.remainingSeconds)
         assertEquals(900L, currentLessonBreak(lessons, LocalTime.of(9, 25))?.durationSeconds)
-        assertEquals(next, currentLessonBreak(lessons, LocalTime.of(9, 25))?.next)
+        assertEquals(next, currentLessonBreak(lessons, LocalTime.of(9, 25))?.lesson)
         assertNull(currentLessonBreak(lessons, LocalTime.of(9, 30)))
         assertNull(currentLessonBreak(lessons, LocalTime.of(10, 15)))
     }

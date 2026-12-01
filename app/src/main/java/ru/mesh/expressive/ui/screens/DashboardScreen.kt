@@ -125,18 +125,19 @@ fun DashboardContent(
         while (true) {
             value = java.time.LocalDateTime.now()
             val currentDate = value.toLocalDate().toString()
-            val duringBreak = ru.mesh.expressive.util.currentLessonBreak(
+            val hasTimer = ru.mesh.expressive.util.schoolCountdown(
                 latestLessons.filter { it.date.isBlank() || it.date.substringBefore('T') == currentDate },
                 value.toLocalTime()
             ) != null
-            kotlinx.coroutines.delay(if (duringBreak) 1000 else if (latestLessons.isNotEmpty()) 5000 else 30_000)
+            kotlinx.coroutines.delay(if (hasTimer) 1000 else if (latestLessons.isNotEmpty()) 5000 else 30_000)
         }
     }
     val today = now.toLocalDate()
     val actualToday = remember(scheduleToday, today) {
         scheduleToday.filter { it.date.isBlank() || it.date.substringBefore('T') == today.toString() }
     }
-    val dayBreak = ru.mesh.expressive.util.currentLessonBreak(actualToday, now.toLocalTime())
+    val countdown = ru.mesh.expressive.util.schoolCountdown(actualToday, now.toLocalTime())
+    val dayBreak = countdown?.takeUnless { it.duringLesson }
     val endOfDay = remember(actualToday) {
         actualToday.filterNot { it.isCanceled || it.isExtraActivity }.mapNotNull {
             ru.mesh.expressive.util.parseLessonTime(it.endTime)
@@ -144,7 +145,7 @@ fun DashboardContent(
     }
     val evening = endOfDay?.let { now.toLocalTime() >= it } == true
     val priorityLesson = actualToday.filter {
-        !it.isCanceled && it != dayBreak?.next && (it.isReplacement || it.isControlWork ||
+        !it.isCanceled && it != dayBreak?.lesson && (it.isReplacement || it.isControlWork ||
             it.lessonFormName?.contains("контрольн", ignoreCase = true) == true) &&
             ru.mesh.expressive.util.parseLessonTime(it.endTime)?.let { end -> end > now.toLocalTime() } == true
     }.minByOrNull { it.startTime }
@@ -152,7 +153,7 @@ fun DashboardContent(
         !it.isDone && (it.rawDueDate.startsWith(today.toString()) || it.dueDate.equals("Сегодня", true))
     }
     val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(dayBreak?.next?.id) {
+    LaunchedEffect(dayBreak?.lesson?.id) {
         if (dayBreak != null) feedState.scrollToItem(0)
     }
     val dates = remember(today) { ru.mesh.expressive.util.dashboardDates(today) }
@@ -194,8 +195,8 @@ fun DashboardContent(
             verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 2).dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
         ) {
-            if (dayBreak != null) {
-                item(key = "break_countdown") { MeshBreakHero(dayBreak) { onOpenLessonDetails(dayBreak.next, null) } }
+            if (countdown != null) {
+                item(key = "school_countdown") { MeshCountdownHero(countdown) { onOpenLessonDetails(countdown.lesson, null) } }
             }
             if (priorityLesson != null || priorityHomework != null) {
                 item(key = "today_priority") {

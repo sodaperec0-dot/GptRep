@@ -545,6 +545,10 @@ class SessionManager(context: Context) {
             return "study_notes_${selectedRegionId}_${customRegionUrl.orEmpty()}_$student"
         }
 
+    internal var vipInvite: String
+        get() = studyNotesKey?.let { prefs.getString("${it}_vip", "") }.orEmpty()
+        set(value) { studyNotesKey?.let { prefs.edit().putString("${it}_vip", value).apply() } }
+
     internal var studyReviews: List<StudyReview>
         get() = studyNotesKey?.let { getJson<List<StudyReview>>("${it}_reviews") }.orEmpty()
         set(value) { studyNotesKey?.let { saveJson("${it}_reviews", value) } }

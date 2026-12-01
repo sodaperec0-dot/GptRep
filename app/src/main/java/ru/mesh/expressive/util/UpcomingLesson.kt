@@ -24,19 +24,27 @@ internal fun LessonScheduleItem.roomLabel(): String =
 
 internal data class UpcomingLesson(val label: String, val lesson: LessonScheduleItem)
 
-internal data class LessonBreak(val next: LessonScheduleItem, val remainingSeconds: Long, val durationSeconds: Long)
+internal data class SchoolCountdown(val lesson: LessonScheduleItem, val remainingSeconds: Long, val durationSeconds: Long, val duringLesson: Boolean) {
+    val bellTime get() = if (duringLesson) lesson.endTime else lesson.startTime
+    val label get() = if (duringLesson) "До конца урока" else "До конца перемены"
+}
 
-internal fun currentLessonBreak(lessons: List<LessonScheduleItem>, now: LocalTime): LessonBreak? {
+internal fun schoolCountdown(lessons: List<LessonScheduleItem>, now: LocalTime): SchoolCountdown? {
     val slots = lessons.filterNot { it.isCanceled || it.isExtraActivity }.mapNotNull { lesson ->
         val start = parseLessonTime(lesson.startTime) ?: return@mapNotNull null
         val end = parseLessonTime(lesson.endTime) ?: return@mapNotNull null
         Triple(lesson, start, end).takeIf { start < end }
     }
-    if (slots.any { (_, start, end) -> now >= start && now < end }) return null
+    val active = slots.filter { (_, start, end) -> now >= start && now < end }.minByOrNull { it.third }
+    if (active != null) {
+        val left = Duration.between(now, active.third)
+        return SchoolCountdown(active.first, left.seconds + (if (left.nano > 0) 1 else 0),
+            Duration.between(active.second, active.third).seconds, true)
+    }
     val previousEnd = slots.map { it.third }.filter { it <= now }.maxOrNull() ?: return null
     val next = slots.filter { (_, start, _) -> start > now }.minByOrNull { it.second } ?: return null
     val remaining = Duration.between(now, next.second)
-    return LessonBreak(next.first, remaining.seconds + (if (remaining.nano > 0) 1 else 0), Duration.between(previousEnd, next.second).seconds)
+    return SchoolCountdown(next.first, remaining.seconds + (if (remaining.nano > 0) 1 else 0), Duration.between(previousEnd, next.second).seconds, false)
 }
 
 internal fun replacementOriginal(event: EventCalendarItemDTO, events: List<EventCalendarItemDTO>): EventCalendarItemDTO? {
@@ -63,3 +71,6 @@ internal fun upcomingLesson(
         .minWithOrNull(compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: LocalTime.MAX }.thenBy { it.lessonNumber })
         ?.let { UpcomingLesson("Первый урок завтра", it) }
 }
+
+internal fun currentLessonBreak(lessons: List<LessonScheduleItem>, now: LocalTime) =
+    schoolCountdown(lessons, now)?.takeUnless { it.duringLesson }

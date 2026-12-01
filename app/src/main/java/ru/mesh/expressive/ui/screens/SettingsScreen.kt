@@ -57,6 +57,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val profile by viewModel.studentProfile.collectAsState()
+    var showVip by remember { mutableStateOf(false) }
+    if (showVip) VipAssistant(viewModel.sessionManager, "") { showVip = false }
     var showCustomization by remember { mutableStateOf(false) }
     if (showCustomization) UiCustomizationDialog(viewModel) { showCustomization = false }
     val dockLayoutSpec by viewModel.dockLayoutSpec.collectAsState()
@@ -379,7 +381,7 @@ fun SettingsScreen(
                 SettingsActionRow(icon = ReMeshIcons.Home, title = "Настроить главную", subtitle = "Порядок и видимость блоков", onClick = { showDashboardEditor = true })
                 listOf(
                     "Следующий урок" to ru.mesh.expressive.service.NextLessonWidget::class.java,
-                    "До конца перемены" to ru.mesh.expressive.service.BreakWidget::class.java
+                    "Таймер урока и перемены" to ru.mesh.expressive.service.BreakWidget::class.java
                 ).forEach { (label, widget) ->
                     SettingsActionRow(
                         icon = ReMeshIcons.Widgets, title = "Виджет «$label»",
@@ -930,6 +932,8 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Помощь")
                 ExpressiveSegmentedCard(index = 0, count = 1) {
+                    SettingsActionRow(icon = ReMeshIcons.School, title = "ReMesh VIP",
+                        subtitle = "Учебный помощник по приглашению", onClick = { showVip = true })
                     SettingsActionRow(
                         icon = ReMeshIcons.School,
                         title = "Обучение и подсказки",

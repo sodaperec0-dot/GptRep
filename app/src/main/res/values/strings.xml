@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">ReMesh</string>
     <string name="next_lesson_widget">ReMesh · Следующий урок</string>
-    <string name="break_widget">До конца перемены</string>
+    <string name="break_widget">Таймер урока и перемены</string>
 </resources>

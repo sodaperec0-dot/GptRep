@@ -7,7 +7,7 @@ import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.MeshCardLevel
 import ru.mesh.expressive.util.roomLabel
-import ru.mesh.expressive.util.LessonBreak
+import ru.mesh.expressive.util.SchoolCountdown
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,19 +77,19 @@ internal fun subjectAccent(subject: String): Color {
 }
 
 @Composable
-internal fun MeshBreakHero(pause: LessonBreak, onLesson: () -> Unit) {
+internal fun MeshCountdownHero(timer: SchoolCountdown, onLesson: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val elapsed = 1f - pause.remainingSeconds.toFloat() / pause.durationSeconds.coerceAtLeast(1)
+    val elapsed = 1f - timer.remainingSeconds.toFloat() / timer.durationSeconds.coerceAtLeast(1)
     val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
         elapsed.coerceIn(0f, 1f), ru.mesh.expressive.ui.components.reMeshTween(350,
             ru.mesh.expressive.ui.components.reMeshMotionEnabled()), label = "breakProgress"
     )
-    Column(Modifier.reMeshEntrance(pause.next.startTime), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.reMeshEntrance(timer.lesson.startTime), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.primary, contentColor = colors.onPrimary) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("До конца перемены", fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                Text(timer.label, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                     style = MaterialTheme.typography.headlineSmall)
-                Text("%d:%02d".format(java.util.Locale.ROOT, pause.remainingSeconds / 60, pause.remainingSeconds % 60),
+                Text("%d:%02d".format(java.util.Locale.ROOT, timer.remainingSeconds / 60, timer.remainingSeconds % 60),
                     style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Medium)
                 androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(15.dp)) {
@@ -100,15 +100,15 @@ internal fun MeshBreakHero(pause: LessonBreak, onLesson: () -> Unit) {
                             Offset(x, if (tick % 5 == 0) 0f else size.height * .4f), Offset(x, size.height), 2.dp.toPx())
                     }
                 }
-                Text("Звонок в ${pause.next.startTime}", style = MaterialTheme.typography.labelMedium)
+                Text("Звонок в ${timer.bellTime}", style = MaterialTheme.typography.labelMedium)
             }
         }
         Surface(onClick = onLesson, shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Следующий урок", style = MaterialTheme.typography.labelMedium)
-                Text(listOf(pause.next.subject, pause.next.roomLabel()).filter(String::isNotBlank).joinToString(" · "),
+                Text(if (timer.duringLesson) "Сейчас идёт" else "Следующий урок", style = MaterialTheme.typography.labelMedium)
+                Text(listOf(timer.lesson.subject, timer.lesson.roomLabel()).filter(String::isNotBlank).joinToString(" · "),
                     style = MaterialTheme.typography.titleLarge)
-                LessonStatusBadges(pause.next)
+                LessonStatusBadges(timer.lesson)
             }
         }
     }

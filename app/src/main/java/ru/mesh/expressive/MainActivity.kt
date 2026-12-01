@@ -253,7 +253,7 @@ fun MeshMainApp(
                 now.toLocalTime()
             )
             if (pause != null && viewModel.currentTab.value == startingTab) {
-                val key = "$today:${pause.next.id}:${pause.next.startTime}"
+                val key = "$today:${pause.lesson.id}:${pause.lesson.startTime}"
                 if (key != lastBreakOpened) {
                     lastBreakOpened = key
                     viewModel.selectTab(MainTab.DASHBOARD)
