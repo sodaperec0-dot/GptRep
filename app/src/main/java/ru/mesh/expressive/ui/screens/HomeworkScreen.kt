@@ -36,8 +36,6 @@ import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
 @Composable
 fun HomeworkScreen(viewModel: MeshMainViewModel) {
-    var vipQuestion by remember { mutableStateOf<String?>(null) }
-    vipQuestion?.let { VipAssistant(viewModel.sessionManager, it) { vipQuestion = null } }
     val haptic = LocalHapticFeedback.current
     val homeworkList by viewModel.homeworkList.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -244,7 +242,6 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                                     color = if (hw.isDone) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface
                                 )
 
-                                TextButton(onClick = { vipQuestion = hw.description }) { Text("Разобрать с ReMesh VIP") }
 
                                 if (hw.hasDigitalTest) {
                                     Spacer(modifier = Modifier.height(6.dp))

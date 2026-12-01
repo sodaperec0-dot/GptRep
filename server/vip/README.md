@@ -17,8 +17,10 @@
 1. Разместите service.py в /opt/remesh-vip, создайте там venv и установите gunicorn в это окружение.
 2. Создайте /etc/remesh-vip.env с правами 0600 для root. Введите DEEPSEEK_API_KEY на сервере. Поместите unit в /etc/systemd/system, выполните systemctl daemon-reload и systemctl enable --now remesh-vip.
 3. Подключите nginx-location.conf внутри действующего HTTPS-блока diktan.ru. Сохраните резервную копию конфига. После успешного nginx -t выполните systemctl reload nginx.
-4. Выполните POST без Authorization на https://diktan.ru/v1/assist и проверьте HTTP 403. Затем выдайте пропуск от пользователя работающего сервиса, чтобы БД принадлежала правильному UID:
+4. Выполните POST без Authorization на https://diktan.ru/v1/assist и проверьте HTTP 403. Затем выдайте пропуск от root и после выдачи назначьте владельца БД по каталогу службы:
 
-       sudo -u remesh-vip env REMESH_VIP_DB=/var/lib/remesh-vip/vip.sqlite3 /opt/remesh-vip/venv/bin/python /opt/remesh-vip/service.py --invite https://diktan.ru
+       env REMESH_VIP_DB=/var/lib/remesh-vip/vip.sqlite3 /opt/remesh-vip/venv/bin/python /opt/remesh-vip/service.py --invite https://diktan.ru
+
+       chown --reference=/var/lib/remesh-vip /var/lib/remesh-vip/vip.sqlite3
 
 5. Проверьте один вопрос по приглашению на телефоне. Для отключения уберите точечный location, проверьте и перечитайте nginx, затем остановите remesh-vip.

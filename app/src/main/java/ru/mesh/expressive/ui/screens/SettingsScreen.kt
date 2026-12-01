@@ -58,7 +58,7 @@ fun SettingsScreen(
     val clipboardManager = LocalClipboardManager.current
     val profile by viewModel.studentProfile.collectAsState()
     var showVip by remember { mutableStateOf(false) }
-    if (showVip) VipAssistant(viewModel.sessionManager, "") { showVip = false }
+    if (showVip) SubscriptionsDialog(viewModel.sessionManager) { showVip = false }
     var showCustomization by remember { mutableStateOf(false) }
     if (showCustomization) UiCustomizationDialog(viewModel) { showCustomization = false }
     val dockLayoutSpec by viewModel.dockLayoutSpec.collectAsState()
@@ -932,8 +932,8 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Помощь")
                 ExpressiveSegmentedCard(index = 0, count = 1) {
-                    SettingsActionRow(icon = ReMeshIcons.School, title = "ReMesh VIP",
-                        subtitle = "Учебный помощник по приглашению", onClick = { showVip = true })
+                    SettingsActionRow(icon = ReMeshIcons.School, title = "Подписки",
+                        subtitle = "Про · 450 ₽/мес, Ультра · 1 000 ₽/мес", onClick = { showVip = true })
                     SettingsActionRow(
                         icon = ReMeshIcons.School,
                         title = "Обучение и подсказки",
