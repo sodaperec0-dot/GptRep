@@ -41,3 +41,5 @@
 Общий schoolCountdown применяется на главной и в BreakWidget. Для закрытой беты VIP см. server/vip/README.md. Ключ DeepSeek храните только на хостинге. Без действующего приглашения сервер запросы к модели не выполняет.
 
 Вход в помощник находится в «Настройки → Подписки». На VPS диктан служба remesh-vip читает /etc/remesh-vip.env, код /opt/remesh-vip, БД /var/lib/remesh-vip. Маршрут подключён отдельным nginx include в /etc/nginx/vhosts-resources/diktan.ru/remesh-vip.conf. После смены ключа перезапускайте службу.
+
+ReMesh AI использует VipChatHistory/VipHistoryStore для зашифрованной истории по профилям, VipDiaryAgent для ограниченных действий и согласия. Markdown рендерит AiMarkdown (Markwon, таблицы и LaTeX). Сервер возвращает JSON целиком. Отмена клиента не гарантирует отмены списания токенов сервером. При повторе/редактировании данные дневника нужно разрешить заново.

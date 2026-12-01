@@ -57,8 +57,31 @@ fun SettingsScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val profile by viewModel.studentProfile.collectAsState()
+    var accessRefresh by remember { mutableIntStateOf(0) }
+    var adminIdentity by remember { mutableStateOf<ru.mesh.expressive.data.remote.VipMember?>(null) }
+    val vipCredential = viewModel.sessionManager.vipInvite
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) accessRefresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(vipCredential, profile.id, accessRefresh) {
+        adminIdentity = null
+        if (vipCredential.isNotBlank()) {
+            while (true) {
+                adminIdentity = try {
+                    ru.mesh.expressive.data.remote.VipAccounts.me(vipCredential).takeIf { it.canAdminister }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { null }
+                kotlinx.coroutines.delay(30_000)
+            }
+        }
+    }
     var showVip by remember { mutableStateOf(false) }
-    if (showVip) SubscriptionsDialog(viewModel.sessionManager) { showVip = false }
+    if (showVip) SubscriptionsDialog(viewModel.sessionManager, viewModel) { showVip = false; accessRefresh++ }
     var showCustomization by remember { mutableStateOf(false) }
     if (showCustomization) UiCustomizationDialog(viewModel) { showCustomization = false }
     val dockLayoutSpec by viewModel.dockLayoutSpec.collectAsState()
@@ -133,18 +156,18 @@ fun SettingsScreen(
         }
     }
 
-    val settingsTabs = remember {
+    val settingsTabs = remember(adminIdentity?.role) {
         listOf(
             "GENERAL" to "Общее",
             "UPDATES" to "Обновления",
             "APPEARANCE" to "Оформление",
             "STUDY" to "Учёба",
             "NOTIFICATIONS" to "Уведомления"
-        )
+        ) + if (adminIdentity != null) listOf("ADMIN" to "Администрация ReMesh") else emptyList()
     }
     var selectedTabKey by rememberSaveable { mutableStateOf("GENERAL") }
     var showInstalledNotes by rememberSaveable { mutableStateOf(false) }
-    val selectedSettingsTab = settingsTabs.first { it.first == selectedTabKey }
+    val selectedSettingsTab = settingsTabs.firstOrNull { it.first == selectedTabKey } ?: settingsTabs.first()
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -161,7 +184,9 @@ fun SettingsScreen(
             }
         }
 
-        if (selectedTabKey == "UPDATES") {
+        if (selectedSettingsTab.first == "ADMIN" && adminIdentity != null) {
+            AdministrationScreen(viewModel.sessionManager, adminIdentity!!) { accessRefresh++ }
+        } else if (selectedSettingsTab.first == "UPDATES") {
             ReleaseUpdatesScreen(viewModel, showInstalledNotes) {
                 showInstalledNotes = !showInstalledNotes
                 if (showInstalledNotes) viewModel.markReleaseSeen()
@@ -933,7 +958,7 @@ fun SettingsScreen(
                 SettingsSectionHeader("Помощь")
                 ExpressiveSegmentedCard(index = 0, count = 1) {
                     SettingsActionRow(icon = ReMeshIcons.School, title = "Подписки",
-                        subtitle = "Про · 450 ₽/мес, Ультра · 1 000 ₽/мес", onClick = { showVip = true })
+                        subtitle = "Pro · 299 ₽, Ultra · 699 ₽ / 30 дней", onClick = { showVip = true })
                     SettingsActionRow(
                         icon = ReMeshIcons.School,
                         title = "Обучение и подсказки",

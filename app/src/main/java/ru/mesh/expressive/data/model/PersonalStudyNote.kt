@@ -2,7 +2,8 @@ package ru.mesh.expressive.data.model
 
 internal enum class PersonalNoteKind(val label: String) {
     RETAKE("Пересдать"),
-    ASK("Уточнить у учителя")
+    ASK("Уточнить у учителя"),
+    REMINDER("Напоминание")
 }
 
 internal data class PersonalNoteTarget(

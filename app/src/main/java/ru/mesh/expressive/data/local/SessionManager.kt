@@ -545,6 +545,9 @@ class SessionManager(context: Context) {
             return "study_notes_${selectedRegionId}_${customRegionUrl.orEmpty()}_$student"
         }
 
+    internal val vipHistoryScope: String?
+        get() = studyNotesKey
+
     internal var vipInvite: String
         get() = studyNotesKey?.let { prefs.getString("${it}_vip", "") }.orEmpty()
         set(value) { studyNotesKey?.let { prefs.edit().putString("${it}_vip", value).apply() } }
