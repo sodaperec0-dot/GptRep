@@ -638,6 +638,15 @@ private fun WelcomeLandingView(
                 }
             }
 
+            if (selectedRegion.rgn == ru.mesh.expressive.data.remote.RegionRegistry.REGION_MOSCOW) {
+                val browser = androidx.compose.ui.platform.LocalUriHandler.current
+                TextButton(
+                    onClick = { browser.openUri("https://school.mos.ru/") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape
+                ) { Text("Открыть журнал МЭШ для учителя ↗") }
+            }
+
             TextButton(
                 onClick = onContinueDemoClick,
                 modifier = Modifier.fillMaxWidth(),

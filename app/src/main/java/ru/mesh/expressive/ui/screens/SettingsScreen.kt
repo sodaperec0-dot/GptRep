@@ -80,8 +80,6 @@ fun SettingsScreen(
             }
         }
     }
-    var showTeacherDemo by rememberSaveable { mutableStateOf(false) }
-    if (showTeacherDemo) TeacherDemo { showTeacherDemo = false }
     var showVip by remember { mutableStateOf(false) }
     if (showVip) SubscriptionsDialog(viewModel.sessionManager, viewModel) { showVip = false; accessRefresh++ }
     var showCustomization by remember { mutableStateOf(false) }
@@ -216,12 +214,6 @@ fun SettingsScreen(
                         }
                     )
                 }
-            }
-        }
-        item(key = "teacher_demo") {
-            ExpressiveSegmentedCard(index = 0, count = 1) {
-                SettingsActionRow(icon = ReMeshIcons.School, title = "ReMesh Teacher",
-                    subtitle = "Посмотреть демонстрационный режим", onClick = { showTeacherDemo = true })
             }
         }
         item(key = "appearance_shortcut") {
