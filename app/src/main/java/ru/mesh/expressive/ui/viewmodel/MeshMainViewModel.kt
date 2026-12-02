@@ -1134,11 +1134,7 @@ class MeshMainViewModel(
     private val _isMarkDetailedLoading = MutableStateFlow(false)
     val isMarkDetailedLoading: StateFlow<Boolean> = _isMarkDetailedLoading.asStateFlow()
 
-    private val _markSubjectRanks = MutableStateFlow<List<AcademicClassRankItem>>(emptyList())
-    val markSubjectRanks: StateFlow<List<AcademicClassRankItem>> = _markSubjectRanks.asStateFlow()
 
-    private val _isMarkSubjectRanksLoading = MutableStateFlow(false)
-    val isMarkSubjectRanksLoading: StateFlow<Boolean> = _isMarkSubjectRanksLoading.asStateFlow()
 
     internal var lessonTransitionOrigin: androidx.compose.ui.geometry.Offset? = null
         private set
@@ -1191,25 +1187,21 @@ class MeshMainViewModel(
     fun openMarkDetails(lesson: LessonScheduleItem) {
         _selectedMarkLesson.value = lesson
         _selectedMarkDetailed.value = null
-        val targetMarkId = lesson.markId ?: lesson.id.replace("ev_", "").substringBefore("_").toLongOrNull()
-        viewModelScope.launch {
-            _isMarkSubjectRanksLoading.value = true
-            _isMarkDetailedLoading.value = true
+        markDetailsRequest?.cancel()
+        val targetMarkId = lesson.markId?.takeIf { it > 0 }
+        _isMarkDetailedLoading.value = targetMarkId != null
+        if (targetMarkId == null) return
+        markDetailsRequest = viewModelScope.launch {
             try {
-                if (targetMarkId != null && targetMarkId > 0) {
-                    val detailed = repository.fetchMarkDetails(targetMarkId)
-                    _selectedMarkDetailed.value = detailed
-                }
-            } catch (_: Exception) {
+                val details = repository.fetchMarkDetails(targetMarkId)
+                if (_selectedMarkLesson.value === lesson) _selectedMarkDetailed.value = details
             } finally {
-                _isMarkDetailedLoading.value = false
+                if (_selectedMarkLesson.value === lesson) _isMarkDetailedLoading.value = false
             }
-
-            val ranks = repository.fetchLessonClassRank(lesson)
-            _markSubjectRanks.value = ranks
-            _isMarkSubjectRanksLoading.value = false
         }
     }
+
+    private var markDetailsRequest: kotlinx.coroutines.Job? = null
 
     fun openMarkDetails(mark: ru.mesh.expressive.data.model.MarkItem) {
         val pseudoLesson = LessonScheduleItem(
@@ -1217,6 +1209,7 @@ class MeshMainViewModel(
             subject = mark.subject,
             subjectId = mark.subjectId,
             date = mark.date,
+            topic = mark.topic,
             mark = if (mark.value in 2..5) mark.value else null,
             rawMark = mark.rawValue,
             isPoint = mark.isPoint,
@@ -1233,9 +1226,10 @@ class MeshMainViewModel(
     }
 
     fun closeMarkDetails() {
+        markDetailsRequest?.cancel()
+        _isMarkDetailedLoading.value = false
         _selectedMarkLesson.value = null
         _selectedMarkDetailed.value = null
-        _markSubjectRanks.value = emptyList()
     }
 
     private val _downloadedFileNames = MutableStateFlow<Set<String>>(emptySet())

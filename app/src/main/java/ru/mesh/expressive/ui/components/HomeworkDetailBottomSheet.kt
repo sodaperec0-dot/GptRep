@@ -33,9 +33,11 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
 
     if (selectedHw != null) {
         val hw = selectedHw!!
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        var openAssistant by remember(hw.id) { mutableStateOf(false) }
         val fullScreen by viewModel.fullScreenDetails.collectAsState()
         MeshDetailPane(
-            title = "Задание",
+            title = hw.subject.ifBlank { "Задание" },
             fullScreen = ru.mesh.expressive.ui.theme.LocalUiCustomization.current.fullScreen(ru.mesh.expressive.ui.theme.UiOption.HOMEWORK_DETAIL, fullScreen),
             onClose = { viewModel.closeHomeworkDetails() }
         ) {
@@ -174,6 +176,12 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            if (hw.description.isNotBlank()) {
+                                TextButton(onClick = {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(hw.description))
+                                }) { Text("Скопировать текст") }
+                                TextButton(onClick = { openAssistant = true }) { Text("Спросить ReMesh AI") }
+                            }
                         }
                     }
 
@@ -418,6 +426,11 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
+        }
+        if (openAssistant) {
+            ru.mesh.expressive.ui.screens.VipAssistant(viewModel.sessionManager, hw.description, viewModel) {
+                openAssistant = false
             }
         }
     }

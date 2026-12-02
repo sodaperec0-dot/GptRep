@@ -1,5 +1,9 @@
 package ru.mesh.expressive.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.MeshCard
 import androidx.compose.animation.animateColorAsState
@@ -43,7 +47,10 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     val defaultFilter = ru.mesh.expressive.ui.theme.UiOption.HOMEWORK_START
     val initialFilter = defaultFilter.choices[ru.mesh.expressive.ui.theme.LocalUiCustomization.current[defaultFilter]]
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
-    val filters = listOf("На завтра", "По сроку", "Все", "Невыполненные", "с ЦДЗ")
+    val filters = listOf("Сегодня", "На завтра", "Неделя", "Все", "Просроченные", "Невыполненные", "Выполненные", "с ЦДЗ")
+    var query by rememberSaveable { mutableStateOf("") }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var showSubjects by rememberSaveable { mutableStateOf(false) }
 
     val today by produceState(initialValue = java.time.LocalDate.now()) {
         while (true) {
@@ -58,18 +65,22 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
 
     val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
 
-    fun dueGroup(hw: ru.mesh.expressive.data.model.HomeworkItem): Int {
-        val date = ru.mesh.expressive.util.homeworkDeadline(hw) ?: return 3
-        return when {
-            date < today -> 0
-            date <= dates.nextSchoolDay -> 1
-            else -> 2
+    val filteredList = remember(homeworkList, filter, tomorrowDateFormatted, nextSchoolDateInfo, hideCompletedHomework, today, query, subject) {
+        val baseList = homeworkList.filter {
+            (!hideCompletedHomework || !it.isDone || filter == "Выполненные") &&
+                (subject.isEmpty() || it.subject == subject) &&
+                (query.isBlank() || it.description.contains(query.trim(), true) || it.subject.contains(query.trim(), true))
         }
-    }
-    val groupNames = listOf("Просрочено", "Сегодня и на ближайший учебный день", "Можно отложить", "Без даты")
-    val filteredList = remember(homeworkList, filter, tomorrowDateFormatted, nextSchoolDateInfo, hideCompletedHomework, today) {
-        val baseList = if (hideCompletedHomework) homeworkList.filter { !it.isDone } else homeworkList
-        when (filter) {
+        val selected = when (filter) {
+            "Сегодня" -> baseList.filter { ru.mesh.expressive.util.homeworkDueDay(it) == today }
+            "Неделя" -> baseList.filter {
+                val date = ru.mesh.expressive.util.homeworkDueDay(it)
+                date != null && date >= today && date < today.plusDays(7)
+            }
+            "Просроченные", "По сроку" -> baseList.filter {
+                !it.isDone && (filter == "По сроку" || ru.mesh.expressive.util.homeworkDeadline(it)?.isBefore(today) == true)
+            }
+            "Выполненные" -> baseList.filter { it.isDone }
             "На завтра" -> {
                 val (targetIso, targetReadable, tomorrowIso) = nextSchoolDateInfo
                 baseList.filter {
@@ -82,14 +93,11 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                     it.dueDate.equals(tomorrowDateFormatted, ignoreCase = true)
                 }
             }
-            "По сроку" -> baseList.filterNot { it.isDone }.sortedWith(
-                compareBy<ru.mesh.expressive.data.model.HomeworkItem> { dueGroup(it) }
-                    .thenBy { ru.mesh.expressive.util.homeworkDeadline(it) }.thenBy { it.subject }
-            )
-            "Невыполненные" -> baseList.filter { !it.isDone }
+            "Невыполненные" -> baseList.filterNot { it.isDone }
             "с ЦДЗ" -> baseList.filter { it.hasDigitalTest }
             else -> baseList
         }
+        selected.sortedWith(compareBy({ ru.mesh.expressive.util.homeworkDueDay(it) }, { it.subject }))
     }
 
     val totalCount = homeworkList.size
@@ -113,18 +121,28 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
 
             item(key = "homework_filters") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    filters.chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { option ->
-                                val selected = option == filter
-                                Surface(onClick = { filter = option }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-                                    Box(Modifier.padding(10.dp), contentAlignment = Alignment.Center) {
-                                        Text(if (option == "На завтра" && dates.includesWeekend) "На ближайшие дни" else option, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-                                    }
-                                }
+                    val colors = MaterialTheme.colorScheme
+                    OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        shape = MaterialTheme.shapes.large, label = { Text("Поиск заданий") })
+                    Box {
+                        TextButton(onClick = { showSubjects = true }) {
+                            Text(subject.ifEmpty { "Все предметы" } + " ▾", color = colors.primary)
+                        }
+                        DropdownMenu(showSubjects, { showSubjects = false }) {
+                            (listOf("") + homeworkList.map { it.subject }.filter(String::isNotBlank).distinct().sorted()).forEach { option ->
+                                DropdownMenuItem(text = { Text(option.ifEmpty { "Все предметы" }) },
+                                    onClick = { subject = option; showSubjects = false })
                             }
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        filters.take(4).forEach { option ->
+                            FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        filters.drop(4).forEach { option ->
+                            FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
                         }
                     }
                 }
@@ -147,8 +165,9 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                 }
             } else {
                 itemsIndexed(filteredList, key = { index, it -> "${index}_${it.id}" }) { index, hw ->
-                    if (filter == "По сроку" && (index == 0 || dueGroup(filteredList[index - 1]) != dueGroup(hw))) {
-                        Text(groupNames[dueGroup(hw)], modifier = Modifier.padding(vertical = 8.dp),
+                    val day = ru.mesh.expressive.util.homeworkDueDay(hw)
+                    if (index == 0 || day != ru.mesh.expressive.util.homeworkDueDay(filteredList[index - 1])) {
+                        Text(day?.format(dateFormat) ?: "Без даты", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                             style = MaterialTheme.typography.titleMedium)
                     }
                     val hwColor = if (hw.isDone)

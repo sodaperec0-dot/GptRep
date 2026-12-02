@@ -3144,7 +3144,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                     weight = m.weight,
                     controlFormName = m.controlFormName,
                     comment = m.comment,
-                    createdAt = m.createdAt ?: m.date
+                    createdAt = m.createdAt
                 )
             }
         }

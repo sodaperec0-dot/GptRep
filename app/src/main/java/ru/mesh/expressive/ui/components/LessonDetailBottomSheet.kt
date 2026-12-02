@@ -81,15 +81,28 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
     if (selectedLesson != null) {
         val lesson = selectedLesson!!
         val fullScreen by viewModel.fullScreenDetails.collectAsState()
+        var detailTab by androidx.compose.runtime.saveable.rememberSaveable(lesson.id) { mutableIntStateOf(0) }
+        val aboutScroll = rememberScrollState()
+        val homeworkScroll = rememberScrollState()
+        val marksScroll = rememberScrollState()
+        val homeworkList by viewModel.homeworkList.collectAsState()
+        val eventId = lesson.id.toLongOrNull()?.takeIf { it > 0 }
+        val linkedHomework = homeworkList.filter { eventId != null && it.lessonId == eventId }
         MeshDetailPane(
-            title = "Урок",
+            title = lesson.subject,
             fullScreen = ru.mesh.expressive.ui.theme.LocalUiCustomization.current.fullScreen(ru.mesh.expressive.ui.theme.UiOption.LESSON_DETAIL, fullScreen),
             onClose = { viewModel.closeLessonDetails() }
         ) {
+            Column {
+            ScrollableTabRow(detailTab, edgePadding = 12.dp) {
+                listOf("Об уроке", "Домашнее задание", "Оценки").forEachIndexed { index, label ->
+                    Tab(selected = index == detailTab, onClick = { detailTab = index }, text = { Text(label, maxLines = 1) })
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(listOf(aboutScroll, homeworkScroll, marksScroll)[detailTab])
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp)
@@ -101,6 +114,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                     )
                 }
 
+                if (detailTab == 0) {
                 // Hero Header (M3 Expressive)
                 Surface(
                     shape = ExpressiveSheetCardShape,
@@ -270,6 +284,11 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                }
+                if (detailTab == 1) {
+                    linkedHomework.forEach { task ->
+                        FilledTonalButton(onClick = { viewModel.openHomeworkDetails(task) }) { Text("Открыть задание") }
+                    }
                 // Сегментированная группа: Тема урока + Домашнее задание (M3 Expressive: зазор 2.dp)
                 val hasTopic = !lesson.topic.isNullOrBlank()
                 val lessonSegCount = if (hasTopic) 2 else 1
@@ -395,6 +414,8 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                }
+                if (detailTab != 2) {
                 // Teacher Files Card
                 if (normalizedLessonFiles.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -404,6 +425,8 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                     )
                 }
 
+                }
+                if (detailTab == 0) {
                 // Student Work Photo Attachment Card
                 Spacer(modifier = Modifier.height(12.dp))
                 Card(
@@ -562,6 +585,8 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                     }
                 }
 
+                }
+                if (detailTab == 1) {
                 // Test Materials Card (Only Tests!)
                 if (normalizedLessonTests.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -596,6 +621,8 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                     }
                 }
 
+                }
+                if (detailTab == 2) {
                 // If Mark exists or is point, card to view Mark details and class statistics
                 val hasMarkCard = lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
                 if (hasMarkCard) {
@@ -677,7 +704,9 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                             }
                         }
                     }
+                } else Text("За этот урок оценок пока нет.", Modifier.padding(vertical = 16.dp))
                 }
+            }
             }
         }
     }
@@ -689,8 +718,6 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
     val selectedMarkLesson by viewModel.selectedMarkLesson.collectAsState()
     val detailedMark by viewModel.selectedMarkDetailed.collectAsState()
     val isDetailedLoading by viewModel.isMarkDetailedLoading.collectAsState()
-    val ranks by viewModel.markSubjectRanks.collectAsState()
-    val isRanksLoading by viewModel.isMarkSubjectRanksLoading.collectAsState()
 
     if (selectedMarkLesson != null) {
         val lesson = selectedMarkLesson!!
@@ -917,7 +944,9 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
 
                 // Date and time
                 Spacer(modifier = Modifier.height(12.dp))
-                val rawCreatedAt = detailedMark?.createdAt ?: lesson.markCreatedAt ?: lesson.date
+                val lessonDate = ru.mesh.expressive.util.DateUtils.formatRelativeDate(lesson.date)
+                if (lessonDate.isNotBlank()) Text("Дата урока: $lessonDate", style = MaterialTheme.typography.bodyMedium)
+                val rawCreatedAt = detailedMark?.createdAt ?: lesson.markCreatedAt.orEmpty()
                 val formattedDate = ru.mesh.expressive.util.DateUtils.formatRelativeDateTime(rawCreatedAt)
                 if (formattedDate.isNotBlank()) {
                     Surface(
@@ -1253,263 +1282,62 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // Class Results Section (Оценки класса за эту работу)
-                val serverDistributions = detailedMark?.classResults?.marksDistributions.orEmpty()
-                val fallbackDistributions = remember(serverDistributions, ranks) {
-                    if (serverDistributions.isNotEmpty() || ranks.isEmpty()) emptyList()
-                    else {
-                        val counts = ranks.mapNotNull { r ->
-                            val m = if (r.lessonMark in 2..5) r.lessonMark else kotlin.math.round(r.averageMark).toInt()
-                            if (m in 2..5) m else null
-                        }.groupingBy { it }.eachCount()
-                        val total = counts.values.sum().coerceAtLeast(1)
-                        counts.entries.sortedByDescending { it.key }.map { (markVal, cnt) ->
-                            ru.mesh.expressive.data.model.ClassMarksDistributionDTO(
-                                percentageOfStudents = (cnt * 100.0 / total).toInt(),
-                                numberOfStudents = cnt,
-                                markValue = ru.mesh.expressive.data.model.DistributionMarkValueDTO(five = markVal)
-                            )
-                        }
-                    }
+                OfficialClassResults(detailedMark?.classResults, myMarkNumeric, isDetailedLoading)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfficialClassResults(
+    results: ru.mesh.expressive.data.model.ClassResultsDTO?,
+    ownMark: Int?,
+    loading: Boolean
+) {
+    val rows = results?.marksDistributions.orEmpty().filter { it.markValue?.five in 1..5 }
+        .sortedByDescending { it.markValue?.five }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val total = results?.totalStudents ?: rows.sumOf { it.numberOfStudents ?: 0 }
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Результаты класса", style = MaterialTheme.typography.titleMedium)
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if (rows.isEmpty()) Text("МЭШ не предоставил распределение по этой работе.", color = colors.onSurfaceVariant)
+            else {
+                val own = rows.firstOrNull { it.markValue?.five == ownMark }
+                val ownPercent = own?.percentageOfStudents
+                if (ownPercent != null) Text("$ownPercent% получили такую же оценку")
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "Свернуть" else "Показать распределение")
                 }
-                val distributions = if (serverDistributions.isNotEmpty()) serverDistributions else fallbackDistributions
-                val totalStudents = if (serverDistributions.isNotEmpty()) {
-                    detailedMark?.classResults?.totalStudents ?: distributions.sumOf { it.numberOfStudents ?: 0 }
-                } else {
-                    distributions.sumOf { it.numberOfStudents ?: 0 }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (distributions.isNotEmpty()) "Оценки класса за работу" else "Рейтинг класса за урок",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (distributions.isNotEmpty() && totalStudents > 0) {
-                        Surface(
-                            shape = PillShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = "$totalStudents ${if (totalStudents % 10 == 1 && totalStudents % 100 != 11) "оценка" else "оценок"}",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else if (ranks.isNotEmpty()) {
-                        Surface(
-                            shape = PillShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = "${ranks.size} уч.",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                if (expanded) {
+                    if (total > 0) Text("Получили оценку: $total")
+                    val counts = rows.mapNotNull { it.numberOfStudents }
+                    if (counts.size == rows.size && counts.sum() > 0 && counts.sum() == total) {
+                        val average = rows.sumOf { (it.markValue?.five ?: 0) * (it.numberOfStudents ?: 0) }.toDouble() / total
+                        Text("Средний балл: %.2f".format(average))
                     }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (isDetailedLoading || isRanksLoading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(32.dp),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                } else if (distributions.isNotEmpty()) {
-                    // Official class mark distribution (сегментированная группа M3 Expressive)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val sortedDist = distributions.sortedByDescending { it.markValue?.five ?: 0 }
-                        sortedDist.forEachIndexed { idx, dist ->
-                            val markVal = dist.markValue?.five ?: 0
-                            val count = dist.numberOfStudents ?: 0
-                            val pct = (dist.percentageOfStudents ?: 0).toFloat()
-                            val isMyGrade = myMarkNumeric != null && myMarkNumeric == markVal
-
-                            val (gradeBg, gradeFg) = when (markVal) {
-                                5 -> (if (isDark) ScoreGreenContainerDark else ScoreGreenContainerLight) to (if (isDark) ScoreGreenDark else ScoreGreenLight)
-                                4 -> (if (isDark) ScoreBlueContainerDark else ScoreBlueContainerLight) to (if (isDark) ScoreBlueDark else ScoreBlueLight)
-                                3 -> (if (isDark) ScoreOrangeContainerDark else ScoreOrangeContainerLight) to (if (isDark) ScoreOrangeDark else ScoreOrangeLight)
-                                else -> (if (isDark) ScoreRedContainerDark else ScoreRedContainerLight) to (if (isDark) ScoreRedDark else ScoreRedLight)
-                            }
-
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = expressiveSheetSegmentShape(idx, sortedDist.size),
-                                color = if (isMyGrade) {
-                                    if (isDark) gradeBg.copy(alpha = 0.45f) else gradeBg.copy(alpha = 0.35f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                }
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = gradeBg,
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Text(
-                                                        text = "$markVal",
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = gradeFg
-                                                    )
-                                                }
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text(
-                                                text = "$count ${if (count % 10 == 1 && count % 100 != 11) "ученик" else if (count % 10 in 2..4 && (count % 100 !in 12..14)) "ученика" else "учеников"}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (isMyGrade) {
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Surface(
-                                                    shape = PillShape,
-                                                    color = gradeFg
-                                                ) {
-                                                    Text(
-                                                        text = "Ваша оценка",
-                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (isDark) Color(0xFF1B1B1F) else Color.White
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        Text(
-                                            text = "${pct.toInt()}%",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = gradeFg
-                                        )
+                    val motion = reMeshMotionEnabled()
+                    for (row in rows) {
+                        val mark = row.markValue?.five
+                        val pct = row.percentageOfStudents ?: row.numberOfStudents?.takeIf { total > 0 }?.let { it * 100 / total }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("$mark", style = MaterialTheme.typography.titleLarge)
+                            Column(Modifier.weight(1f)) {
+                                if (pct != null) {
+                                    val animation = remember { androidx.compose.animation.core.Animatable(0f) }
+                                    LaunchedEffect(pct, motion) {
+                                        animation.animateTo((pct / 100f).coerceIn(0f, 1f), reMeshTween(350, motion))
                                     }
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-
-                                    LinearProgressIndicator(
-                                        progress = { (pct / 100f).coerceIn(0f, 1f) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(CircleShape),
-                                        color = gradeFg,
-                                        trackColor = if (isDark) Color(0xFF2B2930) else MaterialTheme.colorScheme.surfaceVariant
-                                    )
+                                    LinearProgressIndicator(progress = { animation.value }, modifier = Modifier.fillMaxWidth(),
+                                        color = if (mark == ownMark) colors.primary else colors.secondary)
                                 }
+                                Text(listOfNotNull(pct?.let { "$it%" }, row.numberOfStudents?.let { "$it уч." },
+                                    "Ваша оценка".takeIf { mark == ownMark }).joinToString(" · "))
                             }
                         }
-                    }
-                } else if (ranks.isNotEmpty()) {
-                    // Fallback to classmates academic ranking without fake lesson marks
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ranks.forEachIndexed { idx, item ->
-                            val isMe = item.isCurrentUser
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = expressiveSheetSegmentShape(idx, ranks.size),
-                                color = if (isMe) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (isMe) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = "${item.rankPlace}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isMe) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = item.displayName,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = if (isMe) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (item.gamificationId.isNotBlank()) {
-                                                Text(
-                                                    text = item.gamificationId,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontSize = 10.sp,
-                                                    color = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (item.averageMark > 0.0) {
-                                        Surface(
-                                            shape = PillShape,
-                                            color = MaterialTheme.colorScheme.surfaceVariant
-                                        ) {
-                                            Text(
-                                                text = "ср. ${String.format(java.util.Locale.US, "%.2f", item.averageMark)}",
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = ExpressiveSheetCardShape,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-                    ) {
-                        Text(
-                            text = "Оценки других учеников класса за эту работу ещё не выставлены",
-                            modifier = Modifier.padding(16.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
