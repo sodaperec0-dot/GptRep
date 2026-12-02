@@ -96,6 +96,12 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra("mesh_open_tomorrow")
             vm.selectTab(MainTab.TOMORROW)
         }
+        val supportInbox = ru.mesh.expressive.service.SupportNotifications.OPEN_INBOX
+        if (intent?.getBooleanExtra(supportInbox, false) == true) {
+            intent.removeExtra(supportInbox)
+            ru.mesh.expressive.service.SupportNotifications.openInbox.value = true
+            vm.selectTab(MainTab.SETTINGS)
+        }
         val uri = intent?.data ?: return
         if (uri.scheme == "dnevnik-mes" || uri.scheme == "dnevnik-myschool" || uri.scheme == "diary-po" || uri.scheme == "gosuslugi-school") {
             intent.data = null

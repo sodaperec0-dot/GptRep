@@ -49,6 +49,16 @@ def database():
             db.execute("""CREATE TABLE IF NOT EXISTS members (
                 id TEXT PRIMARY KEY, token_digest TEXT UNIQUE NOT NULL, role TEXT NOT NULL DEFAULT 'user',
                 plan TEXT NOT NULL DEFAULT 'beta')""")
+            member_columns = {row[1] for row in db.execute("PRAGMA table_info(members)")}
+            if "banned" not in member_columns:
+                db.execute("ALTER TABLE members ADD COLUMN banned INTEGER NOT NULL DEFAULT 0")
+            db.execute("""CREATE TABLE IF NOT EXISTS ai_daily (
+                day TEXT PRIMARY KEY, tokens INTEGER NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS support (
+                id INTEGER PRIMARY KEY, member_id TEXT NOT NULL, message TEXT NOT NULL,
+                created INTEGER NOT NULL, reply TEXT, replied INTEGER, responder TEXT)""")
+            db.execute("CREATE INDEX IF NOT EXISTS support_member ON support(member_id,id)")
+            db.execute("CREATE INDEX IF NOT EXISTS support_pending ON support(id) WHERE replied IS NULL")
             db.execute("""CREATE TABLE IF NOT EXISTS audit (
                 id INTEGER PRIMARY KEY, actor TEXT NOT NULL, target TEXT NOT NULL,
                 action TEXT NOT NULL, at INTEGER NOT NULL)""")
@@ -119,7 +129,7 @@ def quota(token, model=None, reserve_units=None):
     with closing(database()) as db, db:
         if reserve_units is not None:
             db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT expires,plan,used_day,used_units,total_units,generation,bonus_day,bonus_units FROM passes WHERE digest=?", (digest(token),)).fetchone()
+        row = db.execute("SELECT expires,passes.plan,used_day,used_units,total_units,generation,bonus_day,bonus_units FROM passes JOIN members ON members.token_digest=passes.digest WHERE digest=? AND members.banned=0", (digest(token),)).fetchone()
         if not row or row[0] <= time.time():
             return 403, {"error": "invalid_pass"}, None
         expires, plan, day, day_units, total_units, generation, bonus_day, bonus_units = row
@@ -158,6 +168,8 @@ def settle(token, reservation, usage):
             db.execute("UPDATE passes SET input_tokens=input_tokens+?,output_tokens=output_tokens+? WHERE digest=?", (*counts,digest(token)))
         else:
             day,model,reserved,generation = reservation
+            db.execute("""INSERT INTO ai_daily(day,tokens) VALUES(?,?)
+                ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens""", (day, sum(counts)))
             wi,wo=WEIGHTS[model]
             delta=counts[0]*wi+counts[1]*wo-reserved
             # Never refund a previous day's reservation into today's balance.
@@ -294,31 +306,88 @@ def parse_actions(message, tools):
 
 
 def public_member(db, token_digest):
-    row = db.execute("""SELECT m.id,m.role,m.plan,p.expires,p.daily_limit
+    row = db.execute("""SELECT m.id,m.role,m.plan,p.expires,p.daily_limit,m.banned
         FROM members m JOIN passes p ON p.digest=m.token_digest WHERE m.token_digest=?""", (token_digest,)).fetchone()
     if not row:
         return None
-    result = dict(zip(("id", "role", "plan", "expires", "daily_limit"), row))
+    result = dict(zip(("id", "role", "plan", "expires", "daily_limit", "banned"), row))
+    result["banned"] = bool(result["banned"])
     day,units,bonus_day,bonus_units = db.execute("SELECT used_day,used_units,bonus_day,bonus_units FROM passes WHERE digest=?",(token_digest,)).fetchone()
     result.update(quota_fields(result["plan"],day,units,bonus_day,bonus_units,datetime.now(timezone.utc)))
-    if result["expires"] <= time.time(): result["daily_remaining"] = 0
+    if result["banned"] or result["expires"] <= time.time(): result["daily_remaining"] = 0
     return result
 
 
+def admin_overview(db):
+    now = datetime.now(timezone.utc)
+    days = [(now.date()-timedelta(days=offset)).isoformat() for offset in range(6,-1,-1)]
+    observed = dict(db.execute("SELECT day,tokens FROM ai_daily WHERE day>=?", (days[0],)))
+    accounts = db.execute("SELECT COUNT(*) FROM members").fetchone()[0]
+    subscriptions = db.execute("""SELECT COUNT(*) FROM members m JOIN passes p ON p.digest=m.token_digest
+        WHERE m.banned=0 AND p.plan IN ('pro','ultra') AND p.expires>?""", (int(now.timestamp()),)).fetchone()[0]
+    pending = db.execute("SELECT COUNT(*) FROM support WHERE replied IS NULL").fetchone()[0]
+    return {"accounts": accounts, "subscriptions": subscriptions, "pending": pending,
+            "days": [{"date": day, "tokens": observed.get(day)} for day in days]}
+
+
+def support_action(db, actor, data, admin=False):
+    action = data.get("action")
+    if admin and action == "support_status":
+        latest, count = db.execute("SELECT COALESCE(MAX(id),0),COUNT(*) FROM support WHERE replied IS NULL").fetchone()
+        return 200, {"latest": latest, "pending": count}
+    fields = "id,member_id,message,created,reply,replied"
+    if action == "support_list":
+        if admin:
+            rows = db.execute(f"SELECT {fields} FROM support ORDER BY replied IS NOT NULL,id DESC LIMIT 30")
+        else:
+            rows = db.execute(f"SELECT {fields} FROM support WHERE member_id=? ORDER BY id DESC LIMIT 30", (actor["id"],))
+        return 200, {"tickets": [dict(zip(fields.split(","), row)) for row in rows]}
+    if (admin and action != "support_reply") or (not admin and action != "support_send"):
+        return 400, {}
+    message = data.get("message")
+    if not isinstance(message,str) or not 0 < len(message.strip()) <= 1500:
+        return 400, {}
+    now = int(time.time())
+    if admin:
+        ticket = data.get("ticket")
+        if type(ticket) is not int or not 0 < ticket < 2**63:
+            return 400, {}
+        updated = db.execute("""UPDATE support SET reply=?,replied=?,responder=? WHERE id=? AND replied IS NULL""",
+                             (message.strip(),now,actor["id"],ticket)).rowcount
+        return (200, {}) if updated else (409, {})
+    sent = db.execute("SELECT COUNT(*) FROM support WHERE member_id=? AND created>?",
+                      (actor["id"],now-86400)).fetchone()[0]
+    if sent >= 5:
+        return 429, {}
+    db.execute("INSERT INTO support(member_id,message,created) VALUES(?,?,?)", (actor["id"],message.strip(),now))
+    return 200, {}
+
+
 def admin_action(db, actor, data):
+    action = data.get("action")
+    if action == "overview":
+        return 200, admin_overview(db)
+    if action == "audit":
+        rows = db.execute("SELECT actor,target,action,at FROM audit ORDER BY id DESC LIMIT 30")
+        return 200, {"events": [dict(zip(("actor","target","change","at"), row)) for row in rows]}
+    if action in ("support_list", "support_status", "support_reply"):
+        return support_action(db,actor,data,admin=True)
     target_id = data.get("id")
-    if not isinstance(target_id, str) or len(target_id) != 12:
+    if not isinstance(target_id, str) or not re.fullmatch(r"[0-9a-f]{12}", target_id):
         return 400, {}
     target_row = db.execute("SELECT token_digest FROM members WHERE id=?", (target_id,)).fetchone()
     if not target_row:
         return 404, {}
     target = public_member(db, target_row[0])
-    action = data.get("action")
     if action == "lookup":
         return 200, target
     if target["role"] == "owner" and not (actor["role"] == "owner" and action in ("bonus_tokens","reset_daily")):
         return 403, {}
-    if action in ("bonus_tokens","reset_daily"):
+    if action in ("ban","unban"):
+        if target["id"] == actor["id"] or (target["role"] == "admin" and actor["role"] != "owner"):
+            return 403, {}
+        db.execute("UPDATE members SET banned=? WHERE id=?", (int(action == "ban"),target_id))
+    elif action in ("bonus_tokens","reset_daily"):
         if actor["role"] != "owner": return 403,{}
         if target["plan"] not in (*PLANS,"beta") or target["expires"] <= time.time(): return 400,{}
         today=datetime.now(timezone.utc).date().isoformat()
@@ -381,7 +450,12 @@ def account_route(env):
         db.execute("BEGIN IMMEDIATE")
         actor=public_member(db,digest(auth[7:]))
         if actor is None: return 403,{}
-        if path=="/v1/me": return 200,actor
+        if path=="/v1/me":
+            if data.get("action") in ("support_send","support_list"):
+                if actor["banned"]: return 403,{"error":"banned"}
+                return support_action(db,actor,data)
+            return 200,actor
+        if actor["banned"]: return 403,{"error":"banned"}
         if actor["role"] not in ("owner","admin"): return 403,{}
         return admin_action(db,actor,data)
 

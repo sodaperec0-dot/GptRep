@@ -42,6 +42,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import ru.mesh.expressive.data.remote.VipAccounts
+import ru.mesh.expressive.data.remote.VipMember
+import ru.mesh.expressive.service.SupportNotifications
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import kotlin.math.roundToInt
@@ -58,8 +63,15 @@ fun SettingsScreen(
     val clipboardManager = LocalClipboardManager.current
     val profile by viewModel.studentProfile.collectAsState()
     var accessRefresh by remember { mutableIntStateOf(0) }
-    var adminIdentity by remember { mutableStateOf<ru.mesh.expressive.data.remote.VipMember?>(null) }
-    val vipCredential = viewModel.sessionManager.vipInvite
+    val vipSession = viewModel.sessionManager
+    val vipCredential = vipSession.vipInvite
+    val vipProfile = vipSession.vipHistoryScope
+    var identity by remember(vipCredential, vipProfile) { mutableStateOf<VipMember?>(null) }
+    val adminIdentity = identity?.takeIf { it.canAdminister }
+    val openAdminInbox by SupportNotifications.openInbox.collectAsState()
+    var showSupport by remember(vipProfile) { mutableStateOf(false) }
+    var registering by remember(vipProfile) { mutableStateOf(false) }
+    val settingsScope = rememberCoroutineScope()
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -68,18 +80,21 @@ fun SettingsScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(vipCredential, profile.id, accessRefresh) {
-        adminIdentity = null
+    LaunchedEffect(vipCredential, vipProfile, accessRefresh) {
         if (vipCredential.isNotBlank()) {
             while (true) {
-                adminIdentity = try {
-                    ru.mesh.expressive.data.remote.VipAccounts.me(vipCredential).takeIf { it.canAdminister }
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { null }
+                try {
+                    identity = VipAccounts.me(vipCredential)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Keep the last known ID available. Server operations always recheck rights.
+                }
                 kotlinx.coroutines.delay(30_000)
             }
         }
     }
+    if (showSupport) UserSupportDialog(vipSession, { accessRefresh++ }) { showSupport = false }
     var showVip by remember { mutableStateOf(false) }
     if (showVip) SubscriptionsDialog(viewModel.sessionManager, viewModel) { showVip = false; accessRefresh++ }
     var showCustomization by remember { mutableStateOf(false) }
@@ -166,6 +181,9 @@ fun SettingsScreen(
         ) + if (adminIdentity != null) listOf("ADMIN" to "Администрация ReMesh") else emptyList()
     }
     var selectedTabKey by rememberSaveable { mutableStateOf("GENERAL") }
+    LaunchedEffect(openAdminInbox, adminIdentity?.id) {
+        if (openAdminInbox && adminIdentity != null) selectedTabKey = "ADMIN"
+    }
     var showInstalledNotes by rememberSaveable { mutableStateOf(false) }
     val selectedSettingsTab = settingsTabs.firstOrNull { it.first == selectedTabKey } ?: settingsTabs.first()
 
@@ -185,7 +203,7 @@ fun SettingsScreen(
         }
 
         if (selectedSettingsTab.first == "ADMIN" && adminIdentity != null) {
-            AdministrationScreen(viewModel.sessionManager, adminIdentity!!) { accessRefresh++ }
+            AdministrationScreen(vipSession, adminIdentity, openAdminInbox) { SupportNotifications.openInbox.value = false }
         } else if (selectedSettingsTab.first == "UPDATES") {
             ReleaseUpdatesScreen(viewModel, showInstalledNotes) {
                 showInstalledNotes = !showInstalledNotes
@@ -392,6 +410,43 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+
+        item(key = "remesh_id") {
+            SettingsActionRow(icon = ReMeshIcons.AccountCircle, title = "ID ReMesh",
+                subtitle = identity?.let { if (it.banned) "${it.id} · заблокирован" else "${it.id} · нажмите, чтобы скопировать" }
+                    ?: if (registering) "Создаём профиль…" else if (vipCredential.isBlank()) "Создать ID ReMesh" else "Обновить ID ReMesh",
+                onClick = {
+                    val current = identity
+                    if (current != null) {
+                        clipboardManager.setText(AnnotatedString(current.id))
+                        Toast.makeText(context, "ID ReMesh скопирован", Toast.LENGTH_SHORT).show()
+                    } else if (vipCredential.isNotBlank()) {
+                        accessRefresh++
+                    } else if (!registering && vipProfile != null) {
+                        registering = true
+                        settingsScope.launch {
+                            try {
+                                val invite = VipAccounts.register()
+                                if (vipSession.vipHistoryScope == vipProfile && vipSession.vipInvite.isBlank()) {
+                                    vipSession.vipInvite = invite
+                                    accessRefresh++
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Toast.makeText(context, e.localizedMessage ?: "Не удалось создать профиль", Toast.LENGTH_SHORT).show()
+                            } finally {
+                                registering = false
+                            }
+                        }
+                    }
+                })
+        }
+
+        item(key = "remesh_support") {
+                SettingsActionRow(icon = ReMeshIcons.Comment, title = "Написать в поддержку",
+                    subtitle = "Отправить обращение и прочитать ответ", onClick = { showSupport = true })
         }
 
         } // end GENERAL top

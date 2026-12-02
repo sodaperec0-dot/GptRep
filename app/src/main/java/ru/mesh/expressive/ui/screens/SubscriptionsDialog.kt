@@ -51,6 +51,7 @@ internal fun SubscriptionsDialog(session: SessionManager, viewModel: MeshMainVie
                 account?.let { member ->
                     Text("ID ReMesh: ${member.id}")
                     Text("${member.displayRole} · ${member.displayPlan}")
+                    if (member.banned) Text("Аккаунт ReMesh заблокирован.", color = c.error)
                     if (member.unit == "remesh_tokens") Text("Остаток: ${vipNumber(member.dailyRemaining)} токенов сегодня")
                     TextButton(onClick = { clipboard.setText(AnnotatedString(member.id)) }) { Text("Скопировать ID") }
                 }
@@ -82,5 +83,5 @@ internal fun SubscriptionsDialog(session: SessionManager, viewModel: MeshMainVie
             Text("В каждом плане: история, контекст, диктовка, озвучивание и режим агента с управляемыми разрешениями. Общий баланс: Pro — 1 токен ReMesh за входящий токен, 3 за выходящий; Flash — 0,25 и 1. Flash даёт в 3–4 раза больше реальных токенов. Дневной лимит обновляется в 00:00 UTC. При отсутствии данных usage после ошибки сохраняется предварительный резерв.",style=MaterialTheme.typography.bodySmall)
             Text("Закрытая бета: доступ по приглашениям. Цены для будущего запуска; оплаты и автопродления пока нет. План назначает сервер, а не выбор карточки.",style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
         }
-    },confirmButton={MeshButton(onClick={assistant=true}){Text(if(session.vipInvite.isBlank())"Войти по приглашению" else "Открыть помощника")}},dismissButton={TextButton(onClick=dismiss){Text("Закрыть")}})
+    },confirmButton={MeshButton(onClick={assistant=true},enabled=account?.banned != true){Text(if(session.vipInvite.isBlank())"Войти по приглашению" else "Открыть помощника")}},dismissButton={TextButton(onClick=dismiss){Text("Закрыть")}})
 }

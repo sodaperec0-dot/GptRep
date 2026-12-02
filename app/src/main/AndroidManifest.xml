@@ -72,6 +72,11 @@
                 android:resource="@xml/file_paths" />
         </provider>
         <service
+            android:name=".service.SupportNotificationJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".service.MarksSyncJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />

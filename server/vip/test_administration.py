@@ -114,5 +114,57 @@ class AdministrationTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0][:2], (self.owner, self.user))
 
+    def test_ban_preserves_pass_and_enforces_role_hierarchy(self):
+        self.assertEqual(self.call("admin", "admin", id=self.owner, action="ban")[0], 403)
+        self.assertEqual(self.call("admin", "admin", id=self.admin, action="ban")[0], 403)
+        self.assertEqual(self.call("admin", "user", id=self.admin, action="ban")[0], 403)
+        self.assertTrue(self.call("admin", "admin", id=self.user, action="ban")[1]["banned"])
+        self.assertEqual(service.reserve("user", service.MODEL, 500)[0], 403)
+        self.assertEqual(self.call("me", "user", action="support_send", message="test")[0], 403)
+        self.assertFalse(self.call("admin", "owner", id=self.user, action="unban")[1]["banned"])
+        self.assertEqual(service.reserve("user", service.MODEL, 500)[0], 200)
+        self.assertEqual(self.call("admin", "owner", id=self.admin, action="ban")[0], 200)
+        self.assertEqual(self.call("admin", "admin", action="overview")[0], 403)
+        events = self.call("admin", "owner", action="audit")[1]["events"]
+        self.assertEqual([json.loads(event["change"])["action"] for event in events], ["ban","unban","ban"])
+
+    def test_support_message_and_response_are_visible_only_to_participants(self):
+        self.assertEqual(self.call("me", "user", action="support_send", message="hello")[0], 200)
+        self.assertEqual(self.call("me", "legacy", action="support_list")[1]["tickets"], [])
+        self.assertEqual(self.call("admin", "user", action="support_list")[0], 403)
+        self.assertEqual(self.call("admin", "user", action="support_status")[0], 403)
+        inbox = self.call("admin", "admin", action="support_list")[1]["tickets"]
+        ticket = inbox[0]["id"]
+        self.assertEqual(inbox[0]["member_id"], self.user)
+        self.assertEqual(self.call("admin", "admin", action="support_status")[1], {"latest": ticket, "pending": 1})
+        self.assertEqual(self.call("admin", "admin", action="support_reply", ticket=ticket, message="answer")[0], 200)
+        self.assertEqual(self.call("admin", "owner", action="support_reply", ticket=ticket, message="duplicate")[0], 409)
+        self.assertEqual(self.call("me", "user", action="support_list")[1]["tickets"][0]["reply"], "answer")
+        self.assertEqual(self.call("admin", "admin", action="support_status")[1], {"latest": 0, "pending": 0})
+
+    def test_support_validates_text_and_limits_sends(self):
+        for bad in (" ", "a"*1501, [], 100):
+            self.assertEqual(self.call("me", "user", action="support_send", message=bad)[0], 400)
+        for _ in range(5):
+            self.assertEqual(self.call("me", "user", action="support_send", message="hello")[0], 200)
+        self.assertEqual(self.call("me", "user", action="support_send", message="hello")[0], 429)
+
+    def test_overview_counts_settled_usage_without_losing_it_on_revocation(self):
+        self.assertEqual(self.call("admin", "user", action="overview")[0], 403)
+        initial = self.call("admin", "admin", action="overview")[1]
+        self.assertEqual(initial["accounts"], 4)
+        self.assertEqual(len(initial["days"]), 7)
+        self.assertIsNone(initial["days"][-1]["tokens"])
+        self.call("admin", "owner", id=self.user, action="grant", plan="pro", days=30)
+        self.assertEqual(self.call("admin", "owner", action="overview")[1]["subscriptions"], 1)
+        status, _, reservation = service.reserve("user", service.MODEL, 4000)
+        self.assertEqual(status, 200)
+        self.call("admin", "owner", id=self.user, action="revoke")
+        service.settle("user", reservation, {"prompt_tokens": 20, "completion_tokens": 10})
+        final = self.call("admin", "owner", action="overview")[1]
+        self.assertEqual(final["subscriptions"], 0)
+        self.assertEqual(final["days"][-1]["tokens"], 30)
+
+
 if __name__ == "__main__":
     unittest.main()
