@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="referrer" content="no-referrer"><title>Результаты проверок · ReMesh Trust Center</title><link rel="stylesheet" href="../styles.css"></head>
+<body><header class="wrap nav"><a class="wordmark" href="../"><span class="logo" aria-hidden="true"></span>ReMesh</a><nav><a href="../privacy/">Конфиденциальность</a></nav></header>
+<main class="wrap"><article class="document panel"><h1>Результаты проверок</h1><p>ReMesh 4.0 Aurora · 3 декабря 2026</p>
+<h2>Объём аудита</h2><p>Внутренняя проверка Android и серверной части по отдельным контролям OWASP MASVS и ASVS 5.0. Проверки проводились на локальных сборках, эмуляторе и тестовой базе. Независимой сертификации и проверки рабочего сервера в этот объём не входило.</p>
+<h2>Android и данные</h2><p>Ограничены разрешённые сетевые соединения и доверие сертификатам. Закрыта запись сессии в открытые настройки при сбое защищённого хранилища. На эмуляторе тестовая настройка перенеслась, а старый файл удалился. Тестовое значение отсутствовало в открытом виде в новом файле и в проверенном фрагменте логов.</p>
+<h2>Сервер и экономика</h2><p>Пройдены 77 серверных тестов, включая серверное разграничение ролей, ограничения Social и повторяемость начислений ReCoins. Тесты с реальными платежами или отправкой школьного подарка не проводились.</p>
+<h2>Границы проверки</h2><p>Полный вход МЭШ и обновление сессии после входа требуют действующей школьной учётной записи. Журналы и конфигурация рабочего сервера в этом проходе не проверялись.</p>
+<h2>Проверка публичного выпуска</h2><p>В GitHub Actions отдельно проверены подпись, контрольные суммы и происхождение контрольного APK. Это доказательство происхождения сборки. Оно не подтверждает отсутствие всех уязвимостей.</p>
+<p><a href="https://github.com/sodaperec0-dot/GptRep/actions/runs/47068158451">Проверка подписи и аттестации на GitHub</a></p></article></main>
+<footer class="wrap foot"><span>ReMesh Trust Center</span><a href="https://github.com/sodaperec0-dot/GptRep/security/advisories/new">Приватно сообщить об уязвимости</a></footer></body></html>
