@@ -10,92 +10,162 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android-release.yml'
+  pull_request:
+    branches: [redesign/ui-v2]
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: mesh-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    if: github.ref == 'refs/heads/redesign/ui-v2'
+  build:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 35
     permissions:
-      contents: write
-
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.name }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Prepare Android SDK
-        run: |
-          sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
-
-      - name: Test and debug build
-        run: |
-          bash ./gradlew --no-daemon testDebugUnitTest assembleDebug
-
-      - name: Set unique release version
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - id: version
+        name: Set unique release version
         run: |
           set -euo pipefail
-          base=$(sed -nE 's/.*versionName = System.getenv\("MESH_VERSION_NAME"\) \?: "([0-9.]+)".*/\1/p' app/build.gradle.kts)
-          test -n "$base"
-          echo "MESH_VERSION_NAME=$base" >> "$GITHUB_ENV"
+          version=$(sed -nE 's/.*versionName = System.getenv\("MESH_VERSION_NAME"\) \?: "([0-9.]+)".*/\1/p' app/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          echo "name=$version" >> "$GITHUB_OUTPUT"
+          echo "MESH_VERSION_NAME=$version" >> "$GITHUB_ENV"
           echo "MESH_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Test, build and inventory release dependencies
+        env:
+          MESH_UNSIGNED_RELEASE: 'true'
+        run: |
+          bash ./gradlew --no-daemon --no-configuration-cache -I gradle/release-sbom.init.gradle \
+            testDebugUnitTest assembleDebug :app:assembleRelease :app:writeReleaseSbom
+      - name: Scan resolved release dependencies
+        run: |
+          set -euo pipefail
+          scanner="$RUNNER_TEMP/osv-scanner"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 \
+            --output "$scanner"
+          printf '%s  %s\n' fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 "$scanner" | sha256sum -c -
+          chmod +x "$scanner"
+          "$scanner" scan source -L app/build/reports/remesh-sbom.cdx.json
+      - name: Stage build artifacts
+        run: |
+          mkdir release-build
+          cp app/build/outputs/apk/release/app-release-unsigned.apk app/build/reports/remesh-sbom.cdx.json release-build/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-build
+          path: release-build/
+          if-no-files-found: error
+          retention-days: 1
 
-      - name: Build signed release
+  sign:
+    if: github.ref == 'refs/heads/redesign/ui-v2' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-build
+          path: incoming
+      - name: Sign APK and verify the production certificate
         env:
           KEYSTORE_B64: ${{ secrets.MESH_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.MESH_KEYSTORE_PASSWORD }}
+          CERT_SHA256: 8f546c700e3de39c48d1862d931f62c8ec989b301a93dbf3a2e3bf303956877a
         run: |
           set -euo pipefail
-
-          test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD" || {
-            echo 'Set signing secrets before publishing'
-            exit 1
-          }
-
+          tools="$ANDROID_HOME/build-tools/34.0.0"
           umask 077
-          trap 'rm -f keystore.properties "$RUNNER_TEMP/mesh-signing.p12"' EXIT
+          keystore=$(mktemp "$RUNNER_TEMP/remesh-signing.XXXXXX.p12")
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore"
+          "$tools/zipalign" -c 4 incoming/app-release-unsigned.apk
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias mesh \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --out mesh-expressive.apk incoming/app-release-unsigned.apk
+          report=$("$tools/apksigner" verify --verbose --print-certs mesh-expressive.apk)
+          grep -Fx 'Number of signers: 1' <<< "$report"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" <<< "$report"
+          cp incoming/remesh-sbom.cdx.json remesh-sbom.cdx.json
+          sha256sum mesh-expressive.apk remesh-sbom.cdx.json > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-release
+          path: |
+            mesh-expressive.apk
+            remesh-sbom.cdx.json
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 1
 
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/mesh-signing.p12"
+  attest:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed-release
+      - run: sha256sum -c SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            mesh-expressive.apk
+            remesh-sbom.cdx.json
 
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=mesh\nkeyPassword=%s\n' \
-            "$RUNNER_TEMP/mesh-signing.p12" \
-            "$KEYSTORE_PASSWORD" \
-            "$KEYSTORE_PASSWORD" > keystore.properties
-
-          bash ./gradlew --no-daemon assembleRelease
-
-          apk=app/build/outputs/apk/release/app-release.apk
-
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
-
-          cp "$apk" mesh-expressive.apk
-
+  publish:
+    needs: [build, attest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed-release
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          MESH_VERSION_NAME: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          gh attestation verify mesh-expressive.apk --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/android-release.yml"
 
           tag="v$MESH_VERSION_NAME"
-
           if gh release view "$tag" >/dev/null 2>&1; then
             echo 'Release already exists; refusing to replace published APK'
             exit 0
@@ -118,8 +188,5 @@ jobs:
             fi
           fi
 
-          gh release create "$tag" mesh-expressive.apk \
-            --target "$GITHUB_SHA" \
-            --title "$title" \
-            "${notes_args[@]}" \
-            --latest
+          gh release create "$tag" mesh-expressive.apk SHA256SUMS.txt remesh-sbom.cdx.json \
+            --target "$GITHUB_SHA" --title "$title" "${notes_args[@]}" --latest

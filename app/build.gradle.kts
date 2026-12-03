@@ -12,6 +12,7 @@ val keystoreProperties = Properties().apply {
     }
 }
 val releaseStoreFile = keystoreProperties.getProperty("storeFile")?.let { rootProject.file(it) }
+val buildUnsignedRelease = System.getenv("MESH_UNSIGNED_RELEASE") == "true"
 val hasReleaseKeystore = releaseStoreFile?.exists() == true
 
 android {
@@ -45,7 +46,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (hasReleaseKeystore) {
+            signingConfig = if (buildUnsignedRelease) {
+                null
+            } else if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

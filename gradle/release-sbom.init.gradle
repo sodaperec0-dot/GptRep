@@ -1,0 +1,44 @@
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+
+gradle.afterProject { project ->
+    if (project.path != ':app') return
+    project.tasks.register('writeReleaseSbom') {
+        description = 'Write the CycloneDX SBOM for the Android release runtime'
+        def output = project.layout.buildDirectory.file('reports/remesh-sbom.cdx.json')
+        outputs.file(output)
+        outputs.upToDateWhen { false }
+        doLast {
+            def result = project.configurations.getByName('releaseRuntimeClasspath').incoming.resolutionResult
+            def modules = result.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }
+            def root = result.rootComponent.get()
+            def refs = [(root.id): 'remesh-apk']
+            def components = modules.collect { component ->
+                def id = component.id
+                def purl = "pkg:maven/${id.group}/${id.module}@${id.version}".toString()
+                refs[id] = purl
+                ['type': 'library', 'bom-ref': purl, group: id.group, name: id.module,
+                 version: id.version, purl: purl]
+            }.sort { it.purl }
+            def dependencies = ([root] + modules).collect { component ->
+                def targets = component.dependencies.findAll { it instanceof ResolvedDependencyResult && !it.constraint }
+                    .collect { refs[it.selected.id] }.findAll().unique().sort()
+                [ref: refs[component.id], dependsOn: targets]
+            }.sort { it.ref }
+            def unresolved = result.allDependencies.findAll { !(it instanceof ResolvedDependencyResult) }
+            if (unresolved) throw new GradleException("Unresolved release dependencies: ${unresolved*.requested}")
+            if (!components) throw new GradleException('Release dependency graph is empty')
+            def bom = [
+                bomFormat: 'CycloneDX', specVersion: '1.6', version: 1,
+                metadata: [component: ['type': 'application', 'bom-ref': 'remesh-apk', name: 'ReMesh',
+                    version: project.android.defaultConfig.versionName]],
+                components: components, dependencies: dependencies
+            ]
+            output.get().asFile.with {
+                parentFile.mkdirs()
+                text = JsonOutput.prettyPrint(JsonOutput.toJson(bom)) + '\n'
+            }
+        }
+    }
+}
