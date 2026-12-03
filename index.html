@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light"><meta name="referrer" content="no-referrer">
+<title>Безопасность · ReMesh Trust Center</title><link rel="stylesheet" href="styles.css"></head>
+<body><header class="wrap nav"><a class="wordmark" href="./"><span class="logo" aria-hidden="true"></span> ReMesh</a><nav aria-label="Разделы"><a href="#checks">Проверки</a><a href="privacy/">Конфиденциальность</a></nav></header>
+<main class="wrap">
+<section class="hero">
+  <div><h1>ReMesh<br>Trust Center</h1>
+  <p>Проверь, откуда скачан APK, какие данные использует ReMesh и куда сообщить об уязвимости.</p>
+  <div class="buttons"><a class="button" href="#verify">Проверить APK</a><a class="button secondary" href="https://github.com/sodaperec0-dot/GptRep/security/advisories/new">Сообщить приватно</a></div></div>
+  <div class="illustration" aria-hidden="true"><div class="outer-orbit"></div><div class="inner-orbit"></div><div class="seal"><span>✓</span></div></div>
+</section>
+<section id="verify" class="grid">
+  <article class="panel full"><h2>Подпись приложения</h2>
+    <p>Загрузи APK из официального релиза. Android-пакет называется <code>ru.mesh.expressive</code>. Для проверки сертификата используй Android Build Tools.</p>
+    <pre tabindex="0"><code>apksigner verify --verbose --print-certs mesh-expressive.apk</code></pre>
+    <p>SHA‑256 официального сертификата</p>
+    <div class="digest"><code>8f546c700e3de39c48d1862d931f62c8ec989b301a93dbf3a2e3bf303956877a</code></div>
+  </article>
+  <article class="panel"><div class="marker" aria-hidden="true">#</div><h2>Контрольная сумма</h2>
+    <p>Если в релизе есть <code>SHA256SUMS.txt</code>, сравни хеш скачанного файла со строкой для APK. Для старых выпусков без этого файла доступна проверка сертификата.</p>
+    <a href="https://github.com/sodaperec0-dot/GptRep/releases">Открыть релизы →</a>
+  </article>
+  <article class="panel"><div class="marker" aria-hidden="true">↗</div><h2>Происхождение сборки</h2>
+    <p>GitHub Artifact Attestations связывает файл с процессом сборки. Для APK из выпуска с аттестацией выполни команду ниже.</p>
+    <pre tabindex="0"><code>gh attestation verify mesh-expressive.apk --repo sodaperec0-dot/GptRep --signer-workflow sodaperec0-dot/GptRep/.github/workflows/android-release.yml</code></pre>
+  </article>
+</section>
+<section id="checks" class="grid">
+  <article class="panel full"><h2>Что проверено</h2>
+    <p>Для опубликованного процесса сборки проверены подпись APK, SHA‑256 и аттестация. GitHub Actions также выполняет проверки кода и зависимостей.</p>
+    <p>Для Aurora команда ReMesh проверяет хранение токенов, HTTPS, разрешения Android, обновления и серверные проверки прав по выбранным требованиям OWASP MASVS и ASVS. Это внутренний аудит. Изменения Aurora находятся в разработке.</p>
+    <a href="https://github.com/sodaperec0-dot/GptRep/actions/runs/47068158451">Результаты проверки сборки →</a>
+  </article>
+  <article class="panel"><h2>Конфиденциальность</h2><p>Какие данные получает дневник, что может передаваться ИИ и как обратиться по поводу удаления профиля.</p><a href="privacy/">Политика конфиденциальности →</a></article>
+  <article class="panel"><h2>Сообщить о проблеме</h2><p>Опиши версию, затронутый раздел и шаги воспроизведения с тестовыми данными. Сообщение будет приватным.</p><a href="https://github.com/sodaperec0-dot/GptRep/security/advisories/new">Открыть приватный отчёт →</a></article>
+</section></main>
+<footer class="wrap foot"><span>ReMesh Trust Center</span><a href="https://github.com/sodaperec0-dot/GptRep">Исходный код на GitHub</a></footer></body></html>
