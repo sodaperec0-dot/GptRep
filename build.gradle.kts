@@ -5,6 +5,8 @@ buildscript {
             // Patched transitive dependencies for the build process only.
             classpath("com.google.guava:guava:33.8.0-jre")
             classpath("org.apache.commons:commons-lang3:3.22.0")
+            classpath("org.apache.httpcomponents:httpclient:4.5.14")
+            classpath("org.apache.httpcomponents:httpmime:4.5.14")
             classpath("org.bitbucket.b_c:jose4j:0.9.7")
             classpath("org.jdom:jdom2:2.0.6.1")
             classpath("org.bouncycastle:bcpkix-jdk18on:1.87")

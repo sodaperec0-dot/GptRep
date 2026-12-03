@@ -15,6 +15,15 @@ val releaseStoreFile = keystoreProperties.getProperty("storeFile")?.let { rootPr
 val buildUnsignedRelease = System.getenv("MESH_UNSIGNED_RELEASE") == "true"
 val hasReleaseKeystore = releaseStoreFile?.exists() == true
 
+// AGP resolves lint separately from the buildscript and the packaged app.
+configurations.matching { it.name == "androidLintTool" }.configureEach {
+    val buildTools = rootProject.buildscript.configurations.getByName("classpath")
+    val patchedVersions = buildTools.dependencyConstraints
+        .filterNot { it.group in setOf("org.jetbrains.kotlin", "org.jetbrains") }
+        .map { "${it.group}:${it.name}:${it.version}" }
+    resolutionStrategy.force(*patchedVersions.toTypedArray())
+}
+
 android {
     namespace = "ru.mesh.expressive"
     compileSdk = 34

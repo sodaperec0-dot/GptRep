@@ -40,7 +40,8 @@ gradle.afterProject { project ->
         description = 'Inventory the Android release and its build tools for dependency scanning'
         def releaseBom = project.layout.buildDirectory.file('reports/remesh-sbom.cdx.json')
         def buildBom = project.layout.buildDirectory.file('reports/remesh-build-classpath.cdx.json')
-        outputs.files(releaseBom, buildBom)
+        def lintBom = project.layout.buildDirectory.file('reports/remesh-android-lint.cdx.json')
+        outputs.files(releaseBom, buildBom, lintBom)
         outputs.upToDateWhen { false }
         doLast {
             def version = project.android.defaultConfig.versionName
@@ -48,6 +49,8 @@ gradle.afterProject { project ->
                 releaseBom.get().asFile, 'ReMesh', version)
             writeBom(project.rootProject.buildscript.configurations.getByName('classpath'),
                 buildBom.get().asFile, 'ReMesh Gradle build tools', version)
+            writeBom(project.configurations.getByName('androidLintTool'),
+                lintBom.get().asFile, 'ReMesh Android Lint tools', version)
         }
     }
 }
