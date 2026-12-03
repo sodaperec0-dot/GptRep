@@ -68,7 +68,7 @@ jobs:
             --output "$scanner"
           printf '%s  %s\n' fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 "$scanner" | sha256sum -c -
           chmod +x "$scanner"
-          "$scanner" scan source -L app/build/reports/remesh-sbom.cdx.json
+          "$scanner" scan source -L app/build/reports/remesh-sbom.cdx.json -L app/build/reports/remesh-build-classpath.cdx.json
       - name: Stage build artifacts
         run: |
           mkdir release-build
