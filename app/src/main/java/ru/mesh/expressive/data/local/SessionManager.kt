@@ -22,6 +22,7 @@ class SessionManager(context: Context) {
 
         @Volatile
         private var cachedPrefs: SharedPreferences? = null
+        private val oauthLock = Any()
 
         private fun getOrCreateEncryptedPrefs(appContext: Context): SharedPreferences {
             cachedPrefs?.let { return it }
@@ -36,19 +37,16 @@ class SessionManager(context: Context) {
         private fun createEncryptedPrefsWithMigration(appContext: Context): SharedPreferences {
             val securePrefs = try {
                 openEncryptedPrefs(appContext)
-            } catch (e: Exception) {
-                Log.w("SessionManager", "Keystore error opening EncryptedSharedPreferences, recreating", e)
-                runCatching { appContext.deleteSharedPreferences(SECURE_PREFS_NAME) }
-                try {
-                    openEncryptedPrefs(appContext)
-                } catch (fallbackError: Exception) {
-                    Log.e("SessionManager", "Fallback to plain SharedPreferences", fallbackError)
-                    appContext.getSharedPreferences(PLAIN_PREFS_NAME, Context.MODE_PRIVATE)
-                }
+            } catch (_: Exception) {
+                Log.w("SessionManager", "Android Keystore unavailable. Session is in memory for this process.")
+                return VolatileSessionPreferences()
             }
 
             if (!securePrefs.getBoolean(MIGRATED_KEY, false)) {
                 migrateFromPlainPrefs(appContext, securePrefs)
+            } else {
+                // Retry removal if a previous transfer committed but the old file could not be deleted.
+                appContext.deleteSharedPreferences(PLAIN_PREFS_NAME)
             }
             return securePrefs
         }
@@ -74,6 +72,7 @@ class SessionManager(context: Context) {
                 val editor = securePrefs.edit()
                 if (allEntries.isNotEmpty()) {
                     for ((key, value) in allEntries) {
+                        if (key == MIGRATED_KEY || securePrefs.contains(key)) continue
                         when (value) {
                             is String -> editor.putString(key, value)
                             is Int -> editor.putInt(key, value)
@@ -85,12 +84,11 @@ class SessionManager(context: Context) {
                     }
                 }
                 editor.putBoolean(MIGRATED_KEY, true)
-                editor.apply()
-                if (allEntries.isNotEmpty()) {
+                if (editor.commit() && allEntries.isNotEmpty()) {
                     appContext.deleteSharedPreferences(PLAIN_PREFS_NAME)
                 }
-            } catch (e: Exception) {
-                Log.w("SessionManager", "Migration from plain prefs failed", e)
+            } catch (_: Exception) {
+                Log.w("SessionManager", "Encrypted session migration failed")
             }
         }
     }
@@ -152,7 +150,21 @@ class SessionManager(context: Context) {
 
     var oauthState: String?
         get() = prefs.getString("oauth_state", null)
-        set(value) = prefs.edit().putString("oauth_state", value).apply()
+        set(value) = synchronized(oauthLock) {
+            prefs.edit().putString("oauth_state", value)
+                .putLong("oauth_state_started", if (value == null) 0L else System.currentTimeMillis()).apply()
+        }
+
+    internal fun consumeOAuthState(returned: String?): Boolean = synchronized(oauthLock) {
+        val expected = oauthState
+        val started = prefs.getLong("oauth_state_started", 0L)
+        val age = System.currentTimeMillis() - started
+        if (expected.isNullOrBlank() || returned != expected || started == 0L || age !in 0..1_800_000L) {
+            return@synchronized false
+        }
+        // Keep the last ESIA state marker available to its established refresh protocol.
+        prefs.edit().remove("oauth_state_started").commit()
+    }
 
     var mosAccessToken: String?
         get() = prefs.getString("mos_access_token", null)
@@ -547,6 +559,37 @@ class SessionManager(context: Context) {
 
     internal val vipHistoryScope: String?
         get() = studyNotesKey
+
+    internal var localSocialCredential: String
+        get() = prefs.getString("local_social_credential", "").orEmpty()
+        set(value) {
+            if (!prefs.edit().putString("local_social_credential", value).commit()) {
+                throw java.io.IOException("Could not save local session")
+            }
+        }
+
+    @Synchronized
+    internal fun socialOperation(actor: String, operationKey: String): String {
+        val key = "social_operation_$actor/$operationKey"
+        prefs.getString(key, null)?.let { return it }
+        val operation = java.util.UUID.randomUUID().toString()
+        if (!prefs.edit().putString(key, operation).commit()) throw java.io.IOException("Could not save operation")
+        return operation
+    }
+
+    @Synchronized
+    internal fun finishSocialOperation(actor: String, operationKey: String, operation: String) {
+        val key = "social_operation_$actor/$operationKey"
+        if (prefs.getString(key, null) == operation) prefs.edit().remove(key).commit()
+    }
+
+    internal var teacherIntroSeen: Boolean
+        get() = prefs.getBoolean("teacher_preview_intro", false)
+        set(value) { prefs.edit().putBoolean("teacher_preview_intro", value).apply() }
+
+    internal var teacherLocalPlans: Map<String, String>
+        get() = studyNotesKey?.let { getJson<Map<String, String>>("${it}_teacher_plans") }.orEmpty()
+        set(value) { studyNotesKey?.let { saveJson("${it}_teacher_plans", value) } }
 
     internal var vipInvite: String
         get() = studyNotesKey?.let { prefs.getString("${it}_vip", "") }.orEmpty()

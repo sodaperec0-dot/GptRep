@@ -95,6 +95,8 @@ fun SettingsScreen(
         }
     }
     if (showSupport) UserSupportDialog(vipSession, { accessRefresh++ }) { showSupport = false }
+    var teacherPreview by remember { mutableStateOf(false) }
+    if (teacherPreview) TeacherPreview(viewModel.sessionManager) { teacherPreview = false }
     var showVip by remember { mutableStateOf(false) }
     if (showVip) SubscriptionsDialog(viewModel.sessionManager, viewModel) { showVip = false; accessRefresh++ }
     var showCustomization by remember { mutableStateOf(false) }
@@ -217,6 +219,10 @@ fun SettingsScreen(
             contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)
         ) {
         if (selectedSettingsTab.first == "GENERAL") {
+        if (ru.mesh.expressive.BuildConfig.TEACHER_DIAGNOSTICS) item(key = "teacher_diagnostic") {
+            SettingsActionRow(icon = ReMeshIcons.MenuBook, title = "ReMesh Teacher · диагностика",
+                subtitle = "Проверка профилей и демо журнала", onClick = { teacherPreview = true })
+        }
         if (hasUnseenRelease) {
             item(key = "whats_new_shortcut") {
                 ExpressiveSegmentedCard(index = 0, count = 1) {

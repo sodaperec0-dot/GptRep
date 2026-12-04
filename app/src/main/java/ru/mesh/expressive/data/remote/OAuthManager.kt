@@ -234,25 +234,24 @@ class OAuthManager(
 
     suspend fun handleAuthRedirect(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         try {
+            val region = sessionManager.getActiveRegion()
+            val expected = when {
+                !region.usesMosRuOAuth -> AuthCallback.REGIONAL
+                region.isCollege -> AuthCallback.COLLEGE
+                else -> AuthCallback.MOSCOW
+            }
+            require(authCallback(uri) == expected) { "Ссылка возврата не соответствует выбранному способу входа" }
             val code = uri.getQueryParameter("code")
                 ?: return@withContext Result.failure(IllegalArgumentException("Параметр 'code' отсутствует в ссылке возврата"))
             val state = uri.getQueryParameter("state")
-            val savedState = sessionManager.oauthState
-
-            if (savedState != null && state != null && savedState != state) {
+            if (!sessionManager.consumeOAuthState(state)) {
                 return@withContext Result.failure(IllegalStateException("Несовпадение параметра state (CSRF защита)"))
             }
 
-            val region = sessionManager.getActiveRegion()
-            val isRegionalRedirect = uri.host == "authRegionRedirect" ||
-                uri.host == "oauth2redirect-region" ||
-                !region.usesMosRuOAuth
-
-            if (isRegionalRedirect) {
-                val effectiveState = state ?: savedState ?: ""
+            if (expected == AuthCallback.REGIONAL) {
                 val tokenUrl = Uri.parse("${region.apiSchoolUrl.trimEnd('/')}/v3/auth/token").buildUpon()
                     .appendQueryParameter("code", code)
-                    .appendQueryParameter("state", effectiveState)
+                    .appendQueryParameter("state", state)
                     .build()
                     .toString()
 
@@ -263,14 +262,13 @@ class OAuthManager(
 
                 val resp = okHttpClient.newCall(req).execute()
                 if (!resp.isSuccessful) {
-                    val errBody = resp.body?.string() ?: ""
-                    return@withContext Result.failure(IllegalStateException("Ошибка авторизации региона (${region.shortName}): HTTP ${resp.code} $errBody"))
+                    return@withContext Result.failure(IllegalStateException("Ошибка авторизации региона (${region.shortName}): HTTP ${resp.code}"))
                 }
 
                 val respJson = resp.body?.string() ?: ""
                 val (meshToken, meshRefreshToken, meshProfileId) = parseMeshAuthJson(respJson)
                 if (meshToken.isNullOrBlank()) {
-                    return@withContext Result.failure(IllegalStateException("Сервер региона не вернул токен: $respJson"))
+                    return@withContext Result.failure(IllegalStateException("Сервер региона не вернул токен"))
                 }
 
                 sessionManager.clearSessionIdentity(clearProfileId = true)
@@ -309,8 +307,7 @@ class OAuthManager(
 
             val tokenResponse = okHttpClient.newCall(tokenRequest).execute()
             if (!tokenResponse.isSuccessful) {
-                val errBody = tokenResponse.body?.string() ?: ""
-                return@withContext Result.failure(IllegalStateException("Ошибка обмена кода mos.ru: HTTP ${tokenResponse.code} $errBody"))
+                return@withContext Result.failure(IllegalStateException("Ошибка обмена кода mos.ru: HTTP ${tokenResponse.code}"))
             }
 
             val mosTokenJson = tokenResponse.body?.string() ?: ""
@@ -331,14 +328,13 @@ class OAuthManager(
 
             val meshResponse = okHttpClient.newCall(meshRequest).execute()
             if (!meshResponse.isSuccessful) {
-                val errBody = meshResponse.body?.string() ?: ""
-                return@withContext Result.failure(IllegalStateException("Ошибка авторизации в МЭШ: HTTP ${meshResponse.code} $errBody"))
+                return@withContext Result.failure(IllegalStateException("Ошибка авторизации в МЭШ: HTTP ${meshResponse.code}"))
             }
 
             val meshRespJson = meshResponse.body?.string() ?: ""
             val (meshToken, meshRefreshToken, meshProfileId) = parseMeshAuthJson(meshRespJson)
             if (meshToken.isNullOrBlank()) {
-                return@withContext Result.failure(IllegalStateException("Сервер не вернул токен МЭШ: $meshRespJson"))
+                return@withContext Result.failure(IllegalStateException("Сервер не вернул токен МЭШ"))
             }
 
             sessionManager.clearSessionIdentity(clearProfileId = true)
@@ -458,14 +454,14 @@ class OAuthManager(
                                     } else {
                                         ru.mesh.expressive.util.RegionDiagnosticsLog.log(
                                             "TOKEN_REFRESH",
-                                            "v3/auth/sudir/auth -> HTTP ${meshResponse.code} ${meshRespJson.take(160)}"
+                                            "v3/auth/sudir/auth -> HTTP ${meshResponse.code}"
                                         )
                                     }
                                 }
                             } else {
                                 ru.mesh.expressive.util.RegionDiagnosticsLog.log(
                                     "TOKEN_REFRESH",
-                                    "oauth/te (po=$clientIsCollege) -> HTTP ${tokenResponse.code} ${mosTokenJson.take(160)}"
+                                    "oauth/te (po=$clientIsCollege) -> HTTP ${tokenResponse.code}"
                                 )
                                 if (mosTokenJson.contains("invalid_client", ignoreCase = true) ||
                                     mosTokenJson.contains("unauthorized_client", ignoreCase = true)

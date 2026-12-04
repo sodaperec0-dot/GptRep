@@ -351,37 +351,37 @@ object RegionRegistry {
     fun normalizeBaseUrl(raw: String?): String? {
         val trimmed = raw?.trim()?.trimEnd('/') ?: return null
         if (trimmed.isBlank()) return null
-        val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            trimmed
-        } else {
-            "https://$trimmed"
-        }
+        val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
         val parsed = withScheme.toHttpUrlOrNull() ?: return null
-        return "${parsed.scheme}://${parsed.host}"
+        if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
+        return parsed.newBuilder().scheme("https").encodedPath("/").query(null).fragment(null)
+            .build().toString().trimEnd('/')
     }
 
     fun rewriteUrl(url: String): String {
         val targetSchool = currentRegion.apiSchoolUrl.trimEnd('/')
-        val targetBase = currentRegion.apiBaseUrl.trimEnd('/')
-        return when {
-            targetSchool != "https://school.mos.ru" && url.startsWith("https://school.mos.ru") ->
-                targetSchool + url.removePrefix("https://school.mos.ru")
-            targetSchool != "https://school.mos.ru" && url.startsWith("http://school.mos.ru") ->
-                targetSchool + url.removePrefix("http://school.mos.ru")
-            targetBase != "https://dnevnik.mos.ru" && url.startsWith("https://dnevnik.mos.ru") ->
-                targetBase + url.removePrefix("https://dnevnik.mos.ru")
-            targetBase != "https://dnevnik.mos.ru" && url.startsWith("http://dnevnik.mos.ru") ->
-                targetBase + url.removePrefix("http://dnevnik.mos.ru")
-            url.startsWith("/") -> "$targetSchool$url"
-            else -> url
-        }
+        if (url.startsWith("/")) return "$targetSchool$url"
+        val source = url.toHttpUrlOrNull() ?: return url
+        if (source.username.isNotEmpty() || source.password.isNotEmpty()) return url
+        val target = when (source.host) {
+            "school.mos.ru" -> targetSchool
+            "dnevnik.mos.ru" -> currentRegion.apiBaseUrl
+            else -> null
+        }?.toHttpUrlOrNull() ?: return url
+        return source.newBuilder().scheme(target.scheme).host(target.host).port(target.port)
+            .build().toString()
     }
 
     fun isKnownSchoolHost(host: String): Boolean {
-        if (host.contains("school.mos.ru") || host.contains("mos.ru")) return true
+        if (host == "mos.ru" || host.endsWith(".mos.ru")) return true
         if (host == currentRegion.apiHost || host == currentRegion.portalHost) return true
         return PRESET_REGIONS.any { host == it.apiHost || host == it.portalHost }
     }
+
+    internal fun canSendDiaryCredentials(url: okhttp3.HttpUrl, region: RegionConfig): Boolean =
+        url.isHttps && url.username.isEmpty() && url.password.isEmpty() &&
+            listOf(region.apiSchoolUrl, region.apiBaseUrl).mapNotNull { it.toHttpUrlOrNull() }
+                .any { it.isHttps && it.host == url.host && it.port == url.port }
 
     fun searchRegions(query: String): List<RegionConfig> {
         val trimmed = query.trim().lowercase()

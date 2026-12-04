@@ -6,6 +6,9 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import ru.mesh.expressive.ui.screens.StabilizedSocialScreen
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -103,7 +106,7 @@ class MainActivity : ComponentActivity() {
             vm.selectTab(MainTab.SETTINGS)
         }
         val uri = intent?.data ?: return
-        if (uri.scheme == "dnevnik-mes" || uri.scheme == "dnevnik-myschool" || uri.scheme == "diary-po" || uri.scheme == "gosuslugi-school") {
+        if (ru.mesh.expressive.data.remote.authCallback(uri) != null) {
             intent.data = null
             vm.handleAuthDeepLink(uri)
         }
@@ -218,6 +221,10 @@ fun MeshMainApp(
     useSavedStartTab: Boolean = true
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
+    var socialOpen by remember { mutableStateOf(false) }
+    if (socialOpen) StabilizedSocialScreen(viewModel.sessionManager, BuildConfig.DEBUG && !viewModel.isLoggedIn) {
+        socialOpen = false
+    }
     val marksMode by viewModel.marksViewMode.collectAsState()
     val isGiftSendActive by viewModel.isGiftSendActive.collectAsState()
     val calculatorSubject by viewModel.calculatorSubject.collectAsState()
@@ -229,7 +236,6 @@ fun MeshMainApp(
     val showReAuthDialog by viewModel.showReAuthDialog.collectAsState()
     val isAutoUpdatesAndCounterEnabled by viewModel.isAutoUpdatesAndCounterEnabled.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
-    val autoDownloadUpdates by viewModel.autoDownloadUpdates.collectAsState()
     val updateLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     LaunchedEffect(updateLifecycleOwner, isAutoUpdatesAndCounterEnabled) {
         if (isAutoUpdatesAndCounterEnabled) {
@@ -937,8 +943,9 @@ fun MeshMainApp(
                                     }
                                 }
                                 IconButton(
-                                    onClick = { viewModel.selectTab(MainTab.SETTINGS) },
-                                    modifier = Modifier.onGloballyPositioned { profileTargetRect = it.boundsInRoot() }
+                                    onClick = { socialOpen = true },
+                                    modifier = Modifier.semantics { contentDescription = "Мой профиль" }
+                                        .onGloballyPositioned { profileTargetRect = it.boundsInRoot() }
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -1163,7 +1170,6 @@ fun MeshMainApp(
         availableUpdate?.let { release ->
             ru.mesh.expressive.ui.components.UpdateAvailableDialog(
                 releaseInfo = release,
-                autoDownload = autoDownloadUpdates && isAutoUpdatesAndCounterEnabled,
                 onDismiss = { viewModel.dismissUpdateDialog(skipThisVersion = true) },
                 onFallbackOpenBrowser = { targetUrl ->
                     try {

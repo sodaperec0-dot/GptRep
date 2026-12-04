@@ -43,12 +43,13 @@ private val journalRows = listOf(
 private val teacherTemplates = listOf(
     "План урока" to "Тема\nЦель\nВводная часть\nОбъяснение\nПрактика\nПроверка понимания",
     "Контрольная работа" to "Тема\nПроверяемые навыки\nВариант 1\nВариант 2\nКритерии оценивания",
-    "Карточки для практики" to "Тема\nБазовое задание\nЗадание повышенной сложности\nПодсказки\nОтветы"
+    "Карточки для практики" to "Тема\nБазовое задание\nЗадание повышенной сложности\nПодсказки\nОтветы",
+    "Тест" to "Тема\nКласс\nВопросы с вариантами ответа\nОтветы и краткие пояснения"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TeacherDemo(dismiss: () -> Unit) {
+internal fun TeacherDemo(openAssistant: ((String) -> Unit)? = null, dismiss: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var group by rememberSaveable { mutableStateOf(teachingDay.first().group) }
     var selectedDay by rememberSaveable { mutableIntStateOf(2) }
@@ -183,8 +184,13 @@ internal fun TeacherDemo(dismiss: () -> Unit) {
     }
     teacherTemplates.getOrNull(template)?.let { (title, body) ->
         AlertDialog(onDismissRequest = { template = -1 }, title = { Text(title) }, text = { Text(body) },
-            confirmButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(body)); template = -1 }) { Text("Скопировать") } },
-            dismissButton = { TextButton(onClick = { template = -1 }) { Text("Закрыть") } })
+            confirmButton = {
+                if (openAssistant != null) TextButton(onClick = {
+                    openAssistant("Помоги учителю подготовить материал «$title». Спроси тему и класс. Структура:\n$body")
+                    template = -1
+                }) { Text("Открыть в ReMesh AI") }
+                else TextButton(onClick = { clipboard.setText(AnnotatedString(body)); template = -1 }) { Text("Скопировать") }
+            }, dismissButton = { TextButton(onClick = { template = -1 }) { Text("Закрыть") } })
     }
 }
 

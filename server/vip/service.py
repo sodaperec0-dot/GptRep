@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import sqlite3
+import social_market
 import time
 import urllib.request
 from contextlib import closing
@@ -429,8 +430,286 @@ def admin_action(db, actor, data):
     return 200, public_member(db, target_row[0])
 
 
+def ensure_social_schema(db):
+    if db.execute("""SELECT 1 FROM sqlite_master WHERE type='table' AND name='remesh_social_v1'""").fetchone():
+        return
+    db.execute("""CREATE TABLE IF NOT EXISTS social_profiles (
+        id TEXT PRIMARY KEY, alias TEXT NOT NULL, discoverable INTEGER NOT NULL DEFAULT 0)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS social_links (
+        low_id TEXT NOT NULL, high_id TEXT NOT NULL, sender TEXT NOT NULL,
+        accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(low_id,high_id))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS social_blocks (
+        actor TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY(actor,target))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS social_request_budget (
+        actor TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(actor,day))""")
+
+    columns = {row[1] for row in db.execute("PRAGMA table_info(social_profiles)")}
+    for name, definition in (("nickname", "TEXT"), ("avatar", "INTEGER NOT NULL DEFAULT 0"),
+                             ("cover", "INTEGER NOT NULL DEFAULT 0"), ("frame", "INTEGER NOT NULL DEFAULT 0"),
+                             ("mood", "INTEGER NOT NULL DEFAULT 0"), ("public_profile", "INTEGER NOT NULL DEFAULT 0")):
+        if name not in columns:
+            db.execute(f"ALTER TABLE social_profiles ADD COLUMN {name} {definition}")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS social_nicknames ON social_profiles(nickname)")
+    db.execute("""CREATE TABLE IF NOT EXISTS social_reactions (
+        sender TEXT NOT NULL, recipient TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY(sender,recipient,day))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS social_reports (
+        reporter TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL, day TEXT NOT NULL,
+        at INTEGER NOT NULL, PRIMARY KEY(reporter,target,day))""")
+    db.execute("CREATE TABLE IF NOT EXISTS remesh_social_v1 (marker INTEGER)")
+
+def social_state(db, actor_id, data):
+    action = data.get("action")
+    if isinstance(action, str) and action.startswith("market_"):
+        return social_market.action(db, actor_id, data)
+    if action == "summary":
+        frame = db.execute("SELECT frame FROM social_profiles WHERE id=?", (actor_id,)).fetchone()
+        incoming = db.execute("""SELECT COUNT(*) FROM social_links l
+            JOIN members m ON m.id=l.sender AND m.banned=0
+            WHERE (l.low_id=? OR l.high_id=?) AND l.sender<>? AND l.accepted=0""",
+                              (actor_id, actor_id, actor_id)).fetchone()[0]
+        gifts = 0
+        if social_market.enabled():
+            social_market.ensure_market(db)
+            gifts = db.execute("SELECT COUNT(*) FROM test_gift_items WHERE recipient=?", (actor_id,)).fetchone()[0]
+        return 200, {"frame": frame[0] if frame else 0, "requests": incoming, "gifts": gifts}
+    if action == "profile_get":
+        row = db.execute("SELECT alias,discoverable,nickname,avatar,cover,frame,mood,public_profile FROM social_profiles WHERE id=?",
+                         (actor_id,)).fetchone()
+        alias, discoverable, nickname, avatar, cover, frame, mood, public = row or ("", False, None, 0, 0, 0, 0, False)
+        return 200, {"id": actor_id, "alias": alias, "discoverable": bool(discoverable), "nickname": nickname,
+                     "avatar": avatar, "cover": cover, "frame": frame, "mood": mood, "public_profile": bool(public)}
+    if action == "profile_lookup":
+        value = data.get("term")
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_]{3,20}", value):
+            return 400, {"error": "invalid_id"}
+        value = value.lower()
+        row = db.execute("""SELECT p.id,p.alias,p.nickname,p.avatar,p.cover,p.frame,p.mood,p.discoverable
+            FROM social_profiles p JOIN members m ON m.id=p.id AND m.banned=0
+            WHERE (p.id=? OR p.nickname=?) AND p.public_profile=1 AND p.id<>?
+            AND NOT EXISTS (SELECT 1 FROM social_blocks WHERE (actor=? AND target=p.id) OR (actor=p.id AND target=?))
+            ORDER BY p.id<>? LIMIT 1""", (value,value,actor_id,actor_id,actor_id,value)).fetchone()
+        if not row:
+            return 404, {"error": "profile_missing"}
+        names = ("id","alias","nickname","avatar","cover","frame","mood","discoverable")
+        return 200, dict(zip(names,row), discoverable=bool(row[-1]))
+    if action == "profile_save":
+        alias, discoverable = data.get("alias"), data.get("discoverable")
+        if (not isinstance(alias, str) or not 2 <= len(alias.strip()) <= 30 or
+                not re.fullmatch(r"[А-Яа-яЁёA-Za-z0-9 _-]+", alias.strip()) or type(discoverable) is not bool):
+            return 400, {"error": "invalid_profile"}
+        original = db.execute("SELECT nickname,avatar,cover,frame,mood,public_profile FROM social_profiles WHERE id=?", (actor_id,)).fetchone()
+        old_nick, old_avatar, old_cover, old_frame, old_mood, old_public = original or (None, 0, 0, 0, 0, False)
+        public = data.get("public_profile", bool(old_public))
+        if type(public) is not bool:
+            return 400, {"error": "invalid_profile"}
+        nickname = data.get("nickname", old_nick)
+        if nickname is not None:
+            if not isinstance(nickname, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{2,19}", nickname):
+                return 400, {"error": "invalid_nickname"}
+            nickname = nickname.lower()
+            if db.execute("SELECT 1 FROM social_profiles WHERE nickname=? AND id<>?", (nickname, actor_id)).fetchone():
+                return 409, {"error": "nickname_unavailable"}
+        avatar = data.get("avatar", old_avatar)
+        cover = data.get("cover", old_cover)
+        frame = data.get("frame", old_frame)
+        mood = data.get("mood", old_mood)
+        if any(type(x) is not int or not 0 <= x <= limit for x, limit in ((avatar, 3), (cover, 3), (frame, 2), (mood, 3))):
+            return 400, {"error": "invalid_style"}
+        alias = alias.strip()
+        db.execute("""INSERT INTO social_profiles(id,alias,discoverable,nickname,avatar,cover,frame,mood,public_profile)
+            VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET alias=excluded.alias,
+            discoverable=excluded.discoverable,nickname=excluded.nickname,avatar=excluded.avatar,
+            cover=excluded.cover,frame=excluded.frame,mood=excluded.mood,public_profile=excluded.public_profile""",
+                   (actor_id, alias, int(discoverable), nickname, avatar, cover, frame, mood,int(public)))
+        if not discoverable:
+            db.execute("""DELETE FROM social_links WHERE (low_id=? OR high_id=?) AND accepted=0""",
+                       (actor_id, actor_id))
+        return 200, {"id": actor_id, "alias": alias, "discoverable": discoverable, "nickname": nickname,
+                     "avatar": avatar, "cover": cover, "frame": frame, "mood": mood, "public_profile": public}
+
+    if action == "blocked":
+        rows = db.execute("""SELECT p.id,p.alias FROM social_blocks b JOIN social_profiles p ON p.id=b.target
+                             WHERE b.actor=? ORDER BY p.alias LIMIT 200""", (actor_id,)).fetchall()
+        return 200, {"links": [{"id": ident, "alias": alias, "status": "blocked"} for ident, alias in rows]}
+
+    if action == "inbox":
+        rows = db.execute("""SELECT r.sender,p.alias,r.kind,r.at FROM social_reactions r
+            JOIN social_profiles p ON p.id=r.sender JOIN members m ON m.id=p.id AND m.banned=0
+            JOIN social_links l ON l.low_id=min(r.sender,r.recipient)
+                AND l.high_id=max(r.sender,r.recipient) AND l.accepted=1
+            WHERE r.recipient=? ORDER BY r.at DESC LIMIT 50""", (actor_id,)).fetchall()
+        return 200, {"reactions": [{"id": ident, "alias": alias, "kind": kind, "at": at} for ident, alias, kind, at in rows]}
+
+    if action == "list":
+        rows = db.execute("""SELECT p.id,p.alias,l.sender,l.accepted,p.nickname,p.avatar,p.cover,p.frame,p.mood FROM social_links l
+            JOIN social_profiles p ON p.id=CASE WHEN l.low_id=? THEN l.high_id ELSE l.low_id END
+            JOIN members m ON m.id=p.id AND m.banned=0
+            WHERE l.low_id=? OR l.high_id=? ORDER BY l.accepted DESC,p.alias,p.id LIMIT 100""",
+                          (actor_id, actor_id, actor_id)).fetchall()
+        return 200, {"links": [{"id": ident, "alias": alias,
+                                "status": "friend" if accepted else ("outgoing" if sender == actor_id else "incoming"),
+                                "nickname": nickname, "avatar": avatar, "cover": cover, "frame": frame,
+                                "mood": mood if accepted else 0}
+                               for ident, alias, sender, accepted, nickname, avatar, cover, frame, mood in rows]}
+
+    target = data.get("id")
+    nickname = data.get("nickname")
+    if action == "request" and nickname is not None:
+        if not isinstance(nickname, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{2,19}", nickname):
+            return 400, {"error": "invalid_nickname"}
+        row = db.execute("SELECT id FROM social_profiles WHERE nickname=?", (nickname.lower(),)).fetchone()
+        target = row[0] if row else ""
+    elif not isinstance(target, str) or not re.fullmatch(r"[0-9a-f]{12}", target):
+        return 400, {"error": "invalid_id"}
+    if target == actor_id:
+        return 400, {"error": "invalid_id"}
+    low, high = sorted((actor_id, target))
+    if action in ("react", "report"):
+        link = db.execute("SELECT accepted FROM social_links WHERE low_id=? AND high_id=?", (low, high)).fetchone()
+        day = datetime.now(timezone.utc).date().isoformat()
+        if not link or (action == "react" and not link[0]):
+            return 404, {"error": "link_required"}
+        if action == "react":
+            if not db.execute("SELECT 1 FROM members WHERE id=? AND banned=0", (target,)).fetchone():
+                return 404, {"error": "link_required"}
+            kind = data.get("kind")
+            if kind not in ("thanks", "support", "congrats"):
+                return 400, {"error": "invalid_reaction"}
+            count = db.execute("SELECT count(*) FROM social_reactions WHERE sender=? AND day=?", (actor_id, day)).fetchone()[0]
+            if count >= 20:
+                return 429, {"error": "reaction_limit"}
+            db.execute("""INSERT OR IGNORE INTO social_reactions VALUES(?,?,?,?,?)""",
+                       (actor_id, target, kind, day, int(time.time())))
+        else:
+            reason = data.get("reason")
+            if reason not in ("name", "spam", "other"):
+                return 400, {"error": "invalid_report"}
+            count = db.execute("SELECT count(*) FROM social_reports WHERE reporter=? AND day=?", (actor_id, day)).fetchone()[0]
+            if count >= 8:
+                return 429, {"error": "report_limit"}
+            db.execute("""INSERT OR IGNORE INTO social_reports VALUES(?,?,?,?,?)""",
+                       (actor_id, target, reason, day, int(time.time())))
+        return 200, {"ok": True}
+    if action in ("remove", "block", "unblock"):
+        if action == "block":
+            existing = db.execute("SELECT 1 FROM social_blocks WHERE actor=? AND target=?", (actor_id, target)).fetchone()
+            count = db.execute("SELECT COUNT(*) FROM social_blocks WHERE actor=?", (actor_id,)).fetchone()[0]
+            if not existing and count >= 200:
+                return 429, {"error": "block_limit"}
+        if action != "unblock":
+            db.execute("DELETE FROM social_links WHERE low_id=? AND high_id=?", (low, high))
+            db.execute("""DELETE FROM social_reactions WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)""",
+                       (actor_id, target, target, actor_id))
+        if action == "block":
+            db.execute("""INSERT OR IGNORE INTO social_blocks(actor,target)
+                SELECT ?,id FROM social_profiles WHERE id=?""", (actor_id, target))
+        if action == "unblock":
+            db.execute("DELETE FROM social_blocks WHERE actor=? AND target=?", (actor_id, target))
+        return 200, {"ok": True}
+    if action not in ("request", "accept"):
+        return 400, {"error": "invalid_action"}
+
+    self_profile = db.execute("SELECT 1 FROM social_profiles WHERE id=?", (actor_id,)).fetchone()
+    if not self_profile:
+        return 409, {"error": "profile_required"}
+    blocked = db.execute("""SELECT 1 FROM social_blocks WHERE (actor=? AND target=?) OR (actor=? AND target=?)""",
+                         (actor_id, target, target, actor_id)).fetchone()
+    available = db.execute("""SELECT p.discoverable FROM social_profiles p
+        JOIN members m ON m.id=p.id AND m.banned=0 WHERE p.id=?""", (target,)).fetchone()
+    if action == "request":
+        day = datetime.now(timezone.utc).date().isoformat()
+        db.execute("DELETE FROM social_request_budget WHERE actor=? AND day<>?", (actor_id, day))
+        attempts = db.execute("SELECT count FROM social_request_budget WHERE actor=? AND day=?",
+                              (actor_id, day)).fetchone()
+        if attempts and attempts[0] >= 8:
+            return 429, {"error": "request_limit"}
+        db.execute("""INSERT INTO social_request_budget VALUES(?,?,1) ON CONFLICT(actor,day)
+                   DO UPDATE SET count=count+1""", (actor_id, day))
+        if available and available[0] and not blocked:
+            count = db.execute("SELECT COUNT(*) FROM social_links WHERE low_id=? OR high_id=?", (target, target)).fetchone()[0]
+            own_count = db.execute("SELECT COUNT(*) FROM social_links WHERE low_id=? OR high_id=?", (actor_id, actor_id)).fetchone()[0]
+            if max(count, own_count) < 100:
+                db.execute("INSERT OR IGNORE INTO social_links VALUES(?,?,?,0)", (low, high, actor_id))
+        # Same result for an unknown, private, banned, blocked or reachable ID.
+        return 200, {"result": "submitted"}
+
+    if not available or blocked:
+        return 404, {"error": "request_unavailable"}
+    changed = db.execute("""UPDATE social_links SET accepted=1 WHERE low_id=? AND high_id=?
+                         AND sender=? AND accepted=0""", (low, high, target)).rowcount
+    return (200, {"ok": True}) if changed else (404, {"error": "request_unavailable"})
+
+def ensure_campaigns(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS social_coin_campaigns (
+        id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, name TEXT NOT NULL, amount INTEGER NOT NULL,
+        expires INTEGER NOT NULL, max_claims INTEGER NOT NULL, active INTEGER NOT NULL)""")
+    db.execute("CREATE INDEX IF NOT EXISTS test_coin_operation ON test_coin_ledger(operation)")
+
+def test_wallet_action(db, actor, data):
+    # This ledger never changes subscriptions or AI quota.
+    if os.environ.get("REMESH_TEST_COINS") != "1":
+        return 404, {"error": "wallet_disabled"}
+    social_market.ensure_ledger(db)
+    identity = actor["id"]
+    action = data.get("action")
+    if action != "wallet_get":
+        day = datetime.now(timezone.utc).date().isoformat()
+        if action == "wallet_daily":
+            operation, source, amount = f"daily:{day}", "daily", 25
+        elif action == "wallet_plan":
+            if actor["expires"] <= time.time() or actor["plan"] not in ("pro", "ultra"):
+                return 403, {"error": "active_plan_required"}
+            operation, source, amount = f"plan:{day}", "subscription", 15 if actor["plan"] == "pro" else 30
+        elif action == "wallet_promo":
+            code = data.get("code")
+            expected = os.environ.get("REMESH_TEST_COIN_PROMO", "")
+            if not isinstance(code, str) or not re.fullmatch(r"[A-Z0-9_-]{4,24}", code):
+                return 400, {"error": "invalid_promo"}
+            db.execute("""CREATE TABLE IF NOT EXISTS test_coin_promo_budget (
+                wallet TEXT PRIMARY KEY, day TEXT NOT NULL, failures INTEGER NOT NULL)""")
+            row = db.execute("SELECT failures FROM test_coin_promo_budget WHERE wallet=? AND day=?",
+                             (identity, day)).fetchone()
+            if row and row[0] >= 8:
+                return 429, {"error": "promo_limit"}
+            promo_digest = digest(code)
+            operation, source, amount = "promo:" + promo_digest, "promo", 50
+            ensure_campaigns(db)
+            campaign = db.execute("""SELECT amount,max_claims FROM social_coin_campaigns
+                WHERE digest=? AND active=1 AND expires>?""",(promo_digest,int(time.time()))).fetchone()
+            if campaign:
+                amount, limit = campaign
+                if (not db.execute("SELECT 1 FROM test_coin_ledger WHERE wallet=? AND operation=?",(identity,operation)).fetchone()
+                        and db.execute("SELECT COUNT(*) FROM test_coin_ledger WHERE operation=?",(operation,)).fetchone()[0] >= limit):
+                    return 409, {"error": "promo_closed"}
+            elif not expected or not secrets.compare_digest(code, expected):
+                db.execute("""INSERT INTO test_coin_promo_budget VALUES(?,?,1)
+                    ON CONFLICT(wallet) DO UPDATE SET failures=CASE
+                    WHEN day=excluded.day THEN failures+1 ELSE 1 END, day=excluded.day""",
+                           (identity, day))
+                return 400, {"error": "invalid_promo"}
+        else:
+            return 400, {"error": "invalid_action"}
+        now = int(time.time())
+        already = db.execute("SELECT 1 FROM test_coin_ledger WHERE wallet=? AND operation=?", (identity, operation)).fetchone()
+        if (not already and social_market.enabled()
+                and social_market.rewards_today(db, now) + amount > social_market.budgets(db)[0]):
+            return 429, {"error": "reward_budget"}
+        credited = db.execute("""INSERT OR IGNORE INTO test_coin_ledger(wallet,operation,source,amount,at)
+            VALUES(?,?,?,?,?)""", (identity, operation, source, amount, now)).rowcount == 1
+    else:
+        credited = False
+    balance, balances = social_market.wallet_totals(db, identity)
+    rows = db.execute("""SELECT id,source,amount,at FROM test_coin_ledger WHERE wallet=?
+        UNION ALL SELECT -id,source,-amount,at FROM test_coin_spends WHERE wallet=?
+        ORDER BY at DESC,id DESC LIMIT 30""", (identity, identity)).fetchall()
+    return 200, {"test": True, "balance": balance, "origins": balances, "credited": credited,
+                 "history": [{"id": key, "source": source, "amount": amount, "at": at} for key, source, amount, at in rows]}
+
+
 def account_route(env):
     path=env.get("PATH_INFO")
+    if path == "/v1/social" and os.environ.get("REMESH_SOCIAL_ENABLED") != "1": return 404, {}
     if env.get("REQUEST_METHOD")!="POST": return 404,{}
     try:
         length=int(env.get("CONTENT_LENGTH") or 0)
@@ -456,6 +735,12 @@ def account_route(env):
                 return support_action(db,actor,data)
             return 200,actor
         if actor["banned"]: return 403,{"error":"banned"}
+        if path == "/v1/social":
+            ensure_social_schema(db)
+            action = data.get("action")
+            if isinstance(action, str) and action.startswith("wallet_"):
+                return test_wallet_action(db, actor, data)
+            return social_state(db, actor["id"], data)
         if actor["role"] not in ("owner","admin"): return 403,{}
         return admin_action(db,actor,data)
 
@@ -502,7 +787,7 @@ def model_call(token, model, key, messages, tools, max_output, timeout):
 
 
 def handle(env):
-    if env.get("PATH_INFO") in ("/v1/me","/v1/register","/v1/admin"):
+    if env.get("PATH_INFO") in ("/v1/me","/v1/register","/v1/admin","/v1/social"):
         return account_route(env)
     method = env.get("REQUEST_METHOD")
     if method not in ("GET","POST") or env.get("PATH_INFO")!="/v1/assist": return 404, {}

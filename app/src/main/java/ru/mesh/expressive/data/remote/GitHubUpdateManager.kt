@@ -7,7 +7,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import ru.mesh.expressive.BuildConfig
 import java.net.HttpURLConnection
-import ru.mesh.expressive.util.FileTransfer
 import ru.mesh.expressive.util.HttpStatusException
 import java.io.IOException
 import java.net.URL
@@ -25,7 +24,6 @@ data class GitHubReleaseInfo(
 class GitHubUpdateManager {
 
     companion object {
-        private val transfer = FileTransfer()
         private const val GITHUB_REPO = "sodaperec0-dot/GptRep"
         const val RELEASES_URL = "https://github.com/$GITHUB_REPO/releases"
     }
@@ -115,21 +113,7 @@ class GitHubUpdateManager {
         )
     }
 
-    suspend fun downloadApk(
-        context: Context,
-        downloadUrl: String,
-        tagName: String,
-        onProgress: (Float) -> Unit
-    ): Result<java.io.File> = withContext(Dispatchers.IO) {
-        try {
-            require(releaseVersionParts(tagName) != null && downloadUrl == "$RELEASES_URL/download/$tagName/mesh-expressive.apk")
-            val request = okhttp3.Request.Builder().url(downloadUrl).header("User-Agent", "ReMesh-Android").build()
-            val outFile = transfer.download(request, { java.io.File(context.cacheDir, "mesh_update_$tagName.apk") }, onProgress)
-            Result.success(outFile)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
+
 }
 
 internal fun officialReleaseTag(location: String?): String? {

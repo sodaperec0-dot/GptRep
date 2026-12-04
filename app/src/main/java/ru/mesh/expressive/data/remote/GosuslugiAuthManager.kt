@@ -127,9 +127,8 @@ class GosuslugiAuthManager(
 
             val signResponse = okHttpClient.newCall(signRequest).execute()
             if (!signResponse.isSuccessful) {
-                val errBody = signResponse.body?.string() ?: ""
                 return@withContext Result.failure(
-                    IllegalStateException("Ошибка pre-auth sign Госуслуг: HTTP ${signResponse.code} $errBody")
+                    IllegalStateException("Ошибка pre-auth sign Госуслуг: HTTP ${signResponse.code}")
                 )
             }
 
@@ -192,29 +191,31 @@ class GosuslugiAuthManager(
 
     suspend fun handleAuthRedirect(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         try {
+            require(authCallback(uri) == AuthCallback.GOSUSLUGI &&
+                sessionManager.getActiveRegion().isGosuslugiProvider) {
+                "Ссылка возврата не соответствует способу входа через Госуслуги"
+            }
             val callbackError = uri.getQueryParameter("error")
             if (!callbackError.isNullOrBlank()) {
-                val desc = uri.getQueryParameter("error_description") ?: callbackError
                 return@withContext Result.failure(
-                    IllegalStateException("Ошибка ЕСИА: $callbackError ($desc)")
+                    IllegalStateException("Госуслуги отклонили или отменили вход")
                 )
             }
 
             val fatCode = uri.getQueryParameter("fat_code")
                 ?: uri.getQueryParameter("code")
                 ?: return@withContext Result.failure(
-                    IllegalArgumentException("Параметр 'fat_code' отсутствует в ссылке возврата: $uri")
+                    IllegalArgumentException("Параметр 'fat_code' отсутствует в ссылке возврата")
                 )
 
             val state = uri.getQueryParameter("state")
-            val savedState = sessionManager.oauthState
-            if (savedState != null && state != null && savedState != state) {
+            if (!sessionManager.consumeOAuthState(state)) {
                 return@withContext Result.failure(
                     IllegalStateException("Несовпадение параметра state (CSRF защита)")
                 )
             }
 
-            val effectiveState = state ?: savedState ?: ""
+            val effectiveState = checkNotNull(state)
             val codeVerifier = sessionManager.oauthCodeVerifier
                 ?: return@withContext Result.failure(IllegalStateException("Параметр code_verifier отсутствует в сессии"))
             val clientSecret = sessionManager.epguClientSecret
@@ -254,9 +255,8 @@ class GosuslugiAuthManager(
 
             val tokenResponse = okHttpClient.newCall(tokenRequest).execute()
             if (!tokenResponse.isSuccessful) {
-                val errBody = tokenResponse.body?.string() ?: ""
                 return@withContext Result.failure(
-                    IllegalStateException("Ошибка обмена fat_code ЕСИА: HTTP ${tokenResponse.code} $errBody")
+                    IllegalStateException("Ошибка обмена fat_code ЕСИА: HTTP ${tokenResponse.code}")
                 )
             }
 
@@ -287,16 +287,15 @@ class GosuslugiAuthManager(
 
             val saveResponse = okHttpClient.newCall(saveRequest).execute()
             if (!saveResponse.isSuccessful) {
-                val errBody = saveResponse.body?.string() ?: ""
                 return@withContext Result.failure(
-                    IllegalStateException("Ошибка создания сессии Госуслуг (saveToken): HTTP ${saveResponse.code} $errBody")
+                    IllegalStateException("Ошибка создания сессии Госуслуг (saveToken): HTTP ${saveResponse.code}")
                 )
             }
 
             val saveJson = saveResponse.body?.string() ?: ""
             val sessionResp = gson.fromJson(saveJson, EpguSessionResponse::class.java)
             val sessionId = sessionResp.sessionId
-                ?: return@withContext Result.failure(IllegalStateException("Сервер не вернул sessionId: $saveJson"))
+                ?: return@withContext Result.failure(IllegalStateException("Сервер не вернул sessionId"))
             val effectiveAccessToken = sessionResp.accessToken?.takeIf { it.isNotBlank() }
                 ?: esiaTokens.accessToken
 
@@ -357,7 +356,6 @@ class GosuslugiAuthManager(
             }
 
             val errCode = response.code
-            val errBody = response.body?.string() ?: ""
 
             // Fallback: пробуем обновить access_token через ESIA refresh_token и пересоздать sp_session
             val refreshToken = sessionManager.epguRefreshToken?.takeIf { it.isNotBlank() }
@@ -369,7 +367,7 @@ class GosuslugiAuthManager(
             }
 
             Result.failure(
-                IllegalStateException("Ошибка обновления сессии Госуслуг: HTTP $errCode $errBody")
+                IllegalStateException("Ошибка обновления сессии Госуслуг: HTTP $errCode")
             )
         } catch (e: Exception) {
             Result.failure(e)

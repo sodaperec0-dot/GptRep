@@ -25,6 +25,8 @@ android {
         versionCode = System.getenv("MESH_VERSION_CODE")?.toIntOrNull() ?: 49
         versionName = System.getenv("MESH_VERSION_NAME") ?: "3.0.10"
 
+        buildConfigField("boolean", "TEACHER_DIAGNOSTICS", "false")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -54,6 +56,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        create("teacherDiagnostic") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            versionNameSuffix = "-teacher-stabilization"
+            buildConfigField("boolean", "TEACHER_DIAGNOSTICS", "true")
         }
     }
     compileOptions {

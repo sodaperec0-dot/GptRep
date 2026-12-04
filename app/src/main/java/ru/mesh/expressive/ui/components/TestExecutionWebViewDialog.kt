@@ -247,17 +247,12 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
                                         }
 
                                         return JSON.stringify({
-                                            title: document.title || '',
-                                            url: window.location.href || '',
                                             source: source,
-                                            tasks: tasks,
-                                            rawText: tasks.length === 0 ? ((document.body && document.body.innerText) ? document.body.innerText.trim() : '') : ''
+                                            tasks: tasks
                                         });
                                     })();
                                 """.trimIndent()
                                 wv.evaluateJavascript(js) { rawResult ->
-                                    val currentTitle = wv.title.orEmpty()
-                                    val currentUrl = wv.url.orEmpty()
                                     val parsedObj = try {
                                         val unquoted = org.json.JSONTokener(rawResult ?: "").nextValue()?.toString()
                                         if (!unquoted.isNullOrBlank() && unquoted != "null") {
@@ -273,21 +268,18 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
                                         return@evaluateJavascript
                                     }
                                     val tasksArr = parsedObj.optJSONArray("tasks")
-                                    val rawText = parsedObj.optString("rawText", "")
-                                    if ((tasksArr == null || tasksArr.length() == 0) && rawText.isBlank()) {
+                                    if (tasksArr == null || tasksArr.length() == 0) {
                                         Toast.makeText(context, "На текущей странице задания не найдены", Toast.LENGTH_SHORT).show()
                                         return@evaluateJavascript
                                     }
-                                    if (parsedObj.optString("title").isBlank() && currentTitle.isNotBlank()) {
-                                        parsedObj.put("title", currentTitle)
-                                    }
-                                    if (parsedObj.optString("url").isBlank() && currentUrl.isNotBlank()) {
-                                        parsedObj.put("url", currentUrl)
-                                    }
-                                    val jsonText = parsedObj.toString(2)
+                                    val jsonText = JSONObject().put("tasks", tasksArr).toString(2)
                                     val prompt = "\n\nРеши все задания из JSON выше. Укажи номер каждого задания и правильный ответ строго в формате:\n1) a"
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("ЦДЗ JSON", jsonText + prompt))
+                                    val copy = ClipData.newPlainText("ЦДЗ JSON", jsonText + prompt)
+                                    copy.description.extras = android.os.PersistableBundle().apply {
+                                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                                    }
+                                    clipboard.setPrimaryClip(copy)
                                     Toast.makeText(context, "Задания в JSON и промпт скопированы", Toast.LENGTH_SHORT).show()
                                 }
                             }) {
@@ -336,7 +328,7 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
                                     allowContentAccess = false
                                     setSupportMultipleWindows(true)
                                     javaScriptCanOpenWindowsAutomatically = true
-                                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                     userAgentString = settings.userAgentString
                                         .replace("; wv", "")
                                         .replace("wv)", ")")
@@ -352,18 +344,18 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
 
                                 val activeRegion = viewModel.sessionManager.getActiveRegion()
                                 val cookieOps = mutableListOf<Pair<String, String>>()
-                                if (token.isNotBlank()) {
+                                if (token.isNotBlank() && token.none { it <= ' ' || it == ';' }) {
                                     val rolePair = if (activeRegion.isCollege) "2:32" else "2:1"
-                                    val cookieTargets = listOf(
+                                    val cookieTargets = (listOf(
                                         activeRegion.apiSchoolUrl,
-                                        activeRegion.apiBaseUrl,
-                                        "https://school.mos.ru",
-                                        "https://uchebnik.mos.ru"
-                                    ).distinct()
+                                        activeRegion.apiBaseUrl
+                                    ) + if (activeRegion.usesMosRuOAuth) listOf(
+                                        "https://school.mos.ru", "https://uchebnik.mos.ru"
+                                    ) else emptyList()).distinct()
                                     val cookieList = buildList {
                                         add("aupd_token=$token")
                                         add("aupd_current_role=$rolePair")
-                                        if (contingentGuid.isNotBlank()) {
+                                        if (contingentGuid.matches(Regex("[A-Za-z0-9-]{1,80}"))) {
                                             add("student_person_id=$contingentGuid")
                                         }
                                     }
@@ -391,9 +383,12 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
                                         if (domainAttr.isNotEmpty()) {
                                             cookieOps.add(targetUrlStr to "auth_token=; ${domainAttr}Path=/; Max-Age=0")
                                             cookieOps.add(targetUrlStr to "token=; ${domainAttr}Path=/; Max-Age=0")
+                                            listOf("aupd_token", "aupd_current_role", "student_person_id").forEach { name ->
+                                                cookieOps.add(targetUrlStr to "$name=; ${domainAttr}Path=/; Max-Age=0; Secure")
+                                            }
                                         }
                                         cookieList.forEach { cookie ->
-                                            cookieOps.add(targetUrlStr to "$cookie; ${domainAttr}Path=/; Secure")
+                                            cookieOps.add(targetUrlStr to "$cookie; Path=/; Secure; SameSite=Lax")
                                         }
                                     }
                                 }
@@ -434,7 +429,7 @@ fun TestExecutionWebViewDialog(viewModel: MeshMainViewModel) {
                                         if (status >= 400) {
                                             ru.mesh.expressive.util.RegionDiagnosticsLog.log(
                                                 "CDZ_WEBVIEW",
-                                                "HTTP $status on ${request?.url?.host.orEmpty()}${request?.url?.encodedPath.orEmpty()}"
+                                                "HTTP $status on ${request?.url?.host.orEmpty()}"
                                             )
                                             if (request?.isForMainFrame == true) {
                                                 isPageLoading = false
