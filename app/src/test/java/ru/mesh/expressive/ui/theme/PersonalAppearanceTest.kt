@@ -19,6 +19,24 @@ class PersonalAppearanceTest {
     }
 
     @Test
+    fun islandOptionsSurviveAppearanceRoundTripAndPreserveLegacyDefaults() {
+        val existing = UiCustomization.decode("AURORA_ISLAND:1,CORNERS:2")
+        assertEquals(0, existing[UiOption.ISLAND_WIDTH])
+        assertEquals(0, existing[UiOption.ISLAND_FINISH])
+        assertEquals(0, existing[UiOption.ISLAND_MARK_DETAILS])
+
+        val saved = existing
+            .update(UiOption.ISLAND_WIDTH, 2)
+            .update(UiOption.ISLAND_FINISH, 1)
+            .update(UiOption.ISLAND_MARK_DETAILS, 1)
+        val loaded = UiCustomization.decode(saved.encode())
+        assertEquals(saved, loaded)
+        assertEquals(1, loaded[UiOption.AURORA_ISLAND])
+        assertEquals(2, loaded[UiOption.CORNERS])
+        assertEquals(0, UiCustomization.decode("ISLAND_WIDTH:99")[UiOption.ISLAND_WIDTH])
+    }
+
+    @Test
     fun blockSizesPreserveOrderAndVisibilityOnExistingLayouts() {
         val old = DashboardLayout.decode("SUMMARY,DAY|SUMMARY")
         val saved = DashboardLayout.decode(old.resize("SUMMARY").resize("DAY").resize("DAY").encode())

@@ -658,11 +658,9 @@ private fun ProfileVideo(
     modifier: Modifier, play: Boolean
 ) {
     if (media?.isVideo != true) return
-    val context = LocalContext.current
-    val power = remember(context) { context.getSystemService(android.os.PowerManager::class.java) }
     SyncedSocialVideo(media.id, {
         request(JSONObject().put("action", "get_video").put("id", target).put("slot", slot))
-    }, modifier, play && power?.isPowerSaveMode != true)
+    }, modifier, play && ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current)
 }
 
 @Composable
