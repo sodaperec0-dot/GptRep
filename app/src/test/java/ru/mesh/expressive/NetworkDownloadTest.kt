@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import ru.mesh.expressive.data.remote.GitHubReleaseInfo
 import ru.mesh.expressive.data.remote.officialUpdateApk
+import ru.mesh.expressive.data.remote.officialUpdateApkUrls
 import ru.mesh.expressive.data.remote.officialReleaseTag
 import ru.mesh.expressive.util.FileTransfer
 import ru.mesh.expressive.util.TransferSizeException
@@ -61,9 +62,12 @@ class NetworkDownloadTest {
     }
 
     @Test fun updateDownloadRequiresAStableNewerVersionAndOfficialAsset() {
-        val url = "https://github.com/sodaperec0-dot/GptRep/releases/download/v4.0.2/mesh-expressive.apk"
+        val url = "https://github.com/sodaperec0-dot/GptRep/releases/download/v4.0.2/ReMesh.apk"
+        val legacy = url.replace("ReMesh.apk", "mesh-expressive.apk")
+        assertEquals(listOf(url, legacy), officialUpdateApkUrls("v4.0.2"))
         val release = GitHubReleaseInfo("v4.0.2", "ReMesh", "", "", url)
         assertEquals(url, officialUpdateApk(release, "4.0.1"))
+        assertEquals(legacy, officialUpdateApk(release.copy(apkDownloadUrl = legacy), "4.0.1"))
         assertNull(officialUpdateApk(release, "4.0.2"))
         assertNull(officialUpdateApk(release.copy(apkDownloadUrl = "$url?other"), "4.0.1"))
         assertNull(officialUpdateApk(release.copy(tagName = "v4.0.2-beta"), "4.0.1"))

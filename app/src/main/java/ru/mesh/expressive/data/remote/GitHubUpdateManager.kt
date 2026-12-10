@@ -76,13 +76,17 @@ class GitHubUpdateManager {
         } finally {
             connection.disconnect()
         }
-        val apk = "$RELEASES_URL/download/$tag/mesh-expressive.apk"
+        val apk = officialUpdateApkUrls(tag).firstOrNull(::isApkAvailable)
+        return GitHubReleaseInfo(tag, "ReMesh ${tag.removePrefix("v")}", "", "$RELEASES_URL/tag/$tag", apk)
+    }
+
+    private fun isApkAvailable(apk: String): Boolean {
         val probe = (URL(apk).openConnection() as HttpURLConnection).apply {
             requestMethod = "HEAD"
             connectTimeout = 8000
             readTimeout = 8000
         }
-        val hasApk = try {
+        return try {
             when (val code = probe.responseCode) {
                 in 200..299 -> true
                 404 -> false
@@ -91,26 +95,25 @@ class GitHubUpdateManager {
         } finally {
             probe.disconnect()
         }
-        return GitHubReleaseInfo(tag, "ReMesh ${tag.removePrefix("v")}", "", "$RELEASES_URL/tag/$tag", apk.takeIf { hasApk })
     }
 
     private fun parseRelease(json: JSONObject): GitHubReleaseInfo? {
         if (json.optBoolean("draft") || json.optBoolean("prerelease")) return null
         val tag = json.optString("tag_name")
         if (tag != tag.trim() || releaseVersionParts(tag) == null) return null
-        val apkUrl = "$RELEASES_URL/download/$tag/mesh-expressive.apk"
         val assets = json.optJSONArray("assets")
-        val asset = assets?.let { list ->
-            (0 until list.length()).firstNotNullOfOrNull { index ->
-                list.optJSONObject(index)?.takeIf { it.optString("browser_download_url") == apkUrl }
-            }
-        }
+        val byUrl = assets?.let { list ->
+            (0 until list.length()).mapNotNull(list::optJSONObject)
+                .associateBy { it.optString("browser_download_url") }
+        }.orEmpty()
+        val apkUrl = officialUpdateApkUrls(tag).firstOrNull(byUrl::containsKey)
+        val asset = byUrl[apkUrl]
         return GitHubReleaseInfo(
             tagName = tag,
             name = json.optString("name").takeIf { !json.isNull("name") && it.isNotBlank() } ?: "ReMesh $tag",
             body = json.optString("body").takeUnless { json.isNull("body") }.orEmpty(),
             htmlUrl = "$RELEASES_URL/tag/$tag",
-            apkDownloadUrl = apkUrl.takeIf { asset != null },
+            apkDownloadUrl = apkUrl,
             publishedOn = runCatching { LocalDate.parse(json.optString("published_at").take(10)) }.getOrNull(),
             apkSha256 = asset?.optString("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
         )
@@ -120,4 +123,11 @@ class GitHubUpdateManager {
 internal fun officialReleaseTag(location: String?): String? {
     val prefix = "${GitHubUpdateManager.RELEASES_URL}/tag/"
     return location?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { releaseVersionParts(it) != null && it == it.trim() }
+}
+
+
+internal fun officialUpdateApkUrls(tag: String): List<String> {
+    if (tag != tag.trim() || releaseVersionParts(tag) == null) return emptyList()
+    val base = "${GitHubUpdateManager.RELEASES_URL}/download/$tag"
+    return listOf("$base/ReMesh.apk", "$base/mesh-expressive.apk")
 }

@@ -113,16 +113,19 @@ jobs:
           "$tools/zipalign" -c 4 incoming/app-release-unsigned.apk
           "$tools/apksigner" sign --ks "$keystore" --ks-key-alias mesh \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
-            --out mesh-expressive.apk incoming/app-release-unsigned.apk
-          report=$("$tools/apksigner" verify --verbose --print-certs mesh-expressive.apk)
+            --out ReMesh.apk incoming/app-release-unsigned.apk
+          report=$("$tools/apksigner" verify --verbose --print-certs ReMesh.apk)
           grep -Fx 'Number of signers: 1' <<< "$report"
           grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" <<< "$report"
           cp incoming/remesh-sbom.cdx.json remesh-sbom.cdx.json
-          sha256sum mesh-expressive.apk remesh-sbom.cdx.json > SHA256SUMS.txt
+          # Published clients still resolve the legacy URL.
+          cp ReMesh.apk mesh-expressive.apk
+          sha256sum ReMesh.apk mesh-expressive.apk remesh-sbom.cdx.json > SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: signed-release
           path: |
+            ReMesh.apk
             mesh-expressive.apk
             remesh-sbom.cdx.json
             SHA256SUMS.txt
@@ -145,7 +148,7 @@ jobs:
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: |
-            mesh-expressive.apk
+            ReMesh.apk
             remesh-sbom.cdx.json
 
   publish:
@@ -170,7 +173,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS.txt
-          gh attestation verify mesh-expressive.apk --repo "$GITHUB_REPOSITORY" \
+          gh attestation verify ReMesh.apk --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/android-release.yml"
 
           tag="v$MESH_VERSION_NAME"
@@ -196,5 +199,5 @@ jobs:
             fi
           fi
 
-          gh release create "$tag" mesh-expressive.apk SHA256SUMS.txt remesh-sbom.cdx.json \
+          gh release create "$tag" ReMesh.apk mesh-expressive.apk SHA256SUMS.txt remesh-sbom.cdx.json \
             --target "$GITHUB_SHA" --title "$title" "${notes_args[@]}" --latest

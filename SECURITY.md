@@ -10,11 +10,13 @@
 
 ~~~sh
 sha256sum -c SHA256SUMS.txt
-apksigner verify --verbose --print-certs mesh-expressive.apk
-gh attestation verify mesh-expressive.apk --repo sodaperec0-dot/GptRep --signer-workflow sodaperec0-dot/GptRep/.github/workflows/android-release.yml
+apksigner verify --verbose --print-certs ReMesh.apk
+gh attestation verify ReMesh.apk --repo sodaperec0-dot/GptRep --signer-workflow sodaperec0-dot/GptRep/.github/workflows/android-release.yml
 ~~~
 
-В PowerShell SHA-256 можно получить через Get-FileHash .\mesh-expressive.apk -Algorithm SHA256. Сравните результат со строкой для APK в SHA256SUMS.txt. Отпечаток сертификата из apksigner должен совпасть с эталоном.
+В старых выпусках может использоваться имя `mesh-expressive.apk`. В версии 4.0.1 оба имени ведут к побайтово одинаковым APK.
+
+В PowerShell SHA-256 можно получить через Get-FileHash .\ReMesh.apk -Algorithm SHA256. Сравните результат со строкой для APK в SHA256SUMS.txt. Отпечаток сертификата из apksigner должен совпасть с эталоном.
 
 ~~~text
 8f546c700e3de39c48d1862d931f62c8ec989b301a93dbf3a2e3bf303956877a

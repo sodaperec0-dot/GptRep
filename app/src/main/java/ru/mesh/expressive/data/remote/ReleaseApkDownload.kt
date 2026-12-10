@@ -99,8 +99,6 @@ internal class ReleaseApkDownload(private val context: Context) {
 internal class InvalidReleaseApk(message: String) : IOException(message)
 
 internal fun officialUpdateApk(release: GitHubReleaseInfo, installed: String): String? {
-    val tag = release.tagName
-    if (tag != tag.trim() || !isNewerRelease(tag, installed)) return null
-    val expected = "${GitHubUpdateManager.RELEASES_URL}/download/$tag/mesh-expressive.apk"
-    return release.apkDownloadUrl?.takeIf { it == expected }
+    if (!isNewerRelease(release.tagName, installed)) return null
+    return release.apkDownloadUrl?.takeIf { it in officialUpdateApkUrls(release.tagName) }
 }
