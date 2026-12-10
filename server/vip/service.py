@@ -2,15 +2,21 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
 import sqlite3
-import social_market
 import time
 import urllib.request
 from contextlib import closing
 from datetime import datetime, timezone, timedelta
+import social_market
+import aurora_economy
+import social_media
+import diary_share
+import social_video
+import subprocess
 
 # Balance is stored in quarter-token units, avoiding floating-point rounding.
 PLANS = {"pro": (299, 28000, None), "ultra": (699, 68000, None)}
@@ -26,9 +32,52 @@ SYSTEM = ("Ты учебный помощник ReMesh. Отвечай по-ру
           "Если данных мало, задай вопрос. Не запрашивай пароли, токены и личные данные.")
 
 
+
+def parse_http_json(raw):
+    """Bound nesting and reject values that cannot be safely serialized or stored."""
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON key")
+            result[key] = value
+        return result
+    try:
+        value = json.loads(raw, object_pairs_hook=unique_object)
+    except RecursionError as exc:
+        raise ValueError("JSON nesting too deep") from exc
+    if not isinstance(value, dict):
+        raise ValueError("JSON object required")
+    pending = [(value, 0)]
+    while pending:
+        item, depth = pending.pop()
+        if depth > 64:
+            raise ValueError("JSON nesting too deep")
+        if isinstance(item, dict):
+            for key, child in item.items():
+                key.encode("utf-8")
+                pending.append((child, depth + 1))
+        elif isinstance(item, list):
+            pending.extend((child, depth + 1) for child in item)
+        elif isinstance(item, str):
+            item.encode("utf-8")
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("Non-finite JSON number")
+    return value
+
+
+def read_http_json(env, length):
+    raw = env["wsgi.input"].read(length)
+    if len(raw) != length:
+        raise ValueError("Truncated HTTP body")
+    return parse_http_json(raw)
+
+
 def database():
     db = sqlite3.connect(os.environ.get("REMESH_VIP_DB", "vip.sqlite3"), timeout=10)
     try:
+        if db.execute("""SELECT 1 FROM sqlite_master WHERE type='table' AND name='remesh_core_v1'""").fetchone():
+            return db
         with db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS passes (
@@ -83,6 +132,7 @@ def database():
                 for plan, (_, daily, _) in PLANS.items():
                     db.execute("UPDATE passes SET daily_limit=?,period_limit=NULL WHERE plan=?",(daily,plan))
                 db.execute("UPDATE passes SET daily_limit=?,period_limit=NULL WHERE plan='beta'",(BETA_DAILY,))
+            db.execute("CREATE TABLE IF NOT EXISTS remesh_core_v1 (marker INTEGER)")
         return db
     except Exception:
         db.close()
@@ -366,6 +416,8 @@ def support_action(db, actor, data, admin=False):
 
 def admin_action(db, actor, data):
     action = data.get("action")
+    if isinstance(action, str) and action.startswith("control_"):
+        return social_control(db, actor, data)
     if action == "overview":
         return 200, admin_overview(db)
     if action == "audit":
@@ -430,6 +482,164 @@ def admin_action(db, actor, data):
     return 200, public_member(db, target_row[0])
 
 
+def social_control(db, actor, data):
+    if os.environ.get("REMESH_SOCIAL_ENABLED") != "1" or not social_market.enabled():
+        return 404, {"error": "market_disabled"}
+    ensure_social_schema(db)
+    social_market.ensure_market(db)
+    ensure_campaigns(db)
+    db.execute("""CREATE TABLE IF NOT EXISTS social_report_reviews (
+        report INTEGER PRIMARY KEY, reviewed_by TEXT NOT NULL, at INTEGER NOT NULL)""")
+    action, target = data["action"], data.get("id")
+    now = int(time.time())
+    change = {"action": action}
+    if action == "control_overview":
+        reports = db.execute("""SELECT r.rowid,r.target,r.reason FROM social_reports r
+            LEFT JOIN social_report_reviews v ON v.report=r.rowid WHERE v.report IS NULL
+            ORDER BY r.at DESC LIMIT 40""")
+        credits = dict(db.execute("SELECT source,SUM(amount) FROM test_coin_ledger GROUP BY source"))
+        spent = db.execute("SELECT COALESCE(SUM(amount),0) FROM test_coin_spends").fetchone()[0]
+        reward_cap, exchange_cap = social_market.budgets(db)
+        return 200, {"reports": [dict(zip(("report", "id", "reason"), row)) for row in reports],
+                     "catalog": social_market.catalog(db), "credits": credits, "spent": spent,
+                     "reward_cap": reward_cap, "rewards_today": social_market.rewards_today(db, now),
+                     "exchange_cap": exchange_cap, "exchange_liability": social_market.exchange_liability(db),
+                     "campaigns": [dict(zip(("id","name","amount","expires","limit","active"), row)) for row in
+                         db.execute("SELECT id,name,amount,expires,max_claims,active FROM social_coin_campaigns ORDER BY rowid DESC LIMIT 40")]}
+    if action == "control_campaign" or action == "control_campaign_disable":
+        if actor["role"] != "owner":
+            return 403, {}
+        if action == "control_campaign_disable":
+            if not isinstance(target,str) or not db.execute("UPDATE social_coin_campaigns SET active=0 WHERE id=?",(target,)).rowcount:
+                return 404, {}
+        else:
+            name, code, amount, duration, limit = (data.get(key) for key in ("name","code","amount","days","limit"))
+            if (not isinstance(name,str) or not re.fullmatch(r"[А-Яа-яЁёA-Za-z0-9 -]{2,40}",name)
+                or not isinstance(code,str) or not re.fullmatch(r"[A-Z0-9_-]{6,24}",code)
+                or type(amount) is not int or not 1 <= amount <= 250
+                or type(duration) is not int or not 1 <= duration <= 90
+                or type(limit) is not int or not 1 <= limit <= 10000):
+                return 400, {}
+            if db.execute("SELECT COUNT(*) FROM social_coin_campaigns").fetchone()[0] >= 1000:
+                return 429, {}
+            if code == os.environ.get("REMESH_TEST_COIN_PROMO",""):
+                return 409, {}
+            target = secrets.token_hex(8)
+            if not db.execute("INSERT OR IGNORE INTO social_coin_campaigns VALUES(?,?,?,?,?,?,1)",
+                              (target,digest(code),name,amount,now+duration*86400,limit)).rowcount:
+                return 409, {}
+        db.execute("INSERT INTO audit(actor,target,action,at) VALUES(?,?,?,?)",
+                   (actor["id"],target,json.dumps(change),now))
+        return 200, {"ok": True}
+    if action == "control_review":
+        report = data.get("report")
+        if type(report) is not int or not 1 <= report <= 2**63 - 1:
+            return 400, {}
+        row = db.execute("SELECT target FROM social_reports WHERE rowid=?", (report,)).fetchone()
+        if not row:
+            return 404, {}
+        target = row[0]
+        change["report"] = report
+        if db.execute("INSERT OR IGNORE INTO social_report_reviews VALUES(?,?,?)", (report, actor["id"], now)).rowcount == 0:
+            return 200, {"ok": True}
+    elif action == "control_reset_profile":
+        if not isinstance(target, str):
+            return 400, {}
+        role = db.execute("SELECT role FROM members WHERE id=?", (target,)).fetchone()
+        if role and target != actor["id"] and (role[0] == "owner" or (role[0] == "admin" and actor["role"] != "owner")):
+            return 403, {}
+        if not db.execute("""UPDATE social_profiles SET alias='Пользователь ReMesh',
+            discoverable=0,public_profile=0,nickname=NULL,mood=0 WHERE id=?""", (target,)).rowcount:
+            return 404, {}
+        db.execute("DELETE FROM social_links WHERE (low_id=? OR high_id=?) AND accepted=0", (target, target))
+    elif action in ("control_gift", "control_create_gift"):
+        if actor["role"] != "owner":
+            return 403, {}
+        price, edition, active = data.get("price"), data.get("edition"), data.get("active")
+        collection = data.get("collection")
+        if (not isinstance(target, str) or type(price) is not int or not 1 <= price <= social_market.MAX_PRICE
+                or type(edition) is not int or not 0 <= edition <= 100000 or type(active) is not bool
+                or not isinstance(collection, str) or not re.fullmatch(r"[А-Яа-яЁёA-Za-z0-9 -]{2,30}", collection)):
+            return 400, {}
+        if action == "control_create_gift":
+            title, rarity, art = data.get("title"), data.get("rarity"), data.get("art")
+            base, skin = data.get("base"), data.get("skin")
+            if (not re.fullmatch(r"[a-z][a-z0-9_]{2,23}", target)
+                    or not isinstance(title, str) or not re.fullmatch(r"[А-Яа-яЁёA-Za-z0-9 -]{2,36}", title)
+                    or rarity not in ("common", "rare", "epic", "legendary")
+                    or art not in tuple(gift[0] for gift in social_market.ALL_GIFTS)):
+                return 400, {}
+            if db.execute("SELECT COUNT(*) FROM test_gift_catalog").fetchone()[0] >= 100:
+                return 429, {}
+            if base is not None:
+                if (not isinstance(base, str) or base in social_market.NFT_KEYS or
+                        not isinstance(skin, str) or not re.fullmatch(r"[A-Za-z0-9 -]{2,28}", skin) or
+                        skin.lower() == "original" or not db.execute("""SELECT 1 FROM test_gift_catalog
+                            WHERE sku=? AND sku NOT IN (SELECT sku FROM test_gift_variants)""",(base,)).fetchone()):
+                    return 400, {}
+                if (db.execute("SELECT COUNT(*) FROM test_gift_variants WHERE base=?",(base,)).fetchone()[0] >= 5
+                        or db.execute("SELECT 1 FROM test_gift_variants WHERE base=? AND skin=? COLLATE NOCASE",(base,skin)).fetchone()):
+                    return 409, {}
+            if not db.execute("""INSERT OR IGNORE INTO test_gift_catalog
+                (sku,title,collection,rarity,price,edition,active,art) VALUES(?,?,?,?,?,?,?,?)""",
+                              (target, title, collection, rarity, price, edition, active, art)).rowcount:
+                return 409, {}
+            if base is not None:
+                db.execute("INSERT INTO test_gift_variants VALUES(?,?,?)",(target,base,skin))
+                change.update(base=base,skin=skin)
+            change.update(title=title, rarity=rarity, art=art)
+        elif target in social_market.NFT_KEYS and (edition == 0 or not any(
+                sku == target and series == collection for sku, _, series, _, _, _ in social_market.NFT_SKINS)):
+            return 400, {}
+        elif not db.execute("""UPDATE test_gift_catalog SET price=?,edition=?,active=?,collection=?
+            WHERE sku=? AND (edition=? OR (issued=0 OR (edition>0 AND ? >= issued)))""",
+                            (price, edition, active, collection, target, edition, edition)).rowcount:
+            return 409, {}
+        change.update(price=price, edition=edition, active=active, collection=collection)
+    elif action == "control_budget":
+        if actor["role"] != "owner":
+            return 403, {}
+        rewards, exchange = data.get("rewards"), data.get("exchange")
+        if any(type(value) is not int or not 0 <= value <= 10000000 for value in (rewards, exchange)):
+            return 400, {}
+        social_market.budgets(db)
+        if exchange < social_market.exchange_liability(db):
+            return 409, {"error": "below_exchange_liability"}
+        db.execute("""INSERT INTO test_coin_budget VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET
+            rewards=excluded.rewards,exchange=excluded.exchange""", (rewards, exchange))
+        target = "budget"
+        change.update(rewards=rewards, exchange=exchange)
+    elif action == "control_credit":
+        if actor["role"] != "owner":
+            return 403, {}
+        amount, operation = data.get("amount"), data.get("operation")
+        if (not isinstance(target, str) or type(amount) is not int or not 1 <= amount <= 250
+                or not isinstance(operation, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{16,64}", operation)):
+            return 400, {}
+        if not db.execute("SELECT 1 FROM members WHERE id=? AND banned=0", (target,)).fetchone():
+            return 404, {}
+        operation = "control:" + operation
+        previous = db.execute("SELECT amount FROM test_coin_ledger WHERE wallet=? AND operation=?",
+                              (target, operation)).fetchone()
+        if previous:
+            return (200, {"ok": True}) if previous[0] == amount else (409, {})
+        today = now - now % 86400
+        granted = db.execute("SELECT COALESCE(SUM(amount),0) FROM test_coin_ledger WHERE source='control' AND at>=?",
+                             (today,)).fetchone()[0]
+        if granted + amount > 1000:
+            return 429, {"error": "control_budget"}
+        if social_market.rewards_today(db, now) + amount > social_market.budgets(db)[0]:
+            return 429, {"error": "reward_budget"}
+        db.execute("INSERT INTO test_coin_ledger(wallet,operation,source,amount,at) VALUES(?,?,?,?,?)",
+                   (target, operation, "control", amount, now))
+        change["amount"] = amount
+    else:
+        return 400, {}
+    db.execute("INSERT INTO audit(actor,target,action,at) VALUES(?,?,?,?)",
+               (actor["id"], target, json.dumps(change, ensure_ascii=False), now))
+    return 200, {"ok": True}
+
+
 def ensure_social_schema(db):
     if db.execute("""SELECT 1 FROM sqlite_master WHERE type='table' AND name='remesh_social_v1'""").fetchone():
         return
@@ -458,8 +668,29 @@ def ensure_social_schema(db):
         at INTEGER NOT NULL, PRIMARY KEY(reporter,target,day))""")
     db.execute("CREATE TABLE IF NOT EXISTS remesh_social_v1 (marker INTEGER)")
 
+
+def social_action(db, actor_id, data):
+    """Isolated opt-in social data. Never includes diary fields or account plans."""
+    ensure_social_schema(db)
+    if data.get("action") == "overview":
+        state = {name: social_state(db, actor_id, {"action": action})[1]
+                 for name, action in (("profile", "profile_get"), ("friends", "list"),
+                                      ("blocked", "blocked"), ("events", "inbox"))}
+        if diary_share.enabled():
+            state["diary_share_enabled"] = True
+        if social_market.enabled():
+            state["market"] = social_market.action(db, actor_id, {"action": "market_get"})[1]
+        if os.environ.get("REMESH_SOCIAL_MEDIA") == "1":
+            state["media_enabled"] = True
+            state["video_enabled"] = social_media.video_enabled()
+        return 200, state
+    return social_state(db, actor_id, data)
+
+
 def social_state(db, actor_id, data):
     action = data.get("action")
+    if action in ("diary_get", "diary_save"):
+        return diary_share.action(db, actor_id, data)
     if isinstance(action, str) and action.startswith("market_"):
         return social_market.action(db, actor_id, data)
     if action == "summary":
@@ -640,11 +871,13 @@ def social_state(db, actor_id, data):
                          AND sender=? AND accepted=0""", (low, high, target)).rowcount
     return (200, {"ok": True}) if changed else (404, {"error": "request_unavailable"})
 
+
 def ensure_campaigns(db):
     db.execute("""CREATE TABLE IF NOT EXISTS social_coin_campaigns (
         id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, name TEXT NOT NULL, amount INTEGER NOT NULL,
         expires INTEGER NOT NULL, max_claims INTEGER NOT NULL, active INTEGER NOT NULL)""")
     db.execute("CREATE INDEX IF NOT EXISTS test_coin_operation ON test_coin_ledger(operation)")
+
 
 def test_wallet_action(db, actor, data):
     # This ledger never changes subscriptions or AI quota.
@@ -653,10 +886,16 @@ def test_wallet_action(db, actor, data):
     social_market.ensure_ledger(db)
     identity = actor["id"]
     action = data.get("action")
-    if action != "wallet_get":
-        day = datetime.now(timezone.utc).date().isoformat()
+    now = int(time.time())
+    use_streaks = os.environ.get("REMESH_AURORA_ECONOMY") == "1"
+    reward = aurora_economy.reward_status(db, identity, now) if use_streaks else None
+    if action != "wallet_get" and not (action == "wallet_daily" and reward and reward["claimed"]):
+        day = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
         if action == "wallet_daily":
-            operation, source, amount = f"daily:{day}", "daily", 25
+            if reward is None:
+                operation, source, amount = f"daily:{day}", "daily", 25
+            else:
+                operation, source, amount = f"daily-msk:{reward['today']}", "daily", reward["amount"]
         elif action == "wallet_plan":
             if actor["expires"] <= time.time() or actor["plan"] not in ("pro", "ultra"):
                 return 403, {"error": "active_plan_required"}
@@ -690,7 +929,6 @@ def test_wallet_action(db, actor, data):
                 return 400, {"error": "invalid_promo"}
         else:
             return 400, {"error": "invalid_action"}
-        now = int(time.time())
         already = db.execute("SELECT 1 FROM test_coin_ledger WHERE wallet=? AND operation=?", (identity, operation)).fetchone()
         if (not already and social_market.enabled()
                 and social_market.rewards_today(db, now) + amount > social_market.budgets(db)[0]):
@@ -703,18 +941,24 @@ def test_wallet_action(db, actor, data):
     rows = db.execute("""SELECT id,source,amount,at FROM test_coin_ledger WHERE wallet=?
         UNION ALL SELECT -id,source,-amount,at FROM test_coin_spends WHERE wallet=?
         ORDER BY at DESC,id DESC LIMIT 30""", (identity, identity)).fetchall()
-    return 200, {"test": True, "balance": balance, "origins": balances, "credited": credited,
+    if use_streaks and credited and action == "wallet_daily":
+        reward = aurora_economy.reward_status(db, identity, now)
+    return 200, {"test": True, "balance": balance, "origins": balances, "credited": credited, "daily": reward,
                  "history": [{"id": key, "source": source, "amount": amount, "at": at} for key, source, amount, at in rows]}
 
 
 def account_route(env):
     path=env.get("PATH_INFO")
-    if path == "/v1/social" and os.environ.get("REMESH_SOCIAL_ENABLED") != "1": return 404, {}
+    media_route = path in ("/v1/social-media", "/v1/social-media-control")
+    if (path == "/v1/social" or media_route) and os.environ.get("REMESH_SOCIAL_ENABLED") != "1": return 404, {}
+    if media_route and os.environ.get("REMESH_SOCIAL_MEDIA") != "1": return 404, {}
     if env.get("REQUEST_METHOD")!="POST": return 404,{}
+    video_upload_enabled = path == "/v1/social-media" and social_media.video_enabled()
     try:
         length=int(env.get("CONTENT_LENGTH") or 0)
-        if not 0<length<=32768: return 413,{}
-        data=json.loads(env["wsgi.input"].read(length))
+        limit = social_video.MAX_BODY if video_upload_enabled else (530000 if media_route else 32768)
+        if not 0 < length <= limit: return 413,{}
+        data=read_http_json(env,length)
         if not isinstance(data,dict): return 400,{}
     except (ValueError,TypeError): return 400,{}
     if path=="/v1/register":
@@ -725,8 +969,38 @@ def account_route(env):
             return 200,dict(public_member(db,digest(token)),credential=token)
     auth=env.get("HTTP_AUTHORIZATION", "")
     if not auth.startswith("Bearer ") or len(auth)>120: return 403,{}
+    prepared_video = None
+    if path == "/v1/social-media" and data.get("action") == "upload_video":
+        if not video_upload_enabled: return 404, {}
+        if data.get("slot") not in social_media.SLOTS: return 400, {"error": "invalid_media"}
+        with closing(database()) as db:
+            actor = public_member(db, digest(auth[7:]))
+            if actor is None or actor["banned"]: return 403, {}
+            if not db.execute("SELECT 1 FROM social_profiles WHERE id=?", (actor["id"],)).fetchone():
+                return 409, {"error": "profile_required"}
+        if not social_video.ENCODER.acquire(blocking=False):
+            return 429, {"error": "video_busy"}
+        try:
+            prepared_video = social_video.normalize(data.get("video"))
+        except FileNotFoundError:
+            return 503, {"error": "media_unavailable"}
+        except (ValueError, OverflowError, OSError, subprocess.SubprocessError):
+            return 400, {"error": "invalid_media"}
+        finally:
+            social_video.ENCODER.release()
+    elif media_route and length > 530000:
+        return 413, {}
     with closing(database()) as db,db:
-        db.execute("BEGIN IMMEDIATE")
+        read_social = path == "/v1/social" and data.get("action") in (
+            "overview", "summary", "profile_get", "profile_lookup", "list", "blocked", "inbox",
+            "market_get", "market_showcase", "market_history")
+        if read_social:
+            markers = {row[0] for row in db.execute("""SELECT name FROM sqlite_master
+                WHERE type='table' AND name IN ('remesh_social_v1','remesh_catalog_v1')""")}
+            read_social = "remesh_social_v1" in markers and (
+                not social_market.enabled() or "remesh_catalog_v1" in markers)
+        read_media = media_route and data.get("action") in ("manifest", "get", "get_video", "queue", "inspect", "inspect_video")
+        db.execute("BEGIN" if read_social or read_media else "BEGIN IMMEDIATE")
         actor=public_member(db,digest(auth[7:]))
         if actor is None: return 403,{}
         if path=="/v1/me":
@@ -735,12 +1009,16 @@ def account_route(env):
                 return support_action(db,actor,data)
             return 200,actor
         if actor["banned"]: return 403,{"error":"banned"}
-        if path == "/v1/social":
+        if media_route:
+            admin = path == "/v1/social-media-control"
+            if admin and actor["role"] not in ("owner", "admin"): return 403, {}
             ensure_social_schema(db)
+            return social_media.action(db, actor, data, admin=admin, prepared_video=prepared_video)
+        if path == "/v1/social":
             action = data.get("action")
             if isinstance(action, str) and action.startswith("wallet_"):
                 return test_wallet_action(db, actor, data)
-            return social_state(db, actor["id"], data)
+            return social_action(db, actor["id"], data)
         if actor["role"] not in ("owner","admin"): return 403,{}
         return admin_action(db,actor,data)
 
@@ -764,6 +1042,14 @@ def parse_read(message):
     return kinds,{"id":ident,"type":"function","function":{"name":"read_diary","arguments":json.dumps(args)}}
 
 
+class NoProviderRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+open_provider = urllib.request.build_opener(NoProviderRedirect()).open
+
+
 def model_call(token, model, key, messages, tools, max_output, timeout):
     # Every provider round reserves separately; failed/unknown usage keeps its reserve.
     wi,wo=WEIGHTS[model]
@@ -775,8 +1061,12 @@ def model_call(token, model, key, messages, tools, max_output, timeout):
     if tools: payload["tools"]=tools
     req=urllib.request.Request("https://api.deepseek.com/chat/completions",data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     try:
-        with urllib.request.urlopen(req,timeout=timeout) as response:
-            result=json.load(response)
+        with open_provider(req,timeout=timeout) as response:
+            maximum = 1024 * 1024
+            payload = response.read(maximum + 1)
+            if len(payload) > maximum:
+                raise ValueError("provider response too large")
+            result = json.loads(payload)
         settle(token,reservation,result.get("usage"))
         status,info,_=quota(token,model)
         if status!=200: return status,info,None
@@ -787,7 +1077,7 @@ def model_call(token, model, key, messages, tools, max_output, timeout):
 
 
 def handle(env):
-    if env.get("PATH_INFO") in ("/v1/me","/v1/register","/v1/admin","/v1/social"):
+    if env.get("PATH_INFO") in ("/v1/me","/v1/register","/v1/admin","/v1/social","/v1/social-media","/v1/social-media-control"):
         return account_route(env)
     method = env.get("REQUEST_METHOD")
     if method not in ("GET","POST") or env.get("PATH_INFO")!="/v1/assist": return 404, {}
@@ -798,7 +1088,7 @@ def handle(env):
     try:
         length=int(env.get("CONTENT_LENGTH") or 0)
         if not 0<length<=32768: return 413,{"error":"body_too_large"}
-        data=json.loads(env["wsgi.input"].read(length))
+        data=read_http_json(env,length)
         messages=parse_messages(data)
         diary=parse_diary(data)
         auto=data.get("auto_diary",False)
@@ -862,7 +1152,11 @@ def application(environ,start_response):
     try: status,data=handle(environ)
     except sqlite3.Error: status,data=503,{"error":"unavailable"}
     body=json.dumps(data,ensure_ascii=False).encode()
-    start_response(f"{status} {HTTPStatus(status).phrase}",[("Content-Type","application/json; charset=utf-8"),("Cache-Control","no-store"),("Content-Length",str(len(body)))])
+    start_response(f"{status} {HTTPStatus(status).phrase}",[
+        ("Content-Type", "application/json; charset=utf-8"), ("Cache-Control", "no-store"),
+        ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
+        ("Content-Length", str(len(body))),
+    ])
     return [body]
 
 

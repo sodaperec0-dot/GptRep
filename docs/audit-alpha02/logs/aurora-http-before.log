@@ -1,0 +1,101 @@
+test_account_rejects_deeply_nested_json (test_audit_boundary.HttpBoundaryTests.test_account_rejects_deeply_nested_json) ... FAIL
+test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) ... 
+  test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) (value=b'NaN') ... FAIL
+  test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) (value=b'Infinity') ... FAIL
+  test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) (value=b'-Infinity') ... FAIL
+  test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) (value=b'1e999') ... FAIL
+test_assist_rejects_deeply_nested_json (test_audit_boundary.HttpBoundaryTests.test_assist_rejects_deeply_nested_json) ... FAIL
+test_assist_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_assist_rejects_nonstandard_json_numbers) ... FAIL
+test_invalid_json_and_body_lengths (test_audit_boundary.HttpBoundaryTests.test_invalid_json_and_body_lengths) ... ok
+test_support_rejects_unpaired_surrogate (test_audit_boundary.HttpBoundaryTests.test_support_rejects_unpaired_surrogate) ... ERROR
+test_valid_unicode_support_is_preserved (test_audit_boundary.HttpBoundaryTests.test_valid_unicode_support_is_preserved) ... ok
+
+======================================================================
+ERROR: test_support_rejects_unpaired_surrogate (test_audit_boundary.HttpBoundaryTests.test_support_rejects_unpaired_surrogate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 21, in test_support_rejects_unpaired_surrogate
+    self.assertEqual(400,self.request('me',b'{"action":"support_send","message":"\\ud800"}',self.token)[0])
+                         ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 17, in request
+    body=b''.join(service.application(env,start))
+                  ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/service.py", line 1105, in application
+    try: status,data=handle(environ)
+                     ~~~~~~^^^^^^^^^
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/service.py", line 1034, in handle
+    return account_route(env)
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/service.py", line 962, in account_route
+    return support_action(db,actor,data)
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/service.py", line 370, in support_action
+    db.execute("INSERT INTO support(member_id,message,created) VALUES(?,?,?)", (actor["id"],message.strip(),now))
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'utf-8' codec can't encode character '\ud800' in position 0: surrogates not allowed
+
+======================================================================
+FAIL: test_account_rejects_deeply_nested_json (test_audit_boundary.HttpBoundaryTests.test_account_rejects_deeply_nested_json)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 25, in test_account_rejects_deeply_nested_json
+    self.assertEqual(400,self.request('me',b'{"nested":'+b'['*1500+b'0'+b']'*1500+b'}',self.token)[0])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 400 != 200
+
+======================================================================
+FAIL: test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) (value=b'NaN')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 32, in test_account_rejects_nonstandard_json_numbers
+    with self.subTest(value=value): self.assertEqual(400,self.request('me',b'{"n":'+value+b'}',self.token)[0])
+                                    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 400 != 200
+
+======================================================================
+FAIL: test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) (value=b'Infinity')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 32, in test_account_rejects_nonstandard_json_numbers
+    with self.subTest(value=value): self.assertEqual(400,self.request('me',b'{"n":'+value+b'}',self.token)[0])
+                                    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 400 != 200
+
+======================================================================
+FAIL: test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) (value=b'-Infinity')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 32, in test_account_rejects_nonstandard_json_numbers
+    with self.subTest(value=value): self.assertEqual(400,self.request('me',b'{"n":'+value+b'}',self.token)[0])
+                                    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 400 != 200
+
+======================================================================
+FAIL: test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) (value=b'1e999')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 32, in test_account_rejects_nonstandard_json_numbers
+    with self.subTest(value=value): self.assertEqual(400,self.request('me',b'{"n":'+value+b'}',self.token)[0])
+                                    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 400 != 200
+
+======================================================================
+FAIL: test_assist_rejects_deeply_nested_json (test_audit_boundary.HttpBoundaryTests.test_assist_rejects_deeply_nested_json)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 28, in test_assist_rejects_deeply_nested_json
+    self.assertEqual(400,self.request('assist',b'{"question":"x","nested":'+b'['*1500+b'0'+b']'*1500+b'}',self.token)[0])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 400 != 503
+
+======================================================================
+FAIL: test_assist_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_assist_rejects_nonstandard_json_numbers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/server/vip/test_audit_boundary.py", line 35, in test_assist_rejects_nonstandard_json_numbers
+    self.assertEqual(400,self.request('assist',b'{"question":"x","n":NaN}',self.token)[0])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 400 != 503
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.043s
+
+FAILED (failures=7, errors=1)

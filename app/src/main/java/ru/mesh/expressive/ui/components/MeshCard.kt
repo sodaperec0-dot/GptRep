@@ -9,7 +9,10 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
+import ru.mesh.expressive.shared.AuroraGlass
 import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.ui.theme.ExpressiveCardShape
 import ru.mesh.expressive.ui.theme.LocalMeshGlass
@@ -31,7 +34,8 @@ internal fun MeshCard(
     level: MeshCardLevel = MeshCardLevel.STANDARD,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val outline = ru.mesh.expressive.ui.theme.LocalUiCustomization.current[ru.mesh.expressive.ui.theme.UiOption.OUTLINE]
+    val options = ru.mesh.expressive.ui.theme.LocalUiCustomization.current
+    val outline = options[ru.mesh.expressive.ui.theme.UiOption.OUTLINE]
     val glass = LocalMeshGlass.current
     val colors = MaterialTheme.colorScheme
     val contrast = ru.mesh.expressive.ui.theme.LocalUiCustomization.current[ru.mesh.expressive.ui.theme.UiOption.HIGH_CONTRAST] == 1
@@ -43,13 +47,16 @@ internal fun MeshCard(
     Surface(
         modifier = modifier,
         shape = shape,
-        color = if (glass) fill.copy(alpha = fill.alpha * LocalMeshGlassOpacity.current) else fill,
-        contentColor = contentColorFor(fill),
-        border = border ?: if (!contrast && (outline == 2 || level == MeshCardLevel.FLAT)) null else BorderStroke(
+        color = if (contrast) fill.copy(alpha = 1f) else if (glass) fill.copy(alpha = fill.alpha * options.glassAlpha(ru.mesh.expressive.ui.theme.UiOption.GLASS_CARD, LocalMeshGlassOpacity.current)) else fill,
+        contentColor = if (contrast) (if (AuroraGlass.useDarkText(fill.luminance())) Color.Black else Color.White) else contentColorFor(fill),
+        border = border ?: if (!contrast && (outline == 2 || level == MeshCardLevel.FLAT)) null else if (glass && !contrast && outline == 0) BorderStroke(1.dp, Brush.linearGradient(listOf(
+            colors.onSurface.copy(alpha = if (level == MeshCardLevel.FEATURED) .38f else .24f),
+            colors.outlineVariant.copy(alpha = .16f), colors.outlineVariant.copy(alpha = .34f)
+        ))) else BorderStroke(
             if (contrast) 1.5.dp else 1.dp,
-            colors.outlineVariant.copy(alpha = if (contrast || outline == 1) 1f else if (glass) 0.8f else 0.55f)
+            colors.outlineVariant.copy(alpha = if (contrast || outline == 1) 1f else 0.55f)
         )
     ) {
-        Column(content = content)
+        Column(modifier = Modifier.reactiveGlass(glass && !contrast && options[ru.mesh.expressive.ui.theme.UiOption.REACTIVE_GLASS] != 1), content = content)
     }
 }

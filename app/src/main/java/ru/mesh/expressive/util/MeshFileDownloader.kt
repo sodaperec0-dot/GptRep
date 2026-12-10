@@ -63,42 +63,28 @@ object MeshFileDownloader {
         }
     }
 
-    private fun getStorageDir(context: Context): File = File(context.filesDir, "mesh_attachments").apply { mkdirs() }
-
-    fun getAttachmentFile(context: Context, fileName: String): File {
-        val safeName = fileName.replace(Regex("[/\\\\:?*\"<>|]"), "_")
-        val target = File(getStorageDir(context), safeName)
-        if (!target.exists() && safeName !in setOf(".", "..", ".pending")) {
-            val legacy = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?.resolve("mesh_attachments")?.resolve(safeName)
-            if (legacy?.isFile == true) {
-                runCatching {
-                    val temp = File.createTempFile("attachment-", ".part", target.parentFile)
-                    try {
-                        legacy.copyTo(temp, overwrite = true)
-                        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-                        legacy.delete()
-                    } finally {
-                        temp.delete()
-                    }
-                }
-            }
-        }
-        return target
+    private fun attachmentScope(context: Context, provided: SessionManager? = null): String {
+        val session = provided ?: SessionManager(context)
+        val identity = if (!session.isLoggedIn) "demo" else "${session.selectedRegionId}|${session.customRegionUrl.orEmpty()}|${session.profileId}|${session.studentId}"
+        return java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
+
+    private fun getStorageDir(context: Context, scope: String): File = File(context.filesDir, "mesh_attachments_scoped/$scope").apply { mkdirs() }
+
+    private fun scopedAttachmentFile(context: Context, fileName: String, scope: String): File {
+        val safeName = fileName.replace(Regex("[/\\\\:?*\"<>|]"), "_").take(180).takeUnless { it.isBlank() || it in setOf(".", "..", ".pending") } ?: "mesh_file"
+        return File(getStorageDir(context, scope), safeName)
+    }
+
+    fun getAttachmentFile(context: Context, fileName: String): File = scopedAttachmentFile(context, fileName, attachmentScope(context))
 
     fun isDownloaded(context: Context, fileName: String): Boolean {
         val file = getAttachmentFile(context, fileName)
-        return file.exists() && file.length() > 0
+        return file.isFile && file.length() > 0
     }
 
-    fun getDownloadedFileNames(context: Context): Set<String> {
-        val legacy = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve("mesh_attachments")
-        return listOfNotNull(getStorageDir(context), legacy).asSequence()
-            .flatMap { it.listFiles().orEmpty().asSequence() }
-            .filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") }
-            .map { it.name }.toSet()
-    }
+    fun getDownloadedFileNames(context: Context): Set<String> = getStorageDir(context, attachmentScope(context)).listFiles().orEmpty()
+        .filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") }.map { it.name }.toSet()
 
     fun getFileUri(context: Context, file: File): Uri {
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -114,6 +100,7 @@ object MeshFileDownloader {
             return@withContext DownloadResult.Error("Ссылка на файл пуста")
         }
 
+        val scope = attachmentScope(context, sessionManager)
         try {
             val baseSchoolUrl = (sessionManager?.getActiveRegion()?.apiSchoolUrl
                 ?: ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.apiSchoolUrl).trimEnd('/')
@@ -170,7 +157,7 @@ object MeshFileDownloader {
                     resolvedName = "mesh_file_${System.currentTimeMillis()}"
                 }
 
-                getAttachmentFile(context, resolvedName.takeUnless { it == "." || it == ".." || it == ".pending" } ?: "mesh_file")
+                scopedAttachmentFile(context, resolvedName, scope)
             })
             val resolvedName = localFile.name
             val mimeType = getMimeType(resolvedName)

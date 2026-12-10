@@ -6,7 +6,9 @@ import ru.mesh.expressive.data.model.StudyPeriodOption
 import ru.mesh.expressive.data.model.SubjectSummary
 import java.text.SimpleDateFormat
 import java.util.*
-import java.util.concurrent.TimeUnit
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 object DateUtils {
 
@@ -21,37 +23,18 @@ object DateUtils {
         if (isoDateOrDateStr.isNullOrBlank()) return ""
         return try {
             val dateOnly = isoDateOrDateStr.substringBefore("T").substringBefore(" ").trim()
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-            val date = sdf.parse(dateOnly) ?: return isoDateOrDateStr
-
-            val todayCal = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-
-            val targetCal = Calendar.getInstance().apply {
-                time = date
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-
-            val diffMillis = todayCal.timeInMillis - targetCal.timeInMillis
-            val diffDays = TimeUnit.MILLISECONDS.toDays(diffMillis)
-
-            val dayMonthFormat = SimpleDateFormat("d MMMM", Locale("ru"))
-            val fullFormat = SimpleDateFormat("d MMMM yyyy", Locale("ru"))
+            val date = LocalDate.parse(dateOnly)
+            val diffDays = ChronoUnit.DAYS.between(date, LocalDate.now())
+            val dayMonthFormat = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))
+            val fullFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 
             when (diffDays) {
-                0L -> "Сегодня, ${dayMonthFormat.format(date)}"
-                1L -> "Вчера, ${dayMonthFormat.format(date)}"
-                2L -> "Позавчера, ${dayMonthFormat.format(date)}"
-                -1L -> "Завтра, ${dayMonthFormat.format(date)}"
-                -2L -> "Послезавтра, ${dayMonthFormat.format(date)}"
-                else -> fullFormat.format(date)
+                0L -> "Сегодня, ${date.format(dayMonthFormat)}"
+                1L -> "Вчера, ${date.format(dayMonthFormat)}"
+                2L -> "Позавчера, ${date.format(dayMonthFormat)}"
+                -1L -> "Завтра, ${date.format(dayMonthFormat)}"
+                -2L -> "Послезавтра, ${date.format(dayMonthFormat)}"
+                else -> date.format(fullFormat)
             }
         } catch (_: Exception) {
             isoDateOrDateStr
@@ -65,20 +48,15 @@ object DateUtils {
     fun formatRelativeDateTime(isoDateTimeStr: String?): String {
         if (isoDateTimeStr.isNullOrBlank()) return ""
         return try {
-            val clean = isoDateTimeStr.substringBefore("+").substringBefore("Z").replace(" ", "T")
-            val parts = clean.split("T")
-            val datePart = parts[0]
-            val timePart = if (parts.size > 1) parts[1] else ""
-
-            val relativeDate = formatRelativeDate(datePart)
-            if (timePart.isNotBlank()) {
-                val timeSub = timePart.split(":")
-                val h = timeSub.getOrNull(0) ?: "00"
-                val m = timeSub.getOrNull(1) ?: "00"
-                "$relativeDate в $h:$m"
-            } else {
-                relativeDate
+            val clean = isoDateTimeStr.trim().replace(' ', 'T')
+            // Preserve the server's wall-clock time, validating the date, time and optional offset.
+            if ('T' !in clean) {
+                LocalDate.parse(clean)
+                return formatRelativeDate(clean)
             }
+            val local = runCatching { java.time.OffsetDateTime.parse(clean).toLocalDateTime() }
+                .getOrElse { java.time.LocalDateTime.parse(clean) }
+            "${formatRelativeDate(local.toLocalDate().toString())} в ${local.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))}"
         } catch (_: Exception) {
             isoDateTimeStr
         }
@@ -91,14 +69,9 @@ object DateUtils {
         if (isoDateStr.isNullOrBlank()) return ""
         return try {
             val clean = isoDateStr.substringBefore("T").substringBefore(" ").trim()
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-            val date = sdf.parse(clean) ?: return clean
-
-            val cal = Calendar.getInstance().apply { time = date }
-            val now = Calendar.getInstance()
-            val pattern = if (cal.get(Calendar.YEAR) == now.get(Calendar.YEAR)) "d MMMM" else "d MMMM yyyy"
-            val ruFormat = SimpleDateFormat(pattern, Locale("ru"))
-            ruFormat.format(date)
+            val date = LocalDate.parse(clean)
+            val pattern = if (date.year == LocalDate.now().year) "d MMMM" else "d MMMM yyyy"
+            date.format(DateTimeFormatter.ofPattern(pattern, Locale("ru")))
         } catch (_: Exception) {
             isoDateStr
         }
@@ -158,7 +131,7 @@ object DateUtils {
     internal fun normalizePeriodDate(rawDate: String?, academicStartYear: Int): String {
         val clean = rawDate?.substringBefore("T")?.substringBefore(" ")?.trim().orEmpty()
         if (clean.isBlank()) return ""
-        return when {
+        val normalized = when {
             isoDateRegex.matches(clean) -> clean
             ruFullDateRegex.matches(clean) -> {
                 val parts = clean.split(".")
@@ -176,6 +149,7 @@ object DateUtils {
             }
             else -> ""
         }
+        return runCatching { LocalDate.parse(normalized).toString() }.getOrDefault("")
     }
 
     private fun buildFallbackPeriods(mode: String, startYear: Int, today: String): List<StudyPeriodOption> {

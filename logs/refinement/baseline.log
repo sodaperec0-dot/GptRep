@@ -1,0 +1,931 @@
+PASS layout invalid color does not become default style
+PASS layout extra fields rejected
+PASS layout invalid direct opacity clamped and round trips
+PASS layout invalid direct RGB rejected
+PASS homework differing explicit target dates not merged without entry ID
+PASS teacher placeholder specialty hidden
+PASS teacher matching different full names does not inherit specialty
+PASS teacher specialty without identity must not attach to previous teacher
+PASS layout random roundtrip 0
+PASS layout random roundtrip 1
+PASS layout random roundtrip 2
+PASS layout random roundtrip 3
+PASS layout random roundtrip 4
+PASS layout random roundtrip 5
+PASS layout random roundtrip 6
+PASS layout random roundtrip 7
+PASS layout random roundtrip 8
+PASS layout random roundtrip 9
+PASS layout random roundtrip 10
+PASS layout random roundtrip 11
+PASS layout random roundtrip 12
+PASS layout random roundtrip 13
+PASS layout random roundtrip 14
+PASS layout random roundtrip 15
+PASS layout random roundtrip 16
+PASS layout random roundtrip 17
+PASS layout random roundtrip 18
+PASS layout random roundtrip 19
+PASS layout random roundtrip 20
+PASS layout random roundtrip 21
+PASS layout random roundtrip 22
+PASS layout random roundtrip 23
+PASS layout random roundtrip 24
+PASS layout random roundtrip 25
+PASS layout random roundtrip 26
+PASS layout random roundtrip 27
+PASS layout random roundtrip 28
+PASS layout random roundtrip 29
+PASS layout random roundtrip 30
+PASS layout random roundtrip 31
+PASS layout random roundtrip 32
+PASS layout random roundtrip 33
+PASS layout random roundtrip 34
+PASS layout random roundtrip 35
+PASS layout random roundtrip 36
+PASS layout random roundtrip 37
+PASS layout random roundtrip 38
+PASS layout random roundtrip 39
+PASS layout random roundtrip 40
+PASS layout random roundtrip 41
+PASS layout random roundtrip 42
+PASS layout random roundtrip 43
+PASS layout random roundtrip 44
+PASS layout random roundtrip 45
+PASS layout random roundtrip 46
+PASS layout random roundtrip 47
+PASS layout random roundtrip 48
+PASS layout random roundtrip 49
+PASS layout random roundtrip 50
+PASS layout random roundtrip 51
+PASS layout random roundtrip 52
+PASS layout random roundtrip 53
+PASS layout random roundtrip 54
+PASS layout random roundtrip 55
+PASS layout random roundtrip 56
+PASS layout random roundtrip 57
+PASS layout random roundtrip 58
+PASS layout random roundtrip 59
+PASS layout random roundtrip 60
+PASS layout random roundtrip 61
+PASS layout random roundtrip 62
+PASS layout random roundtrip 63
+PASS layout random roundtrip 64
+PASS layout random roundtrip 65
+PASS layout random roundtrip 66
+PASS layout random roundtrip 67
+PASS layout random roundtrip 68
+PASS layout random roundtrip 69
+PASS layout random roundtrip 70
+PASS layout random roundtrip 71
+PASS layout random roundtrip 72
+PASS layout random roundtrip 73
+PASS layout random roundtrip 74
+PASS layout random roundtrip 75
+PASS layout random roundtrip 76
+PASS layout random roundtrip 77
+PASS layout random roundtrip 78
+PASS layout random roundtrip 79
+PASS layout random roundtrip 80
+PASS layout random roundtrip 81
+PASS layout random roundtrip 82
+PASS layout random roundtrip 83
+PASS layout random roundtrip 84
+PASS layout random roundtrip 85
+PASS layout random roundtrip 86
+PASS layout random roundtrip 87
+PASS layout random roundtrip 88
+PASS layout random roundtrip 89
+PASS layout random roundtrip 90
+PASS layout random roundtrip 91
+PASS layout random roundtrip 92
+PASS layout random roundtrip 93
+PASS layout random roundtrip 94
+PASS layout random roundtrip 95
+PASS layout random roundtrip 96
+PASS layout random roundtrip 97
+PASS layout random roundtrip 98
+PASS layout random roundtrip 99
+PASS layout random roundtrip 100
+PASS layout random roundtrip 101
+PASS layout random roundtrip 102
+PASS layout random roundtrip 103
+PASS layout random roundtrip 104
+PASS layout random roundtrip 105
+PASS layout random roundtrip 106
+PASS layout random roundtrip 107
+PASS layout random roundtrip 108
+PASS layout random roundtrip 109
+PASS layout random roundtrip 110
+PASS layout random roundtrip 111
+PASS layout random roundtrip 112
+PASS layout random roundtrip 113
+PASS layout random roundtrip 114
+PASS layout random roundtrip 115
+PASS layout random roundtrip 116
+PASS layout random roundtrip 117
+PASS layout random roundtrip 118
+PASS layout random roundtrip 119
+PASS layout random roundtrip 120
+PASS layout random roundtrip 121
+PASS layout random roundtrip 122
+PASS layout random roundtrip 123
+PASS layout random roundtrip 124
+PASS layout random roundtrip 125
+PASS layout random roundtrip 126
+PASS layout random roundtrip 127
+PASS layout random roundtrip 128
+PASS layout random roundtrip 129
+PASS layout random roundtrip 130
+PASS layout random roundtrip 131
+PASS layout random roundtrip 132
+PASS layout random roundtrip 133
+PASS layout random roundtrip 134
+PASS layout random roundtrip 135
+PASS layout random roundtrip 136
+PASS layout random roundtrip 137
+PASS layout random roundtrip 138
+PASS layout random roundtrip 139
+PASS layout random roundtrip 140
+PASS layout random roundtrip 141
+PASS layout random roundtrip 142
+PASS layout random roundtrip 143
+PASS layout random roundtrip 144
+PASS layout random roundtrip 145
+PASS layout random roundtrip 146
+PASS layout random roundtrip 147
+PASS layout random roundtrip 148
+PASS layout random roundtrip 149
+PASS layout random roundtrip 150
+PASS layout random roundtrip 151
+PASS layout random roundtrip 152
+PASS layout random roundtrip 153
+PASS layout random roundtrip 154
+PASS layout random roundtrip 155
+PASS layout random roundtrip 156
+PASS layout random roundtrip 157
+PASS layout random roundtrip 158
+PASS layout random roundtrip 159
+PASS layout random roundtrip 160
+PASS layout random roundtrip 161
+PASS layout random roundtrip 162
+PASS layout random roundtrip 163
+PASS layout random roundtrip 164
+PASS layout random roundtrip 165
+PASS layout random roundtrip 166
+PASS layout random roundtrip 167
+PASS layout random roundtrip 168
+PASS layout random roundtrip 169
+PASS layout random roundtrip 170
+PASS layout random roundtrip 171
+PASS layout random roundtrip 172
+PASS layout random roundtrip 173
+PASS layout random roundtrip 174
+PASS layout random roundtrip 175
+PASS layout random roundtrip 176
+PASS layout random roundtrip 177
+PASS layout random roundtrip 178
+PASS layout random roundtrip 179
+PASS layout random roundtrip 180
+PASS layout random roundtrip 181
+PASS layout random roundtrip 182
+PASS layout random roundtrip 183
+PASS layout random roundtrip 184
+PASS layout random roundtrip 185
+PASS layout random roundtrip 186
+PASS layout random roundtrip 187
+PASS layout random roundtrip 188
+PASS layout random roundtrip 189
+PASS layout random roundtrip 190
+PASS layout random roundtrip 191
+PASS layout random roundtrip 192
+PASS layout random roundtrip 193
+PASS layout random roundtrip 194
+PASS layout random roundtrip 195
+PASS layout random roundtrip 196
+PASS layout random roundtrip 197
+PASS layout random roundtrip 198
+PASS layout random roundtrip 199
+PASS layout random roundtrip 200
+PASS layout random roundtrip 201
+PASS layout random roundtrip 202
+PASS layout random roundtrip 203
+PASS layout random roundtrip 204
+PASS layout random roundtrip 205
+PASS layout random roundtrip 206
+PASS layout random roundtrip 207
+PASS layout random roundtrip 208
+PASS layout random roundtrip 209
+PASS layout random roundtrip 210
+PASS layout random roundtrip 211
+PASS layout random roundtrip 212
+PASS layout random roundtrip 213
+PASS layout random roundtrip 214
+PASS layout random roundtrip 215
+PASS layout random roundtrip 216
+PASS layout random roundtrip 217
+PASS layout random roundtrip 218
+PASS layout random roundtrip 219
+PASS layout random roundtrip 220
+PASS layout random roundtrip 221
+PASS layout random roundtrip 222
+PASS layout random roundtrip 223
+PASS layout random roundtrip 224
+PASS layout random roundtrip 225
+PASS layout random roundtrip 226
+PASS layout random roundtrip 227
+PASS layout random roundtrip 228
+PASS layout random roundtrip 229
+PASS layout random roundtrip 230
+PASS layout random roundtrip 231
+PASS layout random roundtrip 232
+PASS layout random roundtrip 233
+PASS layout random roundtrip 234
+PASS layout random roundtrip 235
+PASS layout random roundtrip 236
+PASS layout random roundtrip 237
+PASS layout random roundtrip 238
+PASS layout random roundtrip 239
+PASS layout random roundtrip 240
+PASS layout random roundtrip 241
+PASS layout random roundtrip 242
+PASS layout random roundtrip 243
+PASS layout random roundtrip 244
+PASS layout random roundtrip 245
+PASS layout random roundtrip 246
+PASS layout random roundtrip 247
+PASS layout random roundtrip 248
+PASS layout random roundtrip 249
+PASS layout random roundtrip 250
+PASS layout random roundtrip 251
+PASS layout random roundtrip 252
+PASS layout random roundtrip 253
+PASS layout random roundtrip 254
+PASS layout random roundtrip 255
+PASS layout random roundtrip 256
+PASS layout random roundtrip 257
+PASS layout random roundtrip 258
+PASS layout random roundtrip 259
+PASS layout random roundtrip 260
+PASS layout random roundtrip 261
+PASS layout random roundtrip 262
+PASS layout random roundtrip 263
+PASS layout random roundtrip 264
+PASS layout random roundtrip 265
+PASS layout random roundtrip 266
+PASS layout random roundtrip 267
+PASS layout random roundtrip 268
+PASS layout random roundtrip 269
+PASS layout random roundtrip 270
+PASS layout random roundtrip 271
+PASS layout random roundtrip 272
+PASS layout random roundtrip 273
+PASS layout random roundtrip 274
+PASS layout random roundtrip 275
+PASS layout random roundtrip 276
+PASS layout random roundtrip 277
+PASS layout random roundtrip 278
+PASS layout random roundtrip 279
+PASS layout random roundtrip 280
+PASS layout random roundtrip 281
+PASS layout random roundtrip 282
+PASS layout random roundtrip 283
+PASS layout random roundtrip 284
+PASS layout random roundtrip 285
+PASS layout random roundtrip 286
+PASS layout random roundtrip 287
+PASS layout random roundtrip 288
+PASS layout random roundtrip 289
+PASS layout random roundtrip 290
+PASS layout random roundtrip 291
+PASS layout random roundtrip 292
+PASS layout random roundtrip 293
+PASS layout random roundtrip 294
+PASS layout random roundtrip 295
+PASS layout random roundtrip 296
+PASS layout random roundtrip 297
+PASS layout random roundtrip 298
+PASS layout random roundtrip 299
+PASS widget 0x0 format=0
+PASS widget 0x0 format=1
+PASS widget 0x0 format=2
+PASS widget 0x48 format=0
+PASS widget 0x48 format=1
+PASS widget 0x48 format=2
+PASS widget 0x61 format=0
+PASS widget 0x61 format=1
+PASS widget 0x61 format=2
+PASS widget 0x62 format=0
+PASS widget 0x62 format=1
+PASS widget 0x62 format=2
+PASS widget 0x79 format=0
+PASS widget 0x79 format=1
+PASS widget 0x79 format=2
+PASS widget 0x80 format=0
+PASS widget 0x80 format=1
+PASS widget 0x80 format=2
+PASS widget 0x99 format=0
+PASS widget 0x99 format=1
+PASS widget 0x99 format=2
+PASS widget 0x100 format=0
+PASS widget 0x100 format=1
+PASS widget 0x100 format=2
+PASS widget 0x200 format=0
+PASS widget 0x200 format=1
+PASS widget 0x200 format=2
+PASS widget 48x0 format=0
+PASS widget 48x0 format=1
+PASS widget 48x0 format=2
+PASS widget 48x48 format=0
+PASS widget 48x48 format=1
+PASS widget 48x48 format=2
+PASS widget 48x61 format=0
+PASS widget 48x61 format=1
+PASS widget 48x61 format=2
+PASS widget 48x62 format=0
+PASS widget 48x62 format=1
+PASS widget 48x62 format=2
+PASS widget 48x79 format=0
+PASS widget 48x79 format=1
+PASS widget 48x79 format=2
+PASS widget 48x80 format=0
+PASS widget 48x80 format=1
+PASS widget 48x80 format=2
+PASS widget 48x99 format=0
+PASS widget 48x99 format=1
+PASS widget 48x99 format=2
+PASS widget 48x100 format=0
+PASS widget 48x100 format=1
+PASS widget 48x100 format=2
+PASS widget 48x200 format=0
+PASS widget 48x200 format=1
+PASS widget 48x200 format=2
+PASS widget 110x0 format=0
+PASS widget 110x0 format=1
+PASS widget 110x0 format=2
+PASS widget 110x48 format=0
+PASS widget 110x48 format=1
+PASS widget 110x48 format=2
+PASS widget 110x61 format=0
+PASS widget 110x61 format=1
+PASS widget 110x61 format=2
+PASS widget 110x62 format=0
+PASS widget 110x62 format=1
+PASS widget 110x62 format=2
+PASS widget 110x79 format=0
+PASS widget 110x79 format=1
+PASS widget 110x79 format=2
+PASS widget 110x80 format=0
+PASS widget 110x80 format=1
+PASS widget 110x80 format=2
+PASS widget 110x99 format=0
+PASS widget 110x99 format=1
+PASS widget 110x99 format=2
+PASS widget 110x100 format=0
+PASS widget 110x100 format=1
+PASS widget 110x100 format=2
+PASS widget 110x200 format=0
+PASS widget 110x200 format=1
+PASS widget 110x200 format=2
+PASS widget 114x0 format=0
+PASS widget 114x0 format=1
+PASS widget 114x0 format=2
+PASS widget 114x48 format=0
+PASS widget 114x48 format=1
+PASS widget 114x48 format=2
+PASS widget 114x61 format=0
+PASS widget 114x61 format=1
+PASS widget 114x61 format=2
+PASS widget 114x62 format=0
+PASS widget 114x62 format=1
+PASS widget 114x62 format=2
+PASS widget 114x79 format=0
+PASS widget 114x79 format=1
+PASS widget 114x79 format=2
+PASS widget 114x80 format=0
+PASS widget 114x80 format=1
+PASS widget 114x80 format=2
+PASS widget 114x99 format=0
+PASS widget 114x99 format=1
+PASS widget 114x99 format=2
+PASS widget 114x100 format=0
+PASS widget 114x100 format=1
+PASS widget 114x100 format=2
+PASS widget 114x200 format=0
+PASS widget 114x200 format=1
+PASS widget 114x200 format=2
+PASS widget 115x0 format=0
+PASS widget 115x0 format=1
+PASS widget 115x0 format=2
+PASS widget 115x48 format=0
+PASS widget 115x48 format=1
+PASS widget 115x48 format=2
+PASS widget 115x61 format=0
+PASS widget 115x61 format=1
+PASS widget 115x61 format=2
+PASS widget 115x62 format=0
+PASS widget 115x62 format=1
+PASS widget 115x62 format=2
+PASS widget 115x79 format=0
+PASS widget 115x79 format=1
+PASS widget 115x79 format=2
+PASS widget 115x80 format=0
+PASS widget 115x80 format=1
+PASS widget 115x80 format=2
+PASS widget 115x99 format=0
+PASS widget 115x99 format=1
+PASS widget 115x99 format=2
+PASS widget 115x100 format=0
+PASS widget 115x100 format=1
+PASS widget 115x100 format=2
+PASS widget 115x200 format=0
+PASS widget 115x200 format=1
+PASS widget 115x200 format=2
+PASS widget 139x0 format=0
+PASS widget 139x0 format=1
+PASS widget 139x0 format=2
+PASS widget 139x48 format=0
+PASS widget 139x48 format=1
+PASS widget 139x48 format=2
+PASS widget 139x61 format=0
+PASS widget 139x61 format=1
+PASS widget 139x61 format=2
+PASS widget 139x62 format=0
+PASS widget 139x62 format=1
+PASS widget 139x62 format=2
+PASS widget 139x79 format=0
+PASS widget 139x79 format=1
+PASS widget 139x79 format=2
+PASS widget 139x80 format=0
+PASS widget 139x80 format=1
+PASS widget 139x80 format=2
+PASS widget 139x99 format=0
+PASS widget 139x99 format=1
+PASS widget 139x99 format=2
+PASS widget 139x100 format=0
+PASS widget 139x100 format=1
+PASS widget 139x100 format=2
+PASS widget 139x200 format=0
+PASS widget 139x200 format=1
+PASS widget 139x200 format=2
+PASS widget 140x0 format=0
+PASS widget 140x0 format=1
+PASS widget 140x0 format=2
+PASS widget 140x48 format=0
+PASS widget 140x48 format=1
+PASS widget 140x48 format=2
+PASS widget 140x61 format=0
+PASS widget 140x61 format=1
+PASS widget 140x61 format=2
+PASS widget 140x62 format=0
+PASS widget 140x62 format=1
+PASS widget 140x62 format=2
+PASS widget 140x79 format=0
+PASS widget 140x79 format=1
+PASS widget 140x79 format=2
+PASS widget 140x80 format=0
+PASS widget 140x80 format=1
+PASS widget 140x80 format=2
+PASS widget 140x99 format=0
+PASS widget 140x99 format=1
+PASS widget 140x99 format=2
+PASS widget 140x100 format=0
+PASS widget 140x100 format=1
+PASS widget 140x100 format=2
+PASS widget 140x200 format=0
+PASS widget 140x200 format=1
+PASS widget 140x200 format=2
+PASS widget 300x0 format=0
+PASS widget 300x0 format=1
+PASS widget 300x0 format=2
+PASS widget 300x48 format=0
+PASS widget 300x48 format=1
+PASS widget 300x48 format=2
+PASS widget 300x61 format=0
+PASS widget 300x61 format=1
+PASS widget 300x61 format=2
+PASS widget 300x62 format=0
+PASS widget 300x62 format=1
+PASS widget 300x62 format=2
+PASS widget 300x79 format=0
+PASS widget 300x79 format=1
+PASS widget 300x79 format=2
+PASS widget 300x80 format=0
+PASS widget 300x80 format=1
+PASS widget 300x80 format=2
+PASS widget 300x99 format=0
+PASS widget 300x99 format=1
+PASS widget 300x99 format=2
+PASS widget 300x100 format=0
+PASS widget 300x100 format=1
+PASS widget 300x100 format=2
+PASS widget 300x200 format=0
+PASS widget 300x200 format=1
+PASS widget 300x200 format=2
+PASS widget 600x0 format=0
+PASS widget 600x0 format=1
+PASS widget 600x0 format=2
+PASS widget 600x48 format=0
+PASS widget 600x48 format=1
+PASS widget 600x48 format=2
+PASS widget 600x61 format=0
+PASS widget 600x61 format=1
+PASS widget 600x61 format=2
+PASS widget 600x62 format=0
+PASS widget 600x62 format=1
+PASS widget 600x62 format=2
+PASS widget 600x79 format=0
+PASS widget 600x79 format=1
+PASS widget 600x79 format=2
+PASS widget 600x80 format=0
+PASS widget 600x80 format=1
+PASS widget 600x80 format=2
+PASS widget 600x99 format=0
+PASS widget 600x99 format=1
+PASS widget 600x99 format=2
+PASS widget 600x100 format=0
+PASS widget 600x100 format=1
+PASS widget 600x100 format=2
+PASS widget 600x200 format=0
+PASS widget 600x200 format=1
+PASS widget 600x200 format=2
+PASS HEX sample 0
+PASS HEX sample 1
+PASS HEX sample 2
+PASS HEX sample 3
+PASS HEX sample 4
+PASS HEX sample 5
+PASS HEX sample 6
+PASS HEX sample 7
+PASS HEX sample 8
+PASS HEX sample 9
+PASS HEX sample 10
+PASS HEX sample 11
+PASS HEX sample 12
+PASS HEX sample 13
+PASS HEX sample 14
+PASS HEX sample 15
+PASS HEX sample 16
+PASS HEX sample 17
+PASS HEX sample 18
+PASS HEX sample 19
+PASS HEX sample 20
+PASS HEX sample 21
+PASS HEX sample 22
+PASS HEX sample 23
+PASS HEX sample 24
+PASS HEX sample 25
+PASS HEX sample 26
+PASS HEX sample 27
+PASS HEX sample 28
+PASS HEX sample 29
+PASS HEX sample 30
+PASS HEX sample 31
+PASS HEX sample 32
+PASS HEX sample 33
+PASS HEX sample 34
+PASS HEX sample 35
+PASS HEX sample 36
+PASS HEX sample 37
+PASS HEX sample 38
+PASS HEX sample 39
+PASS HEX sample 40
+PASS HEX sample 41
+PASS HEX sample 42
+PASS HEX sample 43
+PASS HEX sample 44
+PASS HEX sample 45
+PASS HEX sample 46
+PASS HEX sample 47
+PASS HEX sample 48
+PASS HEX sample 49
+PASS HEX sample 50
+PASS HEX sample 51
+PASS HEX sample 52
+PASS HEX sample 53
+PASS HEX sample 54
+PASS HEX sample 55
+PASS HEX sample 56
+PASS HEX sample 57
+PASS HEX sample 58
+PASS HEX sample 59
+PASS HEX sample 60
+PASS HEX sample 61
+PASS HEX sample 62
+PASS HEX sample 63
+PASS HEX sample 64
+PASS HEX sample 65
+PASS HEX sample 66
+PASS HEX sample 67
+PASS HEX sample 68
+PASS HEX sample 69
+PASS HEX sample 70
+PASS HEX sample 71
+PASS HEX sample 72
+PASS HEX sample 73
+PASS HEX sample 74
+PASS HEX sample 75
+PASS HEX sample 76
+PASS HEX sample 77
+PASS HEX sample 78
+PASS HEX sample 79
+PASS HEX sample 80
+PASS HEX sample 81
+PASS HEX sample 82
+PASS HEX sample 83
+PASS HEX sample 84
+PASS HEX sample 85
+PASS HEX sample 86
+PASS HEX sample 87
+PASS HEX sample 88
+PASS HEX sample 89
+PASS HEX sample 90
+PASS HEX sample 91
+PASS HEX sample 92
+PASS HEX sample 93
+PASS HEX sample 94
+PASS HEX sample 95
+PASS HEX sample 96
+PASS HEX sample 97
+PASS HEX sample 98
+PASS HEX sample 99
+PASS recovery invalid origin http://diktan.ru/#
+PASS recovery invalid origin https://diktan.ru.evil/#
+PASS recovery invalid origin https://diktan.ru@evil/#
+PASS recovery invalid origin https://diktan.ru:443/#
+PASS recovery invalid origin https://diktan.ru/#/
+PASS recovery invalid origin https://diktan.ru/?x=1#
+PASS recovery invalid origin https://diktan.ru/#%20
+TOTAL 658 PASS 658 FAIL 0
+Aurora 2: opacity, widget constraints, migration passed
+Homework identity: 7 cases passed
+Lesson teacher: 12 cases passed
+Grade weights: 10 cases passed
+Shared smoke: recovery, adversarial URLs, HEX, dashboard round trip passed
+app/src/main/java/ru/mesh/expressive/data/model/MeshModels.kt:1151:69: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+                java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("ru")).format(parsedDate)
+                                                                    ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:28:72: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            val dayMonthFormat = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))
+                                                                       ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:29:73: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            val fullFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+                                                                        ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:79:62: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            date.format(DateTimeFormatter.ofPattern(pattern, Locale("ru")))
+                                                             ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:244:37: warning: no cast needed
+                val title = (p.name as String?)?.trim().orEmpty()
+                                    ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:246:61: warning: no cast needed
+                val start = normalizePeriodDate(p.beginDate as String?, startYear)
+                                                            ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:247:57: warning: no cast needed
+                val end = normalizePeriodDate(p.endDate as String?, startYear)
+                                                        ^
+/tmp/tmpji_n0kfe/JsonElement.kt:11:43: warning: parameter 'name' is never used
+class JsonObject: JsonElement() { fun get(name: String): JsonElement? = error("Gson unavailable") }
+                                          ^
+/tmp/tmpji_n0kfe/MarkCalculatorEngineTest.kt:79:29: warning: unnecessary non-null assertion (!!) on a non-null receiver of type List<MarkCombinationHint>
+        val x1Hint4 = hints4!!.first { it.weight == 1.0 && it.foursCount == 0 }
+                            ^
+/tmp/tmpji_n0kfe/MarkCalculatorEngineTest.kt:115:31: warning: unnecessary non-null assertion (!!) on a non-null receiver of type SafetyMargin
+        assertEquals(0, margin!!.safeTwosX1)
+                              ^
+PASS DateUtilsTest.resolveStudyPeriods handles 3 quarters plus intermediate attestation without falling back to 4 quarters
+PASS DateUtilsTest.resolveStudyPeriods recognizes numbered periods and PA without quarter keyword
+PASS DateUtilsTest.normalizePeriodDate converts ru short and full dates to iso
+PASS DateUtilsTest.resolveStudyPeriods separates mixed trimesters and quarters in AUTO and manual modes
+PASS DateUtilsTest.resolveStudyPeriods uses corePeriods real school boundaries over hardcoded fallback
+PASS DateUtilsTest.normalizePeriodDate handles single digit day or numeric october
+PASS DateUtilsTest.markCurrentPeriod picks closest period by endDate during vacation
+PASS DateUtilsTest.resolveStudyPeriods keeps semesters from subjectSummaries even when corePeriods has 5 school periods
+PASS MarkCalculatorEngineTest.closing active point and adding weighted virtual mark updates average and final grade
+PASS MarkCalculatorEngineTest.excluding bad mark and calculating goal hints with school thresholds
+PASS MarkCalculatorEngineTest.safety margin computes how many twos and threes can be received
+PASS WeeklyMarksTest.weekStartsOnMondayAcrossNewYear
+PASS WeeklyMarksTest.markDateHandlesIsoAndDottedDatesWithoutMixingYears
+PASS WeeklyMarksTest.indexIncludesAllSubjectsAndPeriodMarksWithoutRepeatingIds
+PASS SchoolDayDesignTest.lessonClockHandsOverAtTheBell
+PASS SchoolDayDesignTest.countdownOnlyRunsBetweenRealLessons
+PASS SchoolDayDesignTest.cancelAndExtracurricularActivitiesDoNotCreateABreak
+PASS SchoolDayDesignTest.originalRequiresOneCancelledEventInTheSameSchoolGroupAndTimeSlot
+PASS DashboardDatesTest.weekday
+PASS DashboardDatesTest.friday
+PASS DashboardDatesTest.saturday
+PASS DashboardDatesTest.sunday
+PASS DashboardDatesTest.newYear
+PASS DashboardDatesTest.dstWeekend
+PASS DiaryToolsTest.searchMatchesRussianCaseAndInflection
+PASS DiaryToolsTest.homeworkDueDatePrefersTargetAndFallsBackToIsoDueDate
+PASS DashboardLayoutTest.defaultShowsAll
+PASS DashboardLayoutTest.hideAndRestore
+PASS DashboardLayoutTest.movePreservesVisibility
+PASS DashboardLayoutTest.boundaryAndInvalidMoves
+PASS DashboardLayoutTest.roundTrip
+PASS DashboardLayoutTest.malformedAndDuplicateIds
+PASS DashboardLayoutTest.allHiddenAllowed
+PASS DashboardLayoutTest.preservesLegacySizesWhenExtendingLayout
+PASS DashboardLayoutTest.ignoresInvalidAppearance
+TOTAL 35 PASS 35 FAIL 0
+PASS reject 24:00 rollover
+PASS valid time 8:30
+PASS valid time 08:30
+PASS valid time 23:59
+PASS valid time 00:00
+PASS invalid time 25:00
+PASS invalid time 8:99
+PASS invalid time x
+PASS invalid time 
+PASS invalid time -1:00
+PASS reject invalid study date 2026-02-30
+PASS reject invalid study date 31.04.2026
+PASS reject invalid study date 31.04
+PASS reject invalid study date 2026-13-01
+PASS reject invalid study date 00.12
+PASS leap day preserved
+PASS invalid relative date not normalized to another day
+PASS invalid point date not normalized to another day
+PASS calendar rollover 2024-1
+PASS calendar rollover 2024-2
+PASS calendar rollover 2024-3
+PASS calendar rollover 2024-4
+PASS calendar rollover 2024-5
+PASS calendar rollover 2024-6
+PASS calendar rollover 2024-7
+PASS calendar rollover 2024-8
+PASS calendar rollover 2024-9
+PASS calendar rollover 2024-10
+PASS calendar rollover 2024-11
+PASS calendar rollover 2024-12
+PASS calendar rollover 2025-1
+PASS calendar rollover 2025-2
+PASS calendar rollover 2025-3
+PASS calendar rollover 2025-4
+PASS calendar rollover 2025-5
+PASS calendar rollover 2025-6
+PASS calendar rollover 2025-7
+PASS calendar rollover 2025-8
+PASS calendar rollover 2025-9
+PASS calendar rollover 2025-10
+PASS calendar rollover 2025-11
+PASS calendar rollover 2025-12
+PASS calendar rollover 2026-1
+PASS calendar rollover 2026-2
+PASS calendar rollover 2026-3
+PASS calendar rollover 2026-4
+PASS calendar rollover 2026-5
+PASS calendar rollover 2026-6
+PASS calendar rollover 2026-7
+PASS calendar rollover 2026-8
+PASS calendar rollover 2026-9
+PASS calendar rollover 2026-10
+PASS calendar rollover 2026-11
+PASS calendar rollover 2026-12
+PASS calendar rollover 2027-1
+PASS calendar rollover 2027-2
+PASS calendar rollover 2027-3
+PASS calendar rollover 2027-4
+PASS calendar rollover 2027-5
+PASS calendar rollover 2027-6
+PASS calendar rollover 2027-7
+PASS calendar rollover 2027-8
+PASS calendar rollover 2027-9
+PASS calendar rollover 2027-10
+PASS calendar rollover 2027-11
+PASS calendar rollover 2027-12
+PASS calendar rollover 2028-1
+PASS calendar rollover 2028-2
+PASS calendar rollover 2028-3
+PASS calendar rollover 2028-4
+PASS calendar rollover 2028-5
+PASS calendar rollover 2028-6
+PASS calendar rollover 2028-7
+PASS calendar rollover 2028-8
+PASS calendar rollover 2028-9
+PASS calendar rollover 2028-10
+PASS calendar rollover 2028-11
+PASS calendar rollover 2028-12
+PASS reminder 15 minutes before lesson
+PASS canceled lesson no reminder
+PASS past lesson no reminder
+PASS overlapping subjects not matched by same name
+TOTAL 82 PASS 82 FAIL 0
+test_ci_positive_number (__main__.VersionTests.test_ci_positive_number) ... ok
+test_default_matches_xcode_fallback (__main__.VersionTests.test_default_matches_xcode_fallback) ... ok
+test_github_env (__main__.VersionTests.test_github_env) ... ok
+test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) ... ok
+test_too_large_build_number_rejected (__main__.VersionTests.test_too_large_build_number_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 6.099s
+
+OK
+test_admin_cannot_delegate_or_modify_owner (test_administration.AdministrationTest.test_admin_cannot_delegate_or_modify_owner) ... ok
+test_bad_limits_and_unknown_users (test_administration.AdministrationTest.test_bad_limits_and_unknown_users) ... ok
+test_ban_preserves_pass_and_enforces_role_hierarchy (test_administration.AdministrationTest.test_ban_preserves_pass_and_enforces_role_hierarchy) ... ok
+test_grant_and_revoke_affect_assistant (test_administration.AdministrationTest.test_grant_and_revoke_affect_assistant) ... ok
+test_legacy_invitation_preserved_and_id_stable (test_administration.AdministrationTest.test_legacy_invitation_preserved_and_id_stable) ... ok
+test_mutations_audited_without_credentials (test_administration.AdministrationTest.test_mutations_audited_without_credentials) ... ok
+test_overview_counts_settled_usage_without_losing_it_on_revocation (test_administration.AdministrationTest.test_overview_counts_settled_usage_without_losing_it_on_revocation) ... ok
+test_owner_adds_and_removes_administrator_immediately (test_administration.AdministrationTest.test_owner_adds_and_removes_administrator_immediately) ... ok
+test_quota_reservation_serializes_concurrent_requests (test_administration.AdministrationTest.test_quota_reservation_serializes_concurrent_requests) ... ok
+test_registered_id_is_free_and_cannot_self_elevate (test_administration.AdministrationTest.test_registered_id_is_free_and_cannot_self_elevate) ... ok
+test_support_message_and_response_are_visible_only_to_participants (test_administration.AdministrationTest.test_support_message_and_response_are_visible_only_to_participants) ... ok
+test_support_validates_text_and_limits_sends (test_administration.AdministrationTest.test_support_validates_text_and_limits_sends) ... ok
+test_user_cannot_read_or_grant_admin_rights (test_administration.AdministrationTest.test_user_cannot_read_or_grant_admin_rights) ... ok
+test_wsgi_serializes_credentials_and_role (test_administration.AdministrationTest.test_wsgi_serializes_credentials_and_role) ... ok
+test_bad_reminder (test_agent.AgentTests.test_bad_reminder) ... ok
+test_flash_charge (test_agent.AgentTests.test_flash_charge) ... ok
+test_invalid_boolean_rejected (test_agent.AgentTests.test_invalid_boolean_rejected) ... ok
+test_invalid_snapshot_before_reserve (test_agent.AgentTests.test_invalid_snapshot_before_reserve) ... ok
+test_multiple_actions_rejected (test_agent.AgentTests.test_multiple_actions_rejected) ... ok
+test_no_tools_without_consent_snapshot (test_agent.AgentTests.test_no_tools_without_consent_snapshot) ... ok
+test_proposal_and_charge (test_agent.AgentTests.test_proposal_and_charge) ... ok
+test_read_only (test_agent.AgentTests.test_read_only) ... ok
+test_tool_schema_reserved (test_agent.AgentTests.test_tool_schema_reserved) ... ok
+test_unexpected_tool_rejected (test_agent.AgentTests.test_unexpected_tool_rejected) ... ok
+test_unknown_target_rejected (test_agent.AgentTests.test_unknown_target_rejected) ... ok
+test_valid_reminder (test_agent.AgentTests.test_valid_reminder) ... ok
+test_account_rejects_deeply_nested_json (test_audit_boundary.HttpBoundaryTests.test_account_rejects_deeply_nested_json) ... ok
+test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) ... ok
+test_assist_rejects_deeply_nested_json (test_audit_boundary.HttpBoundaryTests.test_assist_rejects_deeply_nested_json) ... ok
+test_assist_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_assist_rejects_nonstandard_json_numbers) ... ok
+test_invalid_json_and_body_lengths (test_audit_boundary.HttpBoundaryTests.test_invalid_json_and_body_lengths) ... ok
+test_support_rejects_unpaired_surrogate (test_audit_boundary.HttpBoundaryTests.test_support_rejects_unpaired_surrogate) ... ok
+test_valid_unicode_support_is_preserved (test_audit_boundary.HttpBoundaryTests.test_valid_unicode_support_is_preserved) ... ok
+test_migration_once_preserves_owned_items_and_retired_gifts (test_aurora_economy.AuroraEconomyTests.test_migration_once_preserves_owned_items_and_retired_gifts) ... ok
+test_thresholds_and_moscow_rollover (test_aurora_economy.AuroraEconomyTests.test_thresholds_and_moscow_rollover) ... ok
+test_wallet_claim_is_idempotent_in_moscow_time (test_aurora_economy.AuroraEconomyTests.test_wallet_claim_is_idempotent_in_moscow_time) ... ok
+test_action_only_read_targets (test_auto_read.AutomaticRead.test_action_only_read_targets) ... ok
+test_generic_skips_diary (test_auto_read.AutomaticRead.test_generic_skips_diary) ... ok
+test_invalid_read_rejected (test_auto_read.AutomaticRead.test_invalid_read_rejected) ... ok
+test_missing_category_before_charge (test_auto_read.AutomaticRead.test_missing_category_before_charge) ... ok
+test_second_call_respects_quota (test_auto_read.AutomaticRead.test_second_call_respects_quota) ... ok
+test_selective_two_calls_charged (test_auto_read.AutomaticRead.test_selective_two_calls_charged) ... ok
+test_bonus_survives_settlement_but_clears_on_grant (test_daily_agent.Bonuses.test_bonus_survives_settlement_but_clears_on_grant) ... ok
+test_no_user_bonus (test_daily_agent.Bonuses.test_no_user_bonus) ... ok
+test_owner_bonus_and_midnight (test_daily_agent.Bonuses.test_owner_bonus_and_midnight) ... ok
+test_owner_can_reset_self_but_not_role (test_daily_agent.Bonuses.test_owner_can_reset_self_but_not_role) ... ok
+test_owner_reset_and_no_refund_over_new_day (test_daily_agent.Bonuses.test_owner_reset_and_no_refund_over_new_day) ... ok
+test_api_keeps_old_agent_version (test_daily_agent.DailyAgent.test_api_keeps_old_agent_version) ... ok
+test_beta_has_both_models_and_tokens (test_daily_agent.DailyAgent.test_beta_has_both_models_and_tokens) ... ok
+test_custom_instruction_bounded (test_daily_agent.DailyAgent.test_custom_instruction_bounded) ... ok
+test_overview_batch_bounded_and_scoped (test_daily_agent.DailyAgent.test_overview_batch_bounded_and_scoped) ... ok
+test_overview_tools_scoped (test_daily_agent.DailyAgent.test_overview_tools_scoped) ... ok
+test_paid_daily_only (test_daily_agent.DailyAgent.test_paid_daily_only) ... ok
+test_grant_new_balance_both_models (test_merge.MergeTest.test_grant_new_balance_both_models) ... ok
+test_inflight_old_reserve_cannot_refund_new_grant (test_merge.MergeTest.test_inflight_old_reserve_cannot_refund_new_grant) ... ok
+test_legacy_arbitrary_limit_cannot_override_plan (test_merge.MergeTest.test_legacy_arbitrary_limit_cannot_override_plan) ... ok
+test_new_registration_no_paid_access (test_merge.MergeTest.test_new_registration_no_paid_access) ... ok
+test_production_schema_migration (test_merge.MergeTest.test_production_schema_migration) ... ok
+test_revoke_and_renew (test_merge.MergeTest.test_revoke_and_renew) ... ok
+test_unauthorized_paths (test_merge.MergeTest.test_unauthorized_paths) ... ok
+test_atomic (test_service.Quotas.test_atomic) ... ok
+test_bad_context_no_charge (test_service.Quotas.test_bad_context_no_charge) ... ok
+test_balance (test_service.Quotas.test_balance) ... ok
+test_daily_reset (test_service.Quotas.test_daily_reset) ... ok
+test_expired (test_service.Quotas.test_expired) ... ok
+test_fractional (test_service.Quotas.test_fractional) ... ok
+test_history_included (test_service.Quotas.test_history_included) ... ok
+test_invalid_model (test_service.Quotas.test_invalid_model) ... ok
+test_legacy (test_service.Quotas.test_legacy) ... ok
+test_midnight_settlement (test_service.Quotas.test_midnight_settlement) ... ok
+test_missing_key (test_service.Quotas.test_missing_key) ... ok
+test_missing_usage_keeps_reservation (test_service.Quotas.test_missing_usage_keeps_reservation) ... ok
+test_old_period_cap_no_longer_blocks_daily (test_service.Quotas.test_old_period_cap_no_longer_blocks_daily) ... ok
+test_paid_migration_once (test_service.Quotas.test_paid_migration_once) ... ok
+test_shared_balance (test_service.Quotas.test_shared_balance) ... ok
+test_timeout_keeps_reservation (test_service.Quotas.test_timeout_keeps_reservation) ... ok
+test_ultra (test_service.Quotas.test_ultra) ... ok
+test_banned_member_cannot_receive_social_reactions (test_social.SocialTest.test_banned_member_cannot_receive_social_reactions) ... ok
+test_campaign_limit_is_shared_and_repeat_is_idempotent (test_social.SocialTest.test_campaign_limit_is_shared_and_repeat_is_idempotent) ... ok
+test_control_catalog_and_budgets_preserve_exchange_for_existing_gifts (test_social.SocialTest.test_control_catalog_and_budgets_preserve_exchange_for_existing_gifts) ... ok
+test_control_moderation_role_cannot_change_the_economy (test_social.SocialTest.test_control_moderation_role_cannot_change_the_economy) ... ok
+test_control_owner_wallet_cap_and_audit (test_social.SocialTest.test_control_owner_wallet_cap_and_audit) ... ok
+test_disabled_by_default_and_requires_an_account (test_social.SocialTest.test_disabled_by_default_and_requires_an_account) ... ok
+test_existing_social_profile_is_migrated_without_resetting_privacy (test_social.SocialTest.test_existing_social_profile_is_migrated_without_resetting_privacy) ... ok
+test_failed_lookups_also_count_towards_the_budget (test_social.SocialTest.test_failed_lookups_also_count_towards_the_budget) ... ok
+test_market_decline_after_block_returns_item_without_sharing_sender (test_social.SocialTest.test_market_decline_after_block_returns_item_without_sharing_sender) ... ok
+test_market_serial_and_single_purchase_use_transaction (test_social.SocialTest.test_market_serial_and_single_purchase_use_transaction) ... ok
+test_market_two_account_lifecycle_and_private_showcase (test_social.SocialTest.test_market_two_account_lifecycle_and_private_showcase) ... ok
+test_mutual_acceptance_and_block_remove_access (test_social.SocialTest.test_mutual_acceptance_and_block_remove_access) ... ok
+test_nft_catalog_separates_editions_and_preserves_tiers (test_social.SocialTest.test_nft_catalog_separates_editions_and_preserves_tiers) ... ok
+test_nft_serial_limit_transfer_and_ownership_history (test_social.SocialTest.test_nft_serial_limit_transfer_and_ownership_history) ... ok
+test_overview_groups_social_state_without_exposing_other_wallets (test_social.SocialTest.test_overview_groups_social_state_without_exposing_other_wallets) ... ok
+test_plan_bonus_is_wallet_only (test_social.SocialTest.test_plan_bonus_is_wallet_only) ... ok
+test_private_profile_is_indistinguishable_from_missing_id (test_social.SocialTest.test_private_profile_is_indistinguishable_from_missing_id) ... ok
+test_public_lookup_is_opt_in_and_respects_blocking (test_social.SocialTest.test_public_lookup_is_opt_in_and_respects_blocking) ... ok
+test_test_coins_are_isolated_and_idempotent_under_retry (test_social.SocialTest.test_test_coins_are_isolated_and_idempotent_under_retry) ... ok
+test_unique_nickname_style_and_friends_only_inbox (test_social.SocialTest.test_unique_nickname_style_and_friends_only_inbox) ... ok
+test_wallet_promo_limit_does_not_affect_another_wallet (test_social.SocialTest.test_wallet_promo_limit_does_not_affect_another_wallet) ... ok
+test_moderation_visibility_and_metadata (test_social_media.MediaTest.test_moderation_visibility_and_metadata) ... ok
+test_public_video_requires_moderation_opt_in_and_public_profile (test_social_media.MediaTest.test_public_video_requires_moderation_opt_in_and_public_profile) ... ok
+test_profile_visibility_and_membership_authentication (test_social_stabilization.SocialStabilizationTest.test_profile_visibility_and_membership_authentication) ... ok
+test_rejected_send_rolls_back_purchase_and_balance (test_social_stabilization.SocialStabilizationTest.test_rejected_send_rolls_back_purchase_and_balance) ... ok
+test_retry_checkout_and_open_after_login (test_social_stabilization.SocialStabilizationTest.test_retry_checkout_and_open_after_login) ... ok
+
+----------------------------------------------------------------------
+Ran 103 tests in 3.617s
+
+OK

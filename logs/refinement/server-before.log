@@ -1,0 +1,56 @@
+test_assist_uses_same_boundary (test_refinement_boundary.RefinementHttpTests.test_assist_uses_same_boundary) ... FAIL
+test_duplicate_action_rejected_without_mutation (test_refinement_boundary.RefinementHttpTests.test_duplicate_action_rejected_without_mutation) ... FAIL
+test_duplicate_nested_fields_rejected (test_refinement_boundary.RefinementHttpTests.test_duplicate_nested_fields_rejected) ... FAIL
+test_truncated_account_body_does_not_mutate_support (test_refinement_boundary.RefinementHttpTests.test_truncated_account_body_does_not_mutate_support) ... FAIL
+test_truncated_registration_rejected (test_refinement_boundary.RefinementHttpTests.test_truncated_registration_rejected) ... FAIL
+test_unique_keys_unchanged (test_refinement_boundary.RefinementHttpTests.test_unique_keys_unchanged) ... ok
+
+======================================================================
+FAIL: test_assist_uses_same_boundary (test_refinement_boundary.RefinementHttpTests.test_assist_uses_same_boundary)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/refinement/ReMesh-4.0-Aurora-Alpha-02/server/vip/test_refinement_boundary.py", line 29, in test_assist_uses_same_boundary
+    self.assertEqual(self.request('assist',b'{"question":"x","question":"y"}')[0],400)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 503 != 400
+
+======================================================================
+FAIL: test_duplicate_action_rejected_without_mutation (test_refinement_boundary.RefinementHttpTests.test_duplicate_action_rejected_without_mutation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/refinement/ReMesh-4.0-Aurora-Alpha-02/server/vip/test_refinement_boundary.py", line 24, in test_duplicate_action_rejected_without_mutation
+    self.assertEqual(self.request('me',raw)[0],400)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 200 != 400
+
+======================================================================
+FAIL: test_duplicate_nested_fields_rejected (test_refinement_boundary.RefinementHttpTests.test_duplicate_nested_fields_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/refinement/ReMesh-4.0-Aurora-Alpha-02/server/vip/test_refinement_boundary.py", line 27, in test_duplicate_nested_fields_rejected
+    self.assertEqual(self.request('me',b'{"nested":{"a":1,"a":2}}')[0],400)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 200 != 400
+
+======================================================================
+FAIL: test_truncated_account_body_does_not_mutate_support (test_refinement_boundary.RefinementHttpTests.test_truncated_account_body_does_not_mutate_support)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/refinement/ReMesh-4.0-Aurora-Alpha-02/server/vip/test_refinement_boundary.py", line 18, in test_truncated_account_body_does_not_mutate_support
+    self.assertEqual(self.request('me',raw,len(raw)+1)[0],400)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 200 != 400
+
+======================================================================
+FAIL: test_truncated_registration_rejected (test_refinement_boundary.RefinementHttpTests.test_truncated_registration_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/refinement/ReMesh-4.0-Aurora-Alpha-02/server/vip/test_refinement_boundary.py", line 21, in test_truncated_registration_rejected
+    self.assertEqual(self.request('register',b'{}',3)[0],400)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 200 != 400
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.047s
+
+FAILED (failures=5)

@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.theme
 
+import ru.mesh.expressive.shared.AuroraGlass
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,10 +30,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 val LocalMeshGlass = staticCompositionLocalOf { false }
-val LocalMeshGlassOpacity = staticCompositionLocalOf { 0.88f }
+val LocalMeshGlassOpacity = staticCompositionLocalOf { AuroraGlass.defaultOpacity }
 val LocalMeshModern = staticCompositionLocalOf { false }
 
-private fun readableOn(color: Color): Color = if (color.luminance() > 0.179f) Color.Black else Color.White
+private fun readableOn(color: Color): Color = if (AuroraGlass.useDarkText(color.luminance())) Color.Black else Color.White
 
 private val LightColorScheme = lightColorScheme(
     primary = MdPrimaryLight,
@@ -144,16 +145,28 @@ fun MeshExpressiveTheme(
     classicStyle: Boolean = false,
     glassStyle: Boolean = false,
     customCss: String = "",
-    preferredGlassOpacity: Float = 0.88f,
+    preferredGlassOpacity: Float = AuroraGlass.defaultOpacity,
     content: @Composable () -> Unit
 ) {
     val tokens = remember(customCss) { MeshThemeTokens.parse(customCss).getOrDefault(MeshThemeTokens()) }
     val options = LocalUiCustomization.current
     val highContrast = options[UiOption.HIGH_CONTRAST] == 1
-    val glassOpacity = if (highContrast) 1f else tokens.glassOpacity ?: preferredGlassOpacity
+    val glassOpacity = if (highContrast) 1f else AuroraGlass.opacity(tokens.glassOpacity ?: preferredGlassOpacity)
     val selectedScheme = when {
         options[UiOption.BOOK_STYLE] == 1 -> if (darkTheme) OpenBookDark else OpenBookLight
-        classicStyle || glassStyle -> if (darkTheme) ClassicDark else ClassicLight
+        glassStyle -> if (darkTheme) darkColorScheme(
+            primary = Color(AuroraGlass.accent), onPrimary = Color(0xFF291950),
+            primaryContainer = Color(0xFF66538D), onPrimaryContainer = Color.White,
+            background = Color(AuroraGlass.base), onBackground = Color.White,
+            surface = Color(AuroraGlass.darkSurface), onSurface = Color.White,
+            surfaceVariant = Color(0xFF514C72), onSurfaceVariant = Color(0xFFEAE3FF),
+            surfaceContainerLow = Color(0xFF51466F), surfaceContainer = Color(0xFF443C64),
+            surfaceContainerHigh = Color(0xFF625880), surfaceContainerHighest = Color(0xFF726791),
+            outline = Color(0xFFC3B4DF), outlineVariant = Color(0xFFB5A5D4)
+        ) else ClassicLight.copy(primary = Color(0xFF6650A4), background = Color(0xFFECE7FA),
+            surface = Color(AuroraGlass.lightSurface), surfaceContainerLow = Color(0xFFF6F0FF),
+            onSurface = Color(0xFF211A39), onBackground = Color(0xFF211A39))
+        classicStyle -> if (darkTheme) ClassicDark else ClassicLight
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

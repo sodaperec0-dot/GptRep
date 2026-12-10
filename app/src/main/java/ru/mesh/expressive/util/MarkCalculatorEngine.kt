@@ -3,6 +3,7 @@ package ru.mesh.expressive.util
 import ru.mesh.expressive.data.model.MarkItem
 import ru.mesh.expressive.data.model.RoundingLimits
 import ru.mesh.expressive.data.model.SubjectSummary
+import ru.mesh.expressive.data.model.safeGradeWeight
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -92,21 +93,21 @@ object MarkCalculatorEngine {
         for (item in existingMarks) {
             if (item.isIncludedInCalc) {
                 hasValidExisting = true
-                val w = if (showWeighted) item.original.weight.coerceAtLeast(0.1) else 1.0
+                val w = if (showWeighted) safeGradeWeight(item.original.weight) else 1.0
                 sum += item.effectiveSimValue * w
                 weight += w
             }
         }
 
         // Fallback if subject has averageMark from API but empty/unparsed marks list
-        if (!hasValidExisting && existingMarks.isEmpty() && subject.averageMark > 0.0) {
-            sum = subject.averageMark
+        if (!hasValidExisting && existingMarks.isEmpty() && baseAverage > 0.0) {
+            sum = baseAverage
             weight = 1.0
         }
 
         for (vm in virtualMarks) {
             if (vm.value in 2..5) {
-                val w = if (showWeighted) vm.weight.coerceAtLeast(0.1) else 1.0
+                val w = if (showWeighted) safeGradeWeight(vm.weight) else 1.0
                 sum += vm.value * w
                 weight += w
             }

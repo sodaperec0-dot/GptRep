@@ -1,0 +1,18 @@
+scripts/snow-smoke.kt:57:22: error: unresolved reference: SnowConfiguration
+        val config = SnowConfiguration.defaults(profile)
+                     ^
+scripts/snow-smoke.kt:58:16: error: unresolved reference: SnowConfiguration
+        expect(SnowConfiguration.decode(config.encode()) == config, "preset snapshot roundtrip")
+               ^
+scripts/snow-smoke.kt:60:16: error: unresolved reference: SnowConfiguration
+        expect(SnowConfiguration.decode(edited.encode()) == edited, "edited snapshot roundtrip")
+               ^
+scripts/snow-smoke.kt:63:12: error: unresolved reference: SnowConfiguration
+    expect(SnowConfiguration.decode("broken") == null, "corrupt snapshot")
+           ^
+scripts/snow-smoke.kt:64:12: error: unresolved reference: SnowConfiguration
+    expect(SnowConfiguration.decode("1;NaN;NaN;Infinity;bad;bad") == null, "malformed snapshot")
+           ^
+scripts/snow-smoke.kt:65:18: error: unresolved reference: SnowConfiguration
+    val legacy = SnowConfiguration.fromLegacy(142, 120f, -80f, 1.8f, "SNOWFLAKE")
+                 ^

@@ -13,6 +13,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import ru.mesh.expressive.ui.components.RadialActionsDialog
+import ru.mesh.expressive.ui.components.RadialAction
+import ru.mesh.expressive.ui.components.reMeshPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,12 +33,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +52,30 @@ import ru.mesh.expressive.ui.viewmodel.DashboardDay
 import ru.mesh.expressive.ui.viewmodel.MainTab
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
+@Composable
+private fun DashboardBlockLook(style: ru.mesh.expressive.ui.layout.DashboardBlockStyle?, content: @Composable () -> Unit) {
+    if (style == null) {
+        content()
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    val background = style.rgb?.let { androidx.compose.ui.graphics.Color(0xFF000000 or it.toLong()) }
+    val custom = background?.let {
+        val foreground = if (ru.mesh.expressive.shared.AuroraGlass.useDarkText(it.luminance())) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+        colors.copy(surfaceContainerLow = it, surfaceContainer = it, surface = it, primaryContainer = it,
+            onSurface = foreground, onSurfaceVariant = foreground, onPrimaryContainer = foreground)
+    } ?: colors
+    val inherited = LocalMeshGlassOpacity.current
+    val options = ru.mesh.expressive.ui.theme.LocalUiCustomization.current
+    CompositionLocalProvider(
+        LocalMeshGlassOpacity provides style.opacity / 100f * inherited,
+        ru.mesh.expressive.ui.theme.LocalUiCustomization provides options.update(ru.mesh.expressive.ui.theme.UiOption.GLASS_CARD, 0)
+    ) {
+        MaterialTheme(colorScheme = custom) { content() }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     viewModel: MeshMainViewModel,
@@ -57,6 +92,11 @@ fun DashboardScreen(
     val hideExtraActivities by viewModel.hideExtraActivities.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val activeGpa by viewModel.activeGpa.collectAsState()
+    val recentSubjects by viewModel.subjectSummaries.collectAsState()
+    val recentMarks = remember(recentSubjects) {
+        recentSubjects.flatMap { subject -> subject.marks.map { subject.subject to it } }
+            .sortedByDescending { (_, mark) -> mark.createdAt ?: mark.date }.take(8)
+    }
     val epguSyncError by viewModel.epguSyncError.collectAsState()
 
     val filteredToday = remember(scheduleToday, hideExtraActivities) {
@@ -64,6 +104,55 @@ fun DashboardScreen(
     }
     val filteredTomorrow = remember(scheduleTomorrow, hideExtraActivities) {
         if (hideExtraActivities) scheduleTomorrow.filterNot { it.isExtraActivity } else scheduleTomorrow
+    }
+
+    var gradePeriod by rememberSaveable(profile.id) { mutableStateOf("Текущий период") }
+    var showGradePeriods by remember(profile.id) { mutableStateOf(false) }
+    val periods by viewModel.periodsSchedules.collectAsState()
+    val corePeriods by viewModel.corePeriods.collectAsState()
+    val mode by viewModel.studyPeriodMode.collectAsState()
+    val weighted by viewModel.showWeightedGpa.collectAsState()
+    // Observe date changes while the screen stays open, and recalculate after refreshed marks.
+    var today by remember { mutableStateOf(java.time.LocalDate.now()) }
+    LaunchedEffect(Unit) { while (true) { today = java.time.LocalDate.now(); kotlinx.coroutines.delay(60_000L) } }
+    val options = remember(recentSubjects, periods, corePeriods, mode, weighted, profile.className, activeGpa, today) {
+        fun average(from: java.time.LocalDate, until: java.time.LocalDate) =
+            ru.mesh.expressive.util.dashboardPeriodAverage(recentSubjects, from, until, weighted)
+        buildList {
+            add("Текущий период" to activeGpa.takeIf { it.isFinite() && it in 2.0..5.0 })
+            add("Последние 30 дней" to average(today.minusDays(29), today))
+            ru.mesh.expressive.util.DateUtils.resolveStudyPeriods(periodsSchedules = periods,
+                subjectSummaries = recentSubjects, periodMode = mode, className = profile.className, corePeriods = corePeriods)
+                .filter { it.startDate.isNotBlank() && it.endDate.isNotBlank() }.forEach { period ->
+                    val from = runCatching { java.time.LocalDate.parse(period.startDate) }.getOrNull()
+                    val until = runCatching { java.time.LocalDate.parse(period.endDate) }.getOrNull()
+                    if (from != null && until != null) add(period.title to average(from, minOf(until, today)))
+                }
+            val yearStart = today.withMonth(9).withDayOfMonth(1).let { if (it > today) it.minusYears(1) else it }
+            add("Учебный год" to average(yearStart, today))
+        }.distinctBy { it.first }
+    }
+    val selectedPeriod = options.firstOrNull { it.first == gradePeriod } ?: options.first()
+    if (showGradePeriods) {
+        ModalBottomSheet(onDismissRequest = { showGradePeriods = false }) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Период среднего балла", style = MaterialTheme.typography.headlineSmall)
+                Text("Расчёт по загруженным оценкам. При отсутствии данных — прочерк.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                options.forEach { (title, score) ->
+                    val selected = selectedPeriod.first == title
+                    val fill by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        animationSpec = ru.mesh.expressive.ui.components.reMeshTween(200, ru.mesh.expressive.ui.components.reMeshMotionEnabled()), label = "gradePeriod")
+                    Surface(onClick = { gradePeriod = title; showGradePeriods = false }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = fill) {
+                        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Text(score?.let { String.format(java.util.Locale.getDefault(), "%.2f", it) } ?: "—", fontWeight = FontWeight.Bold)
+                            if (selected) { Spacer(Modifier.width(10.dp)); Icon(ReMeshIcons.Check, "Выбрано") }
+                        }
+                    }
+                }
+                TextButton({ showGradePeriods = false; onNavigate(MainTab.MARKS) }) { Text("Все оценки") }
+            }
+        }
     }
 
     DashboardContent(
@@ -75,7 +164,10 @@ fun DashboardScreen(
         dashboardDay = dashboardDay,
         isCompactSchedule = isCompactSchedule,
         isRefreshing = isRefreshing,
-        activeGpa = activeGpa,
+        activeGpa = selectedPeriod.second ?: 0.0,
+        gradePeriod = selectedPeriod.first,
+        recentMarks = recentMarks,
+        onSelectGradePeriod = { showGradePeriods = true },
         epguSyncError = epguSyncError,
         isLoggedIn = viewModel.isLoggedIn,
         onRefresh = { viewModel.refreshData() },
@@ -113,15 +205,19 @@ fun DashboardContent(
     onToggleHomework: (String) -> Unit,
     layoutSpec: String = "",
     onLayoutChanged: ((String) -> Unit)? = null,
+    gradePeriod: String = "Текущий период",
+    onSelectGradePeriod: (() -> Unit)? = null,
+    recentMarks: List<Pair<String, MarkItem>> = emptyList(),
     vacationsCard: @Composable (Int) -> Unit = {}
 ) {
+    val focusMode = LocalUiCustomization.current[UiOption.FOCUS_MODE] == 1
     val dashboardLayout = remember(layoutSpec) { ru.mesh.expressive.ui.layout.DashboardLayout.decode(layoutSpec) }
     var showLayoutEditor by remember { mutableStateOf(false) }
     if (showLayoutEditor && onLayoutChanged != null) {
         DashboardLayoutEditor(layoutSpec, onLayoutChanged) { showLayoutEditor = false }
     }
     val latestLessons by rememberUpdatedState(scheduleToday)
-    val now by produceState(initialValue = java.time.LocalDateTime.now()) {
+    val clock = produceState(initialValue = java.time.LocalDateTime.now()) {
         while (true) {
             value = java.time.LocalDateTime.now()
             val currentDate = value.toLocalDate().toString()
@@ -132,12 +228,19 @@ fun DashboardContent(
             kotlinx.coroutines.delay(if (hasTimer) 1000 else if (latestLessons.isNotEmpty()) 5000 else 30_000)
         }
     }
+    val now by remember(clock) { derivedStateOf { clock.value.withSecond(0).withNano(0) } }
     val today = now.toLocalDate()
     val actualToday = remember(scheduleToday, today) {
         scheduleToday.filter { it.date.isBlank() || it.date.substringBefore('T') == today.toString() }
     }
-    val countdown = ru.mesh.expressive.util.schoolCountdown(actualToday, now.toLocalTime())
-    val dayBreak = countdown?.takeUnless { it.duringLesson }
+    val timerMode by remember(clock, actualToday) {
+        derivedStateOf {
+            ru.mesh.expressive.util.schoolCountdown(actualToday, clock.value.toLocalTime())?.let {
+                it.lesson to it.duringLesson
+            }
+        }
+    }
+    val dayBreak = timerMode?.takeUnless { it.second }?.first
     val endOfDay = remember(actualToday) {
         actualToday.filterNot { it.isCanceled || it.isExtraActivity }.mapNotNull {
             ru.mesh.expressive.util.parseLessonTime(it.endTime)
@@ -145,7 +248,7 @@ fun DashboardContent(
     }
     val evening = endOfDay?.let { now.toLocalTime() >= it } == true
     val priorityLesson = actualToday.filter {
-        !it.isCanceled && it != dayBreak?.lesson && (it.isReplacement || it.isControlWork ||
+        !it.isCanceled && it != dayBreak && (it.isReplacement || it.isControlWork ||
             it.lessonFormName?.contains("контрольн", ignoreCase = true) == true) &&
             ru.mesh.expressive.util.parseLessonTime(it.endTime)?.let { end -> end > now.toLocalTime() } == true
     }.minByOrNull { it.startTime }
@@ -153,7 +256,7 @@ fun DashboardContent(
         !it.isDone && (it.rawDueDate.startsWith(today.toString()) || it.dueDate.equals("Сегодня", true))
     }
     val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(dayBreak?.lesson?.id) {
+    LaunchedEffect(dayBreak?.id) {
         if (dayBreak != null) feedState.scrollToItem(0)
     }
     val dates = remember(today) { ru.mesh.expressive.util.dashboardDates(today) }
@@ -195,8 +298,12 @@ fun DashboardContent(
             verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 2).dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
         ) {
-            if (countdown != null) {
-                item(key = "school_countdown") { MeshCountdownHero(countdown) { onOpenLessonDetails(countdown.lesson, null) } }
+            if (timerMode != null) {
+                item(key = "school_countdown") {
+                    ru.mesh.expressive.util.schoolCountdown(actualToday, clock.value.toLocalTime())?.let { remaining ->
+                        MeshCountdownHero(remaining) { onOpenLessonDetails(remaining.lesson, null) }
+                    }
+                }
             }
             if (priorityLesson != null || priorityHomework != null) {
                 item(key = "today_priority") {
@@ -301,11 +408,11 @@ fun DashboardContent(
                     }
                 }
             }
-            dashboardLayout.order.filter { it in dashboardLayout.visible }.forEach { blockId ->
+            ru.mesh.expressive.shared.AuroraFluid.focusBlocks(dashboardLayout.order,focusMode).filter { it in dashboardLayout.visible }.forEach { blockId ->
                 val blockSize = dashboardLayout.size(blockId)
                 when (blockId) {
                     "DAY" -> {
-            if (dayBreak == null) item(key = "daily_overview") {
+            if (dayBreak == null) item(key = "daily_overview") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 MeshDailyHero(
                     name = profile.firstName,
                     date = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("ru"))),
@@ -329,12 +436,12 @@ fun DashboardContent(
                         }
                     }
                 }
-            }
+             }}
                     }
                     "SUMMARY" -> {
-            item(key = "quick_summary") {
+            item(key = "quick_summary") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 val stats: @Composable (Modifier) -> Unit = { width ->
-                    MeshQuickStat("Средний балл", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", "Текущий период", ReMeshIcons.Grade, width, compact = blockSize == 0) { onNavigate(MainTab.MARKS) }
+                    MeshQuickStat("Средний балл", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", gradePeriod, ReMeshIcons.Grade, width, compact = blockSize == 0) { onSelectGradePeriod?.invoke() ?: onNavigate(MainTab.MARKS) }
                     MeshQuickStat("Домашние задания", homeworkList.count { !it.isDone }.toString(), "Не выполнено", ReMeshIcons.EditNote, width, compact = blockSize == 0) { onNavigate(MainTab.HOMEWORK) }
                 }
                 if (blockSize == 2) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -342,10 +449,31 @@ fun DashboardContent(
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     stats(Modifier.weight(1f))
                 }
-            }
+             }}
+                    }
+                    "RECENT_MARKS" -> {
+                        item(key = "recent_marks") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MeshSectionTitle("Последние оценки", "Все") { onNavigate(MainTab.MARKS) }
+                                if (recentMarks.isEmpty()) Text("Пока нет загруженных оценок", style = MaterialTheme.typography.bodyMedium)
+                                recentMarks.take(listOf(3, 5, 8)[blockSize]).forEach { (subject, mark) ->
+                                    MeshCard(Modifier.fillMaxWidth().clickable { onNavigate(MainTab.MARKS) }) {
+                                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(subject, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(mark.rawValue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge,
+                                                color = when (mark.rawValue) {
+                                                    "5" -> if (MaterialTheme.colorScheme.surface.luminance() < .4f) Color(0xFFBDF7D9) else Color(0xFF196442)
+                                                    "4" -> if (MaterialTheme.colorScheme.surface.luminance() < .4f) Color(0xFFFFD28A) else Color(0xFF835000)
+                                                    else -> MaterialTheme.colorScheme.onSurface
+                                                })
+                                        }
+                                    }
+                                }
+                            }
+                        } }
                     }
                     "SCHEDULE" -> {
-            item(key = "schedule_header") {
+            item(key = "schedule_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MeshSectionTitle("Расписание", "Вся неделя") { onNavigate(MainTab.SCHEDULE) }
                     TabRow(selectedTabIndex = if (dashboardDay == DashboardDay.TODAY) 0 else 1, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f)) {
@@ -353,35 +481,38 @@ fun DashboardContent(
                         Tab(selected = dashboardDay == DashboardDay.TOMORROW, onClick = { onSelectDashboardDay(DashboardDay.TOMORROW) }, text = { Text("Завтра") })
                     }
                 }
-            }
+             }}
             val currentSchedule = if (dashboardDay == DashboardDay.TODAY) scheduleToday else scheduleTomorrow
             if (currentSchedule.isEmpty()) {
-                item(key = "schedule_empty") {
+                item(key = "schedule_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                     ru.mesh.expressive.ui.components.ExpressiveEmptyState("Уроков нет", "На выбранный день нет занятий", ReMeshIcons.EventBusy)
-                }
+                 }}
             } else {
                 itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${dashboardDay.name}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->
-                    LessonCard(lesson = lesson, isCompact = blockSize == 0 || (blockSize == 1 && isCompactSchedule), emphasized = blockSize == 2, onClick = { origin -> onOpenLessonDetails(lesson, origin) })
+                    DashboardBlockLook(dashboardLayout.style(blockId)) {
+                        LessonCard(lesson = lesson, isCompact = blockSize == 0 || (blockSize == 1 && isCompactSchedule),
+                            emphasized = blockSize == 2, onClick = { origin -> onOpenLessonDetails(lesson, origin) })
+                    }
                 }
             }
                     }
                     "HOMEWORK" -> {
-            item(key = "homework_header") {
+            item(key = "homework_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 MeshSectionTitle(sectionTitle, "Все") { onNavigate(MainTab.HOMEWORK) }
-            }
+             }}
             if (displayedHw.isEmpty()) {
-                item(key = "homework_empty") {
+                item(key = "homework_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                     ru.mesh.expressive.ui.components.ExpressiveEmptyState("Нет заданий", if (homeworkList.isEmpty()) "Домашних заданий не найдено" else "Все задания выполнены", ReMeshIcons.CheckCircleOutline)
-                }
+                 }}
             } else {
                 itemsIndexed(items = if (blockSize == 0) displayedHw.take(1) else if (blockSize == 2) (if (hasTomorrowHw) tomorrowHw else homeworkList.filterNot { it.isDone }).take(5) else displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
-                    HomeworkCard(homework = hw, onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw.id) })
+                    DashboardBlockLook(dashboardLayout.style(blockId)) { HomeworkCard(homework = hw, onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw.id) }) }
                 }
             }
                     }
                     "SERVICES" -> {
-            item(key = "services_header") { Text("Школьные сервисы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-            item(key = "services") {
+            item(key = "services_header") { DashboardBlockLook(dashboardLayout.style(blockId)) { Text("Школьные сервисы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)  }}
+            item(key = "services") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 val stats: @Composable (Modifier) -> Unit = { width ->
                     MeshQuickStat("Москвёнок", String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub), "Баланс питания", ReMeshIcons.Restaurant, width, compact = blockSize == 0) { onNavigate(MainTab.MEALS) }
                     MeshQuickStat("Посещаемость", "Входы", "Проходы и пропуски", ReMeshIcons.CheckCircle, width, compact = blockSize == 0) { onNavigate(MainTab.ATTENDANCE) }
@@ -391,14 +522,14 @@ fun DashboardContent(
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     stats(Modifier.weight(1f))
                 }
-            }
+             }}
                     }
                     "VACATIONS" -> {
         // Каникулы и учебные периоды внизу экрана
-        item(key = "vacations_card") {
+        item(key = "vacations_card") { DashboardBlockLook(dashboardLayout.style(blockId)) {
             Spacer(modifier = Modifier.height(listOf(0.dp, 6.dp, 14.dp)[blockSize]))
             vacationsCard(blockSize)
-        }
+         }}
                     }
                     else -> Unit
                 }
@@ -510,6 +641,7 @@ private fun rememberLessonProgress(startTime: String, endTime: String): Float {
     return animatedProgress
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LessonCard(
     lesson: LessonScheduleItem,
@@ -519,6 +651,20 @@ fun LessonCard(
 ) {
     val view = LocalView.current
     var origin by remember(lesson.id) { mutableStateOf<Offset?>(null) }
+    val clipboard = LocalClipboardManager.current
+    var radialOpen by remember(lesson.id) { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    if (radialOpen && onClick != null) {
+        val actions = buildList {
+            add(RadialAction("Об уроке", ReMeshIcons.Info) { onClick(origin) })
+            add(RadialAction("Копировать урок", ReMeshIcons.ContentCopy) { clipboard.setText(AnnotatedString(listOf(lesson.subject, "${lesson.startTime}–${lesson.endTime}", lesson.room).filter{it.isNotBlank()}.joinToString(" · "))) })
+            if (lesson.teacherName.isNotBlank()) add(RadialAction("Копировать ФИО", ReMeshIcons.Person) { clipboard.setText(AnnotatedString(lesson.teacherName)) })
+            if (!lesson.homework.isNullOrBlank()) add(RadialAction("Копировать ДЗ", ReMeshIcons.Assignment) { clipboard.setText(AnnotatedString(lesson.homework.orEmpty())) })
+        }
+        RadialActionsDialog(actions, { radialOpen = false })
+    }
+    val lessonClick = if(onClick != null) Modifier.reMeshPress(interaction,.985f).combinedClickable(interactionSource=interaction,indication=null,
+        onClick={ onClick(origin) }, onLongClick={ radialOpen=true }) else Modifier
     val trackTitle = Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }
     var isOngoing by remember(lesson.id, lesson.date, lesson.startTime, lesson.endTime, lesson.isOngoing, lesson.isCanceled) {
         mutableStateOf(isLessonCurrentlyOngoing(lesson))
@@ -539,7 +685,7 @@ fun LessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(compactShape)
-                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = { onClick(origin) }) else Modifier),
+                .then(lessonClick),
             shape = compactShape,
             containerColor = compactColor
         ) {
@@ -671,7 +817,7 @@ fun LessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(meshCardShape())
-                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = { onClick(origin) }) else Modifier),
+                .then(lessonClick),
             containerColor = if (isOngoing)
                 MaterialTheme.colorScheme.primaryContainer
             else
@@ -834,16 +980,27 @@ fun LessonCard(
 }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeworkCard(
     homework: HomeworkItem,
     onClick: () -> Unit = {},
     onToggle: () -> Unit
 ) {
+    val clipboard = LocalClipboardManager.current
+    var radialOpen by remember(homework.id) { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    if(radialOpen) RadialActionsDialog(buildList {
+        add(RadialAction("Открыть", ReMeshIcons.Assignment, onClick))
+        if(homework.description.isNotBlank()) add(RadialAction("Копировать ДЗ", ReMeshIcons.ContentCopy) { clipboard.setText(AnnotatedString(homework.description)) })
+        add(RadialAction(if(homework.isDone) "Не выполнено" else "Выполнено", ReMeshIcons.Check, onToggle))
+        val deadline = homework.dueDate.ifBlank { homework.targetDate }
+        if(deadline.isNotBlank()) add(RadialAction("Копировать срок", ReMeshIcons.CalendarMonth) { clipboard.setText(AnnotatedString(deadline)) })
+    }, { radialOpen=false })
     MeshCard(
         modifier = Modifier
             .fillMaxWidth()
-            .expressiveBounceClick(onClick = onClick),
+            .reMeshPress(interaction,.98f).combinedClickable(interactionSource=interaction,indication=null,onClick=onClick,onLongClick={radialOpen=true}),
         containerColor = if (homework.isDone)
             MaterialTheme.colorScheme.surfaceContainerLowest
         else

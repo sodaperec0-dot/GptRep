@@ -51,3 +51,7 @@ POST /v1/assist поддерживает `custom_prompt` (до 2000 UTF-8 бай
 POST /v1/me принимает support_send и support_list. Сервер хранит ID, текст обращения, ответ и время. Текст ограничен 1500 символами, отправка — пятью обращениями за 24 часа для каждого аккаунта. Клиент администратора использует идентификатор нового необработанного обращения для уведомлений Android, без передачи текста в уведомление.
 
 Таблица ai_daily хранит сумму подтверждённых входящих и выходящих токенов DeepSeek по дням UTC с 3.0.10. Учитываются только запросы с полученными данными usage. Тарифы провайдера и расходы в рублях в эту сводку не входят.
+
+### Alpha 08: opt-in diary snapshots
+
+`REMESH_DIARY_SHARE=1` enables the optional friend-only snapshot API. Default is disabled. See `../../docs/CONNECT-AUDIT.md` for data minimization, scope and security limitations. Do not enable on production without a separate privacy and integration review.

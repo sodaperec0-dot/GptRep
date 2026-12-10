@@ -1,0 +1,96 @@
+scripts/visual-android-smoke.kt:2:32: error: unresolved reference: model
+import ru.mesh.expressive.data.model.*
+                               ^
+scripts/visual-android-smoke.kt:3:27: error: unresolved reference: util
+import ru.mesh.expressive.util.dashboardPeriodAverage
+                          ^
+scripts/visual-android-smoke.kt:11:22: error: unresolved reference: UiCustomization
+        val config = UiCustomization().withGlassDockPercent(p)
+                     ^
+scripts/visual-android-smoke.kt:12:16: error: unresolved reference: UiCustomization
+        expect(UiCustomization.decode(config.encode()) == config)
+               ^
+scripts/visual-android-smoke.kt:13:38: error: unresolved reference: UiOption
+        expect(abs(config.glassAlpha(UiOption.GLASS_DOCK, .65f) - p / 100f) < .00001f)
+                                     ^
+scripts/visual-android-smoke.kt:14:30: error: unresolved reference: UiOption
+        expect(config.update(UiOption.HIGH_CONTRAST, 1).glassAlpha(UiOption.GLASS_DOCK, .65f) == 1f)
+                             ^
+scripts/visual-android-smoke.kt:14:68: error: unresolved reference: UiOption
+        expect(config.update(UiOption.HIGH_CONTRAST, 1).glassAlpha(UiOption.GLASS_DOCK, .65f) == 1f)
+                                                                   ^
+scripts/visual-android-smoke.kt:15:30: error: unresolved reference: UiOption
+        expect(config.update(UiOption.GLASS_DOCK, 0).glassAlpha(UiOption.GLASS_DOCK, .65f) == .65f)
+                             ^
+scripts/visual-android-smoke.kt:15:65: error: unresolved reference: UiOption
+        expect(config.update(UiOption.GLASS_DOCK, 0).glassAlpha(UiOption.GLASS_DOCK, .65f) == .65f)
+                                                                ^
+scripts/visual-android-smoke.kt:16:30: error: unresolved reference: UiOption
+        expect(config.update(UiOption.GLASS_DOCK, 2).glassAlpha(UiOption.GLASS_DOCK, .65f) == .88f)
+                             ^
+scripts/visual-android-smoke.kt:16:65: error: unresolved reference: UiOption
+        expect(config.update(UiOption.GLASS_DOCK, 2).glassAlpha(UiOption.GLASS_DOCK, .65f) == .88f)
+                                                                ^
+scripts/visual-android-smoke.kt:19:22: error: unresolved reference: UiCustomization
+        val config = UiCustomization().withGlassBlurDp(dp)
+                     ^
+scripts/visual-android-smoke.kt:20:16: error: unresolved reference: UiCustomization
+        expect(UiCustomization.decode(config.encode()).glassBlur == dp)
+               ^
+scripts/visual-android-smoke.kt:21:30: error: unresolved reference: UiOption
+        expect(config.update(UiOption.GLASS_BLUR, 1).glassBlur == 4)
+                             ^
+scripts/visual-android-smoke.kt:23:12: error: unresolved reference: UiCustomization
+    expect(UiCustomization.decode("GLASS_DOCK_PERCENT:49,GLASS_BLUR_DP:21").encode().isEmpty())
+           ^
+scripts/visual-android-smoke.kt:24:12: error: unresolved reference: UiCustomization
+    expect(UiCustomization.decode("GLASS_DOCK:2,GLASS_BLUR:3").glassBlur == 20)
+           ^
+scripts/visual-android-smoke.kt:25:12: error: unresolved reference: UiCustomization
+    expect(UiCustomization.decode("DOCK_LABELS:3")[UiOption.DOCK_LABELS] == 3)
+           ^
+scripts/visual-android-smoke.kt:25:52: error: unresolved reference: UiOption
+    expect(UiCustomization.decode("DOCK_LABELS:3")[UiOption.DOCK_LABELS] == 3)
+                                                   ^
+scripts/visual-android-smoke.kt:26:27: error: unresolved reference: SubjectSummary
+    val subjects = listOf(SubjectSummary(marks = listOf(MarkItem(value=5,rawValue="5",date="2026-12-01T10:00:00"), MarkItem(value=2,rawValue="2",date="2026-12-03",weight=2.0), MarkItem(value=5,rawValue="5",date="2026-11-30"), MarkItem(value=5,rawValue="5",date="2026-12-02bad"))), SubjectSummary(averageMark=5.0))
+                          ^
+scripts/visual-android-smoke.kt:26:57: error: unresolved reference: MarkItem
+    val subjects = listOf(SubjectSummary(marks = listOf(MarkItem(value=5,rawValue="5",date="2026-12-01T10:00:00"), MarkItem(value=2,rawValue="2",date="2026-12-03",weight=2.0), MarkItem(value=5,rawValue="5",date="2026-11-30"), MarkItem(value=5,rawValue="5",date="2026-12-02bad"))), SubjectSummary(averageMark=5.0))
+                                                        ^
+scripts/visual-android-smoke.kt:26:116: error: unresolved reference: MarkItem
+    val subjects = listOf(SubjectSummary(marks = listOf(MarkItem(value=5,rawValue="5",date="2026-12-01T10:00:00"), MarkItem(value=2,rawValue="2",date="2026-12-03",weight=2.0), MarkItem(value=5,rawValue="5",date="2026-11-30"), MarkItem(value=5,rawValue="5",date="2026-12-02bad"))), SubjectSummary(averageMark=5.0))
+                                                                                                                   ^
+scripts/visual-android-smoke.kt:26:177: error: unresolved reference: MarkItem
+    val subjects = listOf(SubjectSummary(marks = listOf(MarkItem(value=5,rawValue="5",date="2026-12-01T10:00:00"), MarkItem(value=2,rawValue="2",date="2026-12-03",weight=2.0), MarkItem(value=5,rawValue="5",date="2026-11-30"), MarkItem(value=5,rawValue="5",date="2026-12-02bad"))), SubjectSummary(averageMark=5.0))
+                                                                                                                                                                                ^
+scripts/visual-android-smoke.kt:26:227: error: unresolved reference: MarkItem
+    val subjects = listOf(SubjectSummary(marks = listOf(MarkItem(value=5,rawValue="5",date="2026-12-01T10:00:00"), MarkItem(value=2,rawValue="2",date="2026-12-03",weight=2.0), MarkItem(value=5,rawValue="5",date="2026-11-30"), MarkItem(value=5,rawValue="5",date="2026-12-02bad"))), SubjectSummary(averageMark=5.0))
+                                                                                                                                                                                                                                  ^
+scripts/visual-android-smoke.kt:26:282: error: unresolved reference: SubjectSummary
+    val subjects = listOf(SubjectSummary(marks = listOf(MarkItem(value=5,rawValue="5",date="2026-12-01T10:00:00"), MarkItem(value=2,rawValue="2",date="2026-12-03",weight=2.0), MarkItem(value=5,rawValue="5",date="2026-11-30"), MarkItem(value=5,rawValue="5",date="2026-12-02bad"))), SubjectSummary(averageMark=5.0))
+                                                                                                                                                                                                                                                                                         ^
+scripts/visual-android-smoke.kt:28:12: error: unresolved reference: dashboardPeriodAverage
+    expect(dashboardPeriodAverage(subjects, from, until, true) == 3.0)
+           ^
+scripts/visual-android-smoke.kt:29:12: error: unresolved reference: dashboardPeriodAverage
+    expect(dashboardPeriodAverage(subjects, from, until, false) == 3.5)
+           ^
+scripts/visual-android-smoke.kt:30:12: error: unresolved reference: dashboardPeriodAverage
+    expect(dashboardPeriodAverage(subjects, until, from, false) == null)
+           ^
+scripts/visual-android-smoke.kt:31:12: error: unresolved reference: dashboardPeriodAverage
+    expect(dashboardPeriodAverage(emptyList(), from, until, true) == null)
+           ^
+scripts/visual-android-smoke.kt:32:12: error: unresolved reference: dashboardPeriodAverage
+    expect(dashboardPeriodAverage(subjects, from, from, true) == 5.0)
+           ^
+scripts/visual-android-smoke.kt:33:12: error: unresolved reference: dashboardPeriodAverage
+    expect(dashboardPeriodAverage(listOf(SubjectSummary(marks=listOf(MarkItem(value=4,rawValue="4",date="2026-12-03")))), from, until, true) == 4.0)
+           ^
+scripts/visual-android-smoke.kt:33:42: error: unresolved reference: SubjectSummary
+    expect(dashboardPeriodAverage(listOf(SubjectSummary(marks=listOf(MarkItem(value=4,rawValue="4",date="2026-12-03")))), from, until, true) == 4.0)
+                                         ^
+scripts/visual-android-smoke.kt:33:70: error: unresolved reference: MarkItem
+    expect(dashboardPeriodAverage(listOf(SubjectSummary(marks=listOf(MarkItem(value=4,rawValue="4",date="2026-12-03")))), from, until, true) == 4.0)
+                                                                     ^

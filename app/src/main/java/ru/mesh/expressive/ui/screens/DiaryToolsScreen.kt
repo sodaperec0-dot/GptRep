@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.MeshScrollableTabs
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,7 +36,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private enum class DiaryKind(val label: String) {
-    LESSON("Уроки"), HOMEWORK("Задания"), MARK("Оценки"), FILE("Файлы")
+    LESSON("Уроки"), HOMEWORK("Задания"), MARK("Оценки"), FILE("Файлы"), NOTES("Заметки"), SETTINGS("Настройки"), CLUB("Кружки"), NAVIGATION("Разделы")
 }
 
 private data class DiaryHit(
@@ -55,7 +57,7 @@ internal fun DiaryToolsScreen(viewModel: MeshMainViewModel) {
     val pages = listOf("Поиск", "Завтра", "Отметки", "Разборы")
     val pageState = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        ScrollableTabRow(selectedTabIndex = page, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
+        MeshScrollableTabs(page, Modifier.padding(horizontal = 12.dp)) {
             pages.forEachIndexed { index, label ->
                 Tab(selected = page == index, onClick = { viewModel.diaryToolPage.value = index }, text = { Text(label) })
             }
@@ -70,7 +72,7 @@ internal fun DiaryToolsScreen(viewModel: MeshMainViewModel) {
 }
 
 @Composable
-private fun DiarySearch(viewModel: MeshMainViewModel) {
+internal fun DiarySearch(viewModel: MeshMainViewModel) {
     val focus = LocalFocusManager.current
     val context = LocalContext.current
     val schedule by viewModel.weekSchedule.collectAsState()
@@ -83,18 +85,55 @@ private fun DiarySearch(viewModel: MeshMainViewModel) {
     var filters by rememberSaveable { mutableStateOf(false) }
     var subjectFilter by rememberSaveable { mutableStateOf("") }
     var dateFilter by rememberSaveable { mutableStateOf("") }
+    var untilFilter by rememberSaveable { mutableStateOf("") }
+    val revision by viewModel.studyNotesRevision.collectAsState()
+    val profile by viewModel.studentProfile.collectAsState()
+    val notes = remember(revision, profile.id) { viewModel.sessionManager.studyNotes }
 
-    val index = remember(schedule, today, tomorrow, subjects, homework, context) {
+    val index = remember(schedule, today, tomorrow, subjects, homework, context, notes) {
         buildList {
+            val nav = listOf(
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.DASHBOARD, "Главная", "Карточки, виджеты, ближайший урок"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.SCHEDULE, "Расписание", "Календарь, уроки, пары, преподаватели"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.HOMEWORK, "Домашние задания", "ДЗ, ЦДЗ, сроки и выполнение"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.MARKS, "Оценки", "Успеваемость, средний балл, периоды"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.SETTINGS, "Настройки", "UI Studio, оформление, обои, темы, Liquid Glass, Motion Studio, подписки"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.MEALS, "Питание", "Москвёнок, баланс"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.ATTENDANCE, "Посещаемость", "Пропуски и отсутствия"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.CLASSMATES, "Мой класс", "Одноклассники"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.RATING, "Рейтинг", "Успеваемость и рейтинг"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.GIFTS, "Подарки", "Звёзды и достижения"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.PORTFOLIO, "Портфолио", "Достижения и экзамены"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.NOTES, "Заметки", "Напоминания личные отметки"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.TOMORROW, "Завтра", "Следующий учебный день"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.EXAMS, "Экзамены", "ОГЭ ЕГЭ")
+            )
+            nav.forEach { (tab,title,keywords) -> add(DiaryHit(DiaryKind.NAVIGATION,title,"","",keywords,{viewModel.selectTab(tab)})) }
+            StudioSection.entries.forEach { section ->
+                val extra = when(section) {
+                    StudioSection.Motion -> "Radial Actions Reactive Glass Aurora Island снегопад Particle Studio метель"
+                    StudioSection.Background -> "обои космос Space Flow фотография видео"
+                    StudioSection.Glass -> "стекло прозрачность размытие"
+                    else -> ""
+                }
+                add(DiaryHit(DiaryKind.SETTINGS,section.title,"","", "${section.detail} $extra",{viewModel.searchStudioSection.value = section}))
+            }
+            listOf("Безопасность" to "Восстановление ReMesh ID", "Подписки" to "PRO ULTRA AI").forEach { (title,words) ->
+                add(DiaryHit(DiaryKind.SETTINGS,title,"","",words,{viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.SETTINGS)}))
+            }
+            notes.forEach { note ->
+                val day = note.target.lessonDate ?: note.remindAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() }.orEmpty()
+                add(DiaryHit(DiaryKind.NOTES,note.target.subject,note.target.subject,day,note.text,{viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.NOTES)}))
+            }
             val lessons = (schedule.values.flatten() + today + tomorrow)
                 .distinctBy { listOf(it.id, it.date, it.lessonNumber, it.subject) }
             lessons.forEach { lesson ->
                 val date = lesson.date.substringBefore('T')
                 val open = { viewModel.openLessonDetails(lesson) }
                 val description = listOfNotNull(lesson.topic, lesson.homework, lesson.lessonFormName,
-                    "Контрольная работа".takeIf { lesson.isControlWork }, lesson.room, lesson.teacherName)
+                    "Контрольная работа".takeIf { lesson.isControlWork }, lesson.room, lesson.teacherName, lesson.teacherSpecialty)
                     .filter(String::isNotBlank).joinToString(" · ")
-                add(DiaryHit(DiaryKind.LESSON, lesson.subject, lesson.subject, date, description, open))
+                add(DiaryHit(if (lesson.isExtraActivity) DiaryKind.CLUB else DiaryKind.LESSON, lesson.subject, lesson.subject, date, description, open))
                 lesson.fileMaterials.forEach { file ->
                     val url = file.url
                     add(DiaryHit(DiaryKind.FILE, file.title, lesson.subject, date, file.typeName,
@@ -119,15 +158,15 @@ private fun DiarySearch(viewModel: MeshMainViewModel) {
             }
         }.sortedByDescending { it.date }
     }
-    val results = remember(index, query, kind, subjectFilter, dateFilter) {
+    val results = remember(index, query, kind, subjectFilter, dateFilter, untilFilter) {
         index.filter { hit ->
             (kind == null || hit.kind == kind) &&
                 (query.isBlank() || diarySearchMatches(query, "${hit.title} ${hit.subject} ${hit.description} ${hit.date}")) &&
                 (subjectFilter.isBlank() || diarySearchMatches(subjectFilter, hit.subject)) &&
-                (dateFilter.isBlank() || hit.date.startsWith(dateFilter.trim()))
-        }
+                ru.mesh.expressive.shared.matchesDiaryDate(hit.date, dateFilter, untilFilter)
+        }.sortedBy { if (it.kind == DiaryKind.NAVIGATION) 0 else 1 }
     }
-    val active = query.isNotBlank() || kind != null || subjectFilter.isNotBlank() || dateFilter.isNotBlank()
+    val active = query.isNotBlank() || kind != null || subjectFilter.isNotBlank() || dateFilter.isNotBlank() || untilFilter.isNotBlank()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
@@ -135,7 +174,7 @@ private fun DiarySearch(viewModel: MeshMainViewModel) {
     ) {
         item {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                label = { Text("Поиск по дневнику") }, placeholder = { Text("Предмет, тема или название файла") },
+                label = { Text("Aurora Search") }, placeholder = { Text("Раздел, предмет, тема или файл") },
                 singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
         }
@@ -164,14 +203,16 @@ private fun DiarySearch(viewModel: MeshMainViewModel) {
                     OutlinedTextField(subjectFilter, { subjectFilter = it }, Modifier.fillMaxWidth(),
                         label = { Text("Предмет") }, singleLine = true)
                     OutlinedTextField(dateFilter, { dateFilter = it }, Modifier.fillMaxWidth(),
-                        label = { Text("Дата или месяц, ГГГГ-ММ-ДД") }, singleLine = true)
+                        label = { Text("С даты, ГГГГ-ММ-ДД или ГГГГ-ММ") }, singleLine = true)
+                    OutlinedTextField(untilFilter, { untilFilter = it }, Modifier.fillMaxWidth(), label = { Text("По дату (включительно)") }, singleLine = true)
+                    MeshTextButton(onClick = { kind = null; subjectFilter = ""; dateFilter = ""; untilFilter = "" }) { Text("Сбросить фильтры") }
                 }
             }
         }
         if (!active || results.isEmpty()) {
             item {
                 Text(if (active) "В загруженных данных ничего не найдено"
-                    else "Поиск работает по данным, уже загруженным в дневник.", style = MaterialTheme.typography.bodyMedium)
+                    else "Поиск по разделам ReMesh и уже загруженным данным дневника.", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
             item { Text("Найдено: ${results.size}", style = MaterialTheme.typography.labelLarge) }

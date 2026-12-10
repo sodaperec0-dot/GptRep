@@ -64,6 +64,11 @@ internal class StableSocial(private val session: SessionManager, localTest: Bool
             request("social", body.put("action", action), token)
         }
 
+    suspend fun media(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        val token = credential() ?: throw SocialRequestError(403, "")
+        request("social-media", body, token)
+    }
+
     private fun request(path: String, data: JSONObject, token: String?): JSONObject {
         val builder = Request.Builder().url("$origin/v1/$path").post(data.toString().toRequestBody(json))
         if (local) builder.header("Connection", "close")

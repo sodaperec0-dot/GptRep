@@ -1,9 +1,13 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
-    android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_lesson_background" android:gravity="center_vertical" android:padding="12dp">
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_lesson_background">
+    <ImageView android:id="@+id/widget_art" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <LinearLayout android:id="@+id/widget_content" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:padding="12dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-        <ImageView android:layout_width="19dp" android:layout_height="19dp" android:layout_marginEnd="7dp" android:src="@drawable/ic_remesh_notification" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/widget_icon" android:layout_width="19dp" android:layout_height="19dp" android:layout_marginEnd="7dp" android:src="@drawable/ic_remesh_notification" android:importantForAccessibility="no" />
         <TextView android:id="@+id/widget_label" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="#BCF5DD" android:textSize="12sp" android:maxLines="1" />
     </LinearLayout>
@@ -13,3 +17,4 @@
     <TextView android:id="@+id/widget_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="#E7F3ED" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" />
 </LinearLayout>
+</FrameLayout>

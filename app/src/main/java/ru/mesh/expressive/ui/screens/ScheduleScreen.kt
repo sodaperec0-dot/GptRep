@@ -11,6 +11,15 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import ru.mesh.expressive.ui.components.RadialAction
+import ru.mesh.expressive.ui.components.RadialActionsDialog
+import ru.mesh.expressive.ui.components.reMeshPress
+import ru.mesh.expressive.shared.AuroraPrism
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import ru.mesh.expressive.ui.components.onScreenPosition
 import ru.mesh.expressive.util.inProgressAt
@@ -55,16 +65,16 @@ import ru.mesh.expressive.ui.components.expressiveBounceClick
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun ScheduleScreen(viewModel: MeshMainViewModel) {
+fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
     val haptic = LocalHapticFeedback.current
     val weekSchedule by viewModel.weekSchedule.collectAsState()
     val scheduleToday by viewModel.scheduleToday.collectAsState()
     val scheduleTomorrow by viewModel.scheduleTomorrow.collectAsState()
     val scheduleTimeline by viewModel.scheduleTimeline.collectAsState()
-    val now by produceState(initialValue = java.time.LocalDateTime.now()) {
-        while (true) {
+    val now by produceState(initialValue = java.time.LocalDateTime.now(), active) {
+        while (active) {
             value = java.time.LocalDateTime.now()
             kotlinx.coroutines.delay(20_000)
         }
@@ -75,6 +85,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
     val scheduleMode = if (preferredMode > 0) preferredMode - 1 else if (scheduleTimeline) 0 else 1
     val setScheduleMode: (Int) -> Unit = { viewModel.setUiCustomization(options.update(UiOption.SCHEDULE_VIEW, it + 1)) }
     val listState = rememberLazyListState()
+    var dayHeaderHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val hideExtraActivities by viewModel.hideExtraActivities.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -90,10 +101,10 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
     val sdf = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()) }
     val todayCal = java.util.Calendar.getInstance()
     val todayDow = todayCal.get(java.util.Calendar.DAY_OF_WEEK)
-    val todayDateStr = remember { sdf.format(todayCal.time) }
+    val todayDateStr = now.toLocalDate().toString()
 
     val isSunday = todayDow == java.util.Calendar.SUNDAY
-    val isNextWeekAuto = remember(isSunday, weekSchedule) {
+    val isNextWeekAuto = remember(todayDateStr, weekSchedule) {
         if (isSunday) {
             true
         } else if (todayDow == java.util.Calendar.SATURDAY) {
@@ -106,7 +117,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
 
     var weekOffset by rememberSaveable { mutableIntStateOf(if (isNextWeekAuto) 1 else 0) }
 
-    val weekDays = remember(weekOffset) {
+    val weekDays = remember(weekOffset, todayDateStr) {
         val cal = java.util.Calendar.getInstance()
         val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
         // Точный математический сдвиг до понедельника текущей недели
@@ -134,7 +145,8 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
     }
 
     // Автоматическая подгрузка расписания уроков для выбранной недели, если данных еще нет в кэше
-    LaunchedEffect(weekOffset) {
+    LaunchedEffect(weekOffset, todayDateStr, active) {
+        if (!active) return@LaunchedEffect
         val firstDate = weekDays.firstOrNull()?.dateStr ?: return@LaunchedEffect
         val lastDate = weekDays.lastOrNull()?.dateStr ?: return@LaunchedEffect
         val isAlreadyCached = weekDays.all { weekSchedule.containsKey(it.dateStr) }
@@ -175,7 +187,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
         weekDays.map { it.dateStr }
     }
 
-    val todayDayOfWeekIndex = remember {
+    val todayDayOfWeekIndex = remember(todayDateStr) {
         val cal = java.util.Calendar.getInstance()
         val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
         when (dow) {
@@ -189,7 +201,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
         }
     }
 
-    val defaultSelectedDayIndex = remember(weekOffset, scheduleToday, isSunday) {
+    val defaultSelectedDayIndex = remember(weekOffset, scheduleToday, isSunday, todayDayOfWeekIndex) {
         if (isSunday) {
             0 // В воскресенье всегда выбираем понедельник
         } else if (weekOffset == 0) {
@@ -206,6 +218,10 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
 
     var selectedDayIndex by rememberSaveable { mutableIntStateOf(defaultSelectedDayIndex) }
     var userManuallySelectedDay by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(todayDateStr, isNextWeekAuto) {
+        if (!userManuallySelectedDay) weekOffset = if (isNextWeekAuto) 1 else 0
+    }
 
     LaunchedEffect(defaultSelectedDayIndex) {
         if (!userManuallySelectedDay) {
@@ -317,9 +333,13 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                 compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: java.time.LocalTime.MAX }.thenBy { it.lessonNumber }
             ) else visibleLessons
 
-            item(key = "selected_day_summary") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Уроки на выбранный день", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            stickyHeader(key = "selected_day_summary") {
+                Surface(Modifier.fillMaxWidth().onSizeChanged { dayHeaderHeight = it.height }, shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))) {
+                Column(Modifier.padding(horizontal=12.dp, vertical=8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    val selected = weekDays.getOrNull(selectedDayIndex)
+                    Text(selected?.let { "${it.dayName}, ${it.dayNumber} · Уроки" } ?: "Уроки на выбранный день", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val canceled = lessons.count { it.isCanceled }
                     val dailyTotal = if (lessons.isEmpty()) "Нет занятий" else "Уроков: ${lessons.size - canceled}"
                     val endTime = lessons.filterNot { it.isCanceled }.mapNotNull { parseLessonTime(it.endTime) }.maxOrNull()
@@ -329,8 +349,9 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                     val count = lessons.count { it.isReplacement && !it.isCanceled }
                     if (count > 0) TextButton(onClick = {
                         val first = lessons.indexOfFirst { it.isReplacement && !it.isCanceled }
-                        scope.launch { listState.animateScrollToItem(first + 2) }
+                        scope.launch { listState.animateScrollToItem(first + 2, scrollOffset = -dayHeaderHeight) }
                     }) { Text("Замен: $count", color = MaterialTheme.colorScheme.primary) }
+                }
                 }
             }
             if (lessons.isEmpty()) {
@@ -352,7 +373,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel) {
                     val open: (Offset?) -> Unit = { viewModel.openLessonDetails(lesson, it) }
                     Box(Modifier.reMeshEntrance(selectedDateStr, index.coerceAtMost(3) * 30)) {
                         if (scheduleMode == 0) {
-                            ScheduleTimelineRow(displayed, lessons.getOrNull(index - 1), isCompactSchedule, open)
+                            ScheduleTimelineRow(displayed, lessons.getOrNull(index - 1), isCompactSchedule, now.toLocalTime(), open)
                         } else {
                             DetailedLessonCard(displayed, preferredMode > 0 || isCompactSchedule, open)
                         }
@@ -377,6 +398,7 @@ private fun ScheduleTimelineRow(
     lesson: LessonScheduleItem,
     previous: LessonScheduleItem?,
     compact: Boolean,
+    now: java.time.LocalTime,
     onClick: (Offset?) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -410,12 +432,20 @@ private fun ScheduleTimelineRow(
             }
             if (lesson.isOngoing) {
                 Text("Идёт сейчас", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                val end = parseLessonTime(lesson.endTime)
+                if (start != null && end != null && start < end && now >= start && now < end) {
+                    val total = java.time.Duration.between(start,end).seconds
+                    val remaining = java.time.Duration.between(now,end).seconds
+                    LinearProgressIndicator(progress = { AuroraPrism.elapsedFraction(remaining,total) },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape))
+                }
             }
             DetailedLessonCard(lesson, compact, onClick, showTime = false)
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DetailedLessonCard(
     lesson: LessonScheduleItem,
@@ -426,6 +456,20 @@ fun DetailedLessonCard(
     val view = LocalView.current
     var origin by remember(lesson.id) { mutableStateOf<Offset?>(null) }
     val trackTitle = Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }
+    val clipboard = LocalClipboardManager.current
+    var radialOpen by remember(lesson.id) { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    if (radialOpen && onClick != null) {
+        val actions = buildList {
+            add(RadialAction("Об уроке", ReMeshIcons.Info) { onClick(origin) })
+            add(RadialAction("Копировать урок", ReMeshIcons.ContentCopy) { clipboard.setText(AnnotatedString(listOf(lesson.subject, "${lesson.startTime}–${lesson.endTime}", lesson.room).filter { it.isNotBlank() }.joinToString(" · "))) })
+            if (lesson.teacherName.isNotBlank()) add(RadialAction("Копировать ФИО", ReMeshIcons.Person) { clipboard.setText(AnnotatedString(lesson.teacherName)) })
+            if (!lesson.homework.isNullOrBlank()) add(RadialAction("Копировать ДЗ", ReMeshIcons.Assignment) { clipboard.setText(AnnotatedString(lesson.homework.orEmpty())) })
+        }
+        RadialActionsDialog(actions, { radialOpen = false })
+    }
+    val lessonClick = if (onClick != null) Modifier.reMeshPress(interaction, .985f).combinedClickable(
+        interactionSource=interaction, indication=null, onClick={ onClick(origin) }, onLongClick={ radialOpen=true }) else Modifier
     val location = lesson.roomLabel().takeUnless { lesson.room.isBlank() || lesson.room == "—" }
     val timeAndRoom = listOfNotNull(
         "${lesson.startTime}–${lesson.endTime}".takeIf { showTime && lesson.startTime.isNotBlank() },
@@ -441,11 +485,11 @@ fun DetailedLessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(compactShape)
-                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = { onClick(origin) }) else Modifier),
+                .then(lessonClick),
             shape = compactShape,
             containerColor = compactColor
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -501,7 +545,7 @@ fun DetailedLessonCard(
                             color = if (isPt) ScoreOrangeContainer else MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Text(
-                                text = markText,
+                                text = markText + ru.mesh.expressive.shared.gradeWeightSuperscript(lesson.markWeight),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium,
@@ -525,12 +569,12 @@ fun DetailedLessonCard(
             }
         }
     } else {
-        // Standard detailed view: room moved to time line, teacher removed
+        // Full teacher information is available in the lesson detail pane.
         MeshCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(meshCardShape())
-                .then(if (onClick != null) Modifier.expressiveBounceClick(scaleDown = 0.985f, onClick = { onClick(origin) }) else Modifier),
+                .then(lessonClick),
             containerColor = if (lesson.isOngoing)
                 MaterialTheme.colorScheme.primaryContainer
             else
@@ -581,7 +625,7 @@ fun DetailedLessonCard(
                             color = if (isPt) ScoreOrangeContainer else MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Text(
-                                text = "$prefix$markText${if (lesson.markWeight > 1.0) " (вес ${lesson.markWeight.toInt()})" else ""}",
+                                text = "$prefix$markText${ru.mesh.expressive.shared.gradeWeightSuperscript(lesson.markWeight)}",
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,

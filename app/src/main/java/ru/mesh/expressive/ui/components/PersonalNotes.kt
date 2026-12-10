@@ -51,16 +51,49 @@ internal fun PersonalNotesList(viewModel: MeshMainViewModel) {
     val notes = notesFor(viewModel)
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = notes.firstOrNull { it.target.key == editing }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    val week by viewModel.weekSchedule.collectAsState()
+    val today by viewModel.scheduleToday.collectAsState()
+    val tomorrow by viewModel.scheduleTomorrow.collectAsState()
+    val context = LocalContext.current
+    var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    val lessons = remember(week, today, tomorrow, date) {
+        (week.values.flatten() + today + tomorrow).filter { !it.isCanceled && it.date.substringBefore('T') == date }
+            .distinctBy { listOf(it.id, it.subject, it.startTime, it.lessonNumber) }.sortedBy { it.startTime }
+    }
+    LaunchedEffect(creating, date) { if (creating && viewModel.isLoggedIn) viewModel.loadScheduleForDates(date, date) }
+    var chosenLesson by remember(date) { mutableStateOf<ru.mesh.expressive.data.model.LessonScheduleItem?>(null) }
+    var newTarget by remember { mutableStateOf<PersonalNoteTarget?>(null) }
+    var initialReminder by remember { mutableStateOf<Long?>(null) }
+    if (creating) AlertDialog(onDismissRequest = { creating = false }, title = { Text("Новая заметка") }, text = {
+        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+            MeshTextButton(onClick = {
+                val d = LocalDate.parse(date)
+                android.app.DatePickerDialog(context, { _, y, m, day -> date = LocalDate.of(y,m+1,day).toString() }, d.year,d.monthValue-1,d.dayOfMonth).show()
+            }) { Text("Дата: $date") }
+            FilterChip(selected = chosenLesson == null, onClick = { chosenLesson = null }, label = { Text("Без урока") })
+            lessons.forEach { lesson -> FilterChip(selected = chosenLesson == lesson, onClick = { chosenLesson = lesson }, label = { Text("${lesson.startTime} · ${lesson.subject}") }) }
+            if (lessons.isEmpty()) Text("На выбранную дату нет загруженных уроков. Можно создать обычную заметку.")
+        }
+    }, confirmButton = { MeshTextButton(onClick = {
+        val lesson = chosenLesson
+        newTarget = PersonalNoteTarget("manual:${java.util.UUID.randomUUID()}", lesson?.subject ?: "Заметка · $date", lesson?.subjectId ?: 0L, date, lesson?.id, lesson?.startTime)
+        val time = lesson?.let { ru.mesh.expressive.util.parseLessonTime(it.startTime) } ?: java.time.LocalTime.of(8,0)
+        initialReminder = LocalDate.parse(date).atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli().takeIf { it > System.currentTimeMillis() }
+        creating = false
+    }) { Text("Продолжить") } }, dismissButton = { MeshTextButton(onClick = { creating = false }) { Text("Отмена") } })
+    newTarget?.let { target -> PersonalNoteEditor(viewModel, target, null, initialReminder = initialReminder) { newTarget = null } }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item { MeshButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) { Text("Новая заметка") } }
         if (notes.isEmpty()) {
-            item { Text("Откройте оценку или задание, чтобы добавить личную отметку.") }
+            item { Text("Создайте заметку или добавьте личную отметку к оценке или заданию.") }
         }
         items(notes, key = { it.target.key }) { note ->
-            val details = listOfNotNull(note.text.takeIf(String::isNotBlank), note.remindAt?.let {
+            val details = listOfNotNull(note.target.lessonDate, note.target.lessonStart, note.text.takeIf(String::isNotBlank), note.remindAt?.let {
                 "Напоминание ${formatReminder(it)}"
             }).joinToString(" · ")
             DiaryResultCard("${note.target.subject} · ${note.kind.label}", details) { editing = note.target.key }
@@ -74,17 +107,19 @@ private fun PersonalNoteEditor(
     viewModel: MeshMainViewModel,
     target: PersonalNoteTarget,
     existing: PersonalStudyNote?,
+    initialReminder: Long? = null,
     close: () -> Unit
 ) {
     val session = viewModel.sessionManager
+    val noteScope = remember(target.key) { session.vipHistoryScope }
     val context = LocalContext.current
     val schedule by viewModel.weekSchedule.collectAsState()
     val today by viewModel.scheduleToday.collectAsState()
     val tomorrow by viewModel.scheduleTomorrow.collectAsState()
     val zone = ZoneId.systemDefault()
-    var kind by rememberSaveable(target.key) { mutableStateOf(existing?.kind ?: PersonalNoteKind.RETAKE) }
+    var kind by rememberSaveable(target.key) { mutableStateOf(existing?.kind ?: if (target.key.startsWith("manual:")) PersonalNoteKind.REMINDER else PersonalNoteKind.RETAKE) }
     var text by rememberSaveable(target.key) { mutableStateOf(existing?.text.orEmpty()) }
-    var remindAt by rememberSaveable(target.key) { mutableStateOf(existing?.remindAt) }
+    var remindAt by rememberSaveable(target.key) { mutableStateOf(existing?.remindAt ?: initialReminder) }
     var followNextLesson by rememberSaveable(target.key) { mutableStateOf(existing?.followNextLesson == true) }
     val nextLesson = remember(schedule, today, tomorrow, target) {
         ru.mesh.expressive.util.nextStudyReminder(target, schedule.values.flatten() + today + tomorrow, zone = zone)
@@ -96,7 +131,7 @@ private fun PersonalNoteEditor(
     fun update(note: PersonalStudyNote?) {
         // Read the current list so a completed notification cannot be overwritten by a stale screen.
         val latest = session.studyNotes
-        session.studyNotes = latest.filterNot { it.target.key == target.key } + listOfNotNull(note)
+        if (!session.updateStudyNotesForScope(noteScope, latest.filterNot { it.target.key == target.key } + listOfNotNull(note))) { close(); return }
         viewModel.studyNotesRevision.value++
         StudyReminderJob.schedule(context, session)
         if (note?.remindAt != null && !MarksNotificationManager.hasNotificationPermission(context) &&
@@ -125,20 +160,21 @@ private fun PersonalNoteEditor(
                     remindAt = LocalDate.now().plusDays(1).atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
                 }) { Text("Завтра в 08:00") }
                 MeshTextButton(onClick = {
-                    val initial = java.time.LocalDateTime.now().plusMinutes(1)
-                    android.app.TimePickerDialog(context, { _, hour, minute ->
-                        val now = java.time.LocalDateTime.now()
-                        val candidate = now.toLocalDate().atTime(hour, minute)
-                        val chosen = if (candidate.isAfter(now)) candidate else candidate.plusDays(1)
-                        remindAt = chosen.atZone(zone).toInstant().toEpochMilli()
-                        followNextLesson = false
-                    }, initial.hour, initial.minute, true).show()
-                }) { Text("Выбрать время") }
+                    val initial = remindAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime() } ?: java.time.LocalDateTime.now().plusMinutes(1)
+                    android.app.DatePickerDialog(context, { _, y, m, d ->
+                        val day = LocalDate.of(y, m + 1, d)
+                        android.app.TimePickerDialog(context, { _, hour, minute ->
+                            remindAt = day.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+                            followNextLesson = false
+                        }, initial.hour, initial.minute, true).show()
+                    }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                }) { Text("Выбрать дату и время") }
+                if (remindAt?.let { it <= System.currentTimeMillis() } == true && remindAt != existing?.remindAt) Text("Выберите будущее время", color = MaterialTheme.colorScheme.error)
                 if (remindAt != null || followNextLesson) MeshTextButton(onClick = { remindAt = null; followNextLesson = false }) { Text("Отключить напоминание") }
             }
         },
         confirmButton = {
-            MeshTextButton(onClick = {
+            MeshTextButton(enabled = (text.isNotBlank() || !target.key.startsWith("manual:")) && (remindAt == null || remindAt == existing?.remindAt || remindAt!! > System.currentTimeMillis()), onClick = {
                 val latest = session.studyNotes.firstOrNull { it.target.key == target.key }
                 update(PersonalStudyNote(target, kind, text.trim(), remindAt,
                     notified = latest?.remindAt == remindAt && latest?.notified == true,

@@ -60,6 +60,7 @@ NFT_SKINS = (
 
 ALL_GIFTS = NEW_GIFTS + NFT_SKINS + GIFTS
 NFT_KEYS = {row[0] for row in NFT_SKINS}
+MAX_PRICE = 100000
 
 
 def enabled():
@@ -94,8 +95,9 @@ def ensure_market(db):
         issued INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)""")
     if "art" not in {row[1] for row in db.execute("PRAGMA table_info(test_gift_catalog)")}:
         db.execute("ALTER TABLE test_gift_catalog ADD COLUMN art TEXT")
-    db.executemany("""INSERT INTO test_gift_catalog(sku,title,collection,rarity,price,edition)
-        VALUES(?,?,?,?,?,?) ON CONFLICT(sku) DO NOTHING""", ALL_GIFTS)
+    db.executemany("""INSERT INTO test_gift_catalog(sku,title,collection,rarity,price,edition,active)
+        VALUES(?,?,?,?,?,?,?) ON CONFLICT(sku) DO NOTHING""",
+        [(*gift, int(gift not in GIFTS)) for gift in ALL_GIFTS])
     db.execute("""CREATE TABLE IF NOT EXISTS test_gift_items (
         id INTEGER PRIMARY KEY, sku TEXT NOT NULL, serial INTEGER NOT NULL, price INTEGER NOT NULL,
         buyer TEXT NOT NULL, order_key TEXT NOT NULL, owner TEXT NOT NULL, recipient TEXT,
@@ -213,7 +215,7 @@ def action(db, identity, data):
         return 200, {"item": prior[1], "duplicate": True}
     if name == "market_buy":
         expected_price = data.get("price")
-        if type(expected_price) is not int or not 1 <= expected_price <= 10000:
+        if type(expected_price) is not int or not 1 <= expected_price <= MAX_PRICE:
             return 400, {"error": "invalid_price"}
         offer = db.execute("SELECT price,edition,issued FROM test_gift_catalog WHERE sku=? AND active=1",
                            (subject,)).fetchone()

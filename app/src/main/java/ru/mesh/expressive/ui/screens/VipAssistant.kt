@@ -408,6 +408,15 @@ private fun VipAssistantContent(session: SessionManager, profileScope: String?, 
                             DropdownMenuItem(text={Text("Закрыть чат")},onClick={generation?.cancel();dismiss()})
                         }
                     }
+                    if (busy && pending != null && ru.mesh.expressive.ui.theme.LocalUiCustomization.current[ru.mesh.expressive.ui.theme.UiOption.AURORA_ISLAND] == 0) {
+                        Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=MaterialTheme.shapes.extraLarge,color=colors.inverseSurface,contentColor=colors.inverseOnSurface) {
+                            Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Icon(ReMeshIcons.Star,null,Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+                                Text("ReMesh AI · Ожидаем ответ",Modifier.weight(1f),style=MaterialTheme.typography.labelLarge)
+                                TextButton({ generation?.cancel() }, colors=ButtonDefaults.textButtonColors(contentColor=colors.inverseOnSurface)) { Text("Отмена") }
+                            }
+                        }
+                    }
                     if(storageWarning) Text("История может не сохраниться: хранилище недоступно.",color=colors.error,modifier=Modifier.padding(12.dp))
                     if(error.isNotBlank()) Text(error,color=colors.error,modifier=Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall)
                     if(settingsOpen) {

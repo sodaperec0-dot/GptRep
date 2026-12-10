@@ -164,6 +164,7 @@ object MarksNotificationManager {
             val allowedValues = sessionManager.marksNotifyValues
             val showDetails = sessionManager.marksNotifyShowDetails
             val eventsToShow = mutableListOf<Triple<String, String, String>>()
+            var latestIslandMark: String? = null
 
             for (el in arr) {
                 if (!el.isJsonObject) continue
@@ -199,6 +200,7 @@ object MarksNotificationManager {
                             eventsToShow.add(Triple(CHANNEL_ALERTS, "$subject: точка $newValStr", "Выставлена точка$detailLine"))
                         } else if (!isPt && sessionManager.marksNotifyNew) {
                             eventsToShow.add(Triple(CHANNEL_UPDATES, "$subject: оценка $newValStr", "Новая оценка$detailLine"))
+                            if (numericVal != null && numericVal in 2..5 && latestIslandMark == null) latestIslandMark = "$subject · $newValStr"
                         }
                     }
                     "update_mark" -> {
@@ -222,6 +224,10 @@ object MarksNotificationManager {
             }
 
             if (eventsToShow.isNotEmpty() && hasNotificationPermission(context) && !isQuietHoursNow(sessionManager)) {
+                val account = ru.mesh.expressive.ui.components.AuroraIslandEvents.account(profileId, studentId,region.rgn)
+                if (account == ru.mesh.expressive.ui.components.AuroraIslandEvents.account(sessionManager)) {
+                    latestIslandMark?.let { ru.mesh.expressive.ui.components.AuroraIslandEvents.publish(account,it) }
+                }
                 ensureChannels(context)
                 val nm = NotificationManagerCompat.from(context)
                 val intent = Intent(context, MainActivity::class.java).apply {

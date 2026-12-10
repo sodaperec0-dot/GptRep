@@ -1,0 +1,2146 @@
+scripts/fluid-smoke.kt:39:10: warning: name shadowed: n
+    for (n in -100..200) {
+         ^
+PASS layout invalid color does not become default style
+PASS layout extra fields rejected
+PASS layout invalid direct opacity clamped and round trips
+PASS layout invalid direct RGB rejected
+PASS homework differing explicit target dates not merged without entry ID
+PASS teacher placeholder specialty hidden
+PASS teacher matching different full names does not inherit specialty
+PASS teacher specialty without identity must not attach to previous teacher
+PASS layout random roundtrip 0
+PASS layout random roundtrip 1
+PASS layout random roundtrip 2
+PASS layout random roundtrip 3
+PASS layout random roundtrip 4
+PASS layout random roundtrip 5
+PASS layout random roundtrip 6
+PASS layout random roundtrip 7
+PASS layout random roundtrip 8
+PASS layout random roundtrip 9
+PASS layout random roundtrip 10
+PASS layout random roundtrip 11
+PASS layout random roundtrip 12
+PASS layout random roundtrip 13
+PASS layout random roundtrip 14
+PASS layout random roundtrip 15
+PASS layout random roundtrip 16
+PASS layout random roundtrip 17
+PASS layout random roundtrip 18
+PASS layout random roundtrip 19
+PASS layout random roundtrip 20
+PASS layout random roundtrip 21
+PASS layout random roundtrip 22
+PASS layout random roundtrip 23
+PASS layout random roundtrip 24
+PASS layout random roundtrip 25
+PASS layout random roundtrip 26
+PASS layout random roundtrip 27
+PASS layout random roundtrip 28
+PASS layout random roundtrip 29
+PASS layout random roundtrip 30
+PASS layout random roundtrip 31
+PASS layout random roundtrip 32
+PASS layout random roundtrip 33
+PASS layout random roundtrip 34
+PASS layout random roundtrip 35
+PASS layout random roundtrip 36
+PASS layout random roundtrip 37
+PASS layout random roundtrip 38
+PASS layout random roundtrip 39
+PASS layout random roundtrip 40
+PASS layout random roundtrip 41
+PASS layout random roundtrip 42
+PASS layout random roundtrip 43
+PASS layout random roundtrip 44
+PASS layout random roundtrip 45
+PASS layout random roundtrip 46
+PASS layout random roundtrip 47
+PASS layout random roundtrip 48
+PASS layout random roundtrip 49
+PASS layout random roundtrip 50
+PASS layout random roundtrip 51
+PASS layout random roundtrip 52
+PASS layout random roundtrip 53
+PASS layout random roundtrip 54
+PASS layout random roundtrip 55
+PASS layout random roundtrip 56
+PASS layout random roundtrip 57
+PASS layout random roundtrip 58
+PASS layout random roundtrip 59
+PASS layout random roundtrip 60
+PASS layout random roundtrip 61
+PASS layout random roundtrip 62
+PASS layout random roundtrip 63
+PASS layout random roundtrip 64
+PASS layout random roundtrip 65
+PASS layout random roundtrip 66
+PASS layout random roundtrip 67
+PASS layout random roundtrip 68
+PASS layout random roundtrip 69
+PASS layout random roundtrip 70
+PASS layout random roundtrip 71
+PASS layout random roundtrip 72
+PASS layout random roundtrip 73
+PASS layout random roundtrip 74
+PASS layout random roundtrip 75
+PASS layout random roundtrip 76
+PASS layout random roundtrip 77
+PASS layout random roundtrip 78
+PASS layout random roundtrip 79
+PASS layout random roundtrip 80
+PASS layout random roundtrip 81
+PASS layout random roundtrip 82
+PASS layout random roundtrip 83
+PASS layout random roundtrip 84
+PASS layout random roundtrip 85
+PASS layout random roundtrip 86
+PASS layout random roundtrip 87
+PASS layout random roundtrip 88
+PASS layout random roundtrip 89
+PASS layout random roundtrip 90
+PASS layout random roundtrip 91
+PASS layout random roundtrip 92
+PASS layout random roundtrip 93
+PASS layout random roundtrip 94
+PASS layout random roundtrip 95
+PASS layout random roundtrip 96
+PASS layout random roundtrip 97
+PASS layout random roundtrip 98
+PASS layout random roundtrip 99
+PASS layout random roundtrip 100
+PASS layout random roundtrip 101
+PASS layout random roundtrip 102
+PASS layout random roundtrip 103
+PASS layout random roundtrip 104
+PASS layout random roundtrip 105
+PASS layout random roundtrip 106
+PASS layout random roundtrip 107
+PASS layout random roundtrip 108
+PASS layout random roundtrip 109
+PASS layout random roundtrip 110
+PASS layout random roundtrip 111
+PASS layout random roundtrip 112
+PASS layout random roundtrip 113
+PASS layout random roundtrip 114
+PASS layout random roundtrip 115
+PASS layout random roundtrip 116
+PASS layout random roundtrip 117
+PASS layout random roundtrip 118
+PASS layout random roundtrip 119
+PASS layout random roundtrip 120
+PASS layout random roundtrip 121
+PASS layout random roundtrip 122
+PASS layout random roundtrip 123
+PASS layout random roundtrip 124
+PASS layout random roundtrip 125
+PASS layout random roundtrip 126
+PASS layout random roundtrip 127
+PASS layout random roundtrip 128
+PASS layout random roundtrip 129
+PASS layout random roundtrip 130
+PASS layout random roundtrip 131
+PASS layout random roundtrip 132
+PASS layout random roundtrip 133
+PASS layout random roundtrip 134
+PASS layout random roundtrip 135
+PASS layout random roundtrip 136
+PASS layout random roundtrip 137
+PASS layout random roundtrip 138
+PASS layout random roundtrip 139
+PASS layout random roundtrip 140
+PASS layout random roundtrip 141
+PASS layout random roundtrip 142
+PASS layout random roundtrip 143
+PASS layout random roundtrip 144
+PASS layout random roundtrip 145
+PASS layout random roundtrip 146
+PASS layout random roundtrip 147
+PASS layout random roundtrip 148
+PASS layout random roundtrip 149
+PASS layout random roundtrip 150
+PASS layout random roundtrip 151
+PASS layout random roundtrip 152
+PASS layout random roundtrip 153
+PASS layout random roundtrip 154
+PASS layout random roundtrip 155
+PASS layout random roundtrip 156
+PASS layout random roundtrip 157
+PASS layout random roundtrip 158
+PASS layout random roundtrip 159
+PASS layout random roundtrip 160
+PASS layout random roundtrip 161
+PASS layout random roundtrip 162
+PASS layout random roundtrip 163
+PASS layout random roundtrip 164
+PASS layout random roundtrip 165
+PASS layout random roundtrip 166
+PASS layout random roundtrip 167
+PASS layout random roundtrip 168
+PASS layout random roundtrip 169
+PASS layout random roundtrip 170
+PASS layout random roundtrip 171
+PASS layout random roundtrip 172
+PASS layout random roundtrip 173
+PASS layout random roundtrip 174
+PASS layout random roundtrip 175
+PASS layout random roundtrip 176
+PASS layout random roundtrip 177
+PASS layout random roundtrip 178
+PASS layout random roundtrip 179
+PASS layout random roundtrip 180
+PASS layout random roundtrip 181
+PASS layout random roundtrip 182
+PASS layout random roundtrip 183
+PASS layout random roundtrip 184
+PASS layout random roundtrip 185
+PASS layout random roundtrip 186
+PASS layout random roundtrip 187
+PASS layout random roundtrip 188
+PASS layout random roundtrip 189
+PASS layout random roundtrip 190
+PASS layout random roundtrip 191
+PASS layout random roundtrip 192
+PASS layout random roundtrip 193
+PASS layout random roundtrip 194
+PASS layout random roundtrip 195
+PASS layout random roundtrip 196
+PASS layout random roundtrip 197
+PASS layout random roundtrip 198
+PASS layout random roundtrip 199
+PASS layout random roundtrip 200
+PASS layout random roundtrip 201
+PASS layout random roundtrip 202
+PASS layout random roundtrip 203
+PASS layout random roundtrip 204
+PASS layout random roundtrip 205
+PASS layout random roundtrip 206
+PASS layout random roundtrip 207
+PASS layout random roundtrip 208
+PASS layout random roundtrip 209
+PASS layout random roundtrip 210
+PASS layout random roundtrip 211
+PASS layout random roundtrip 212
+PASS layout random roundtrip 213
+PASS layout random roundtrip 214
+PASS layout random roundtrip 215
+PASS layout random roundtrip 216
+PASS layout random roundtrip 217
+PASS layout random roundtrip 218
+PASS layout random roundtrip 219
+PASS layout random roundtrip 220
+PASS layout random roundtrip 221
+PASS layout random roundtrip 222
+PASS layout random roundtrip 223
+PASS layout random roundtrip 224
+PASS layout random roundtrip 225
+PASS layout random roundtrip 226
+PASS layout random roundtrip 227
+PASS layout random roundtrip 228
+PASS layout random roundtrip 229
+PASS layout random roundtrip 230
+PASS layout random roundtrip 231
+PASS layout random roundtrip 232
+PASS layout random roundtrip 233
+PASS layout random roundtrip 234
+PASS layout random roundtrip 235
+PASS layout random roundtrip 236
+PASS layout random roundtrip 237
+PASS layout random roundtrip 238
+PASS layout random roundtrip 239
+PASS layout random roundtrip 240
+PASS layout random roundtrip 241
+PASS layout random roundtrip 242
+PASS layout random roundtrip 243
+PASS layout random roundtrip 244
+PASS layout random roundtrip 245
+PASS layout random roundtrip 246
+PASS layout random roundtrip 247
+PASS layout random roundtrip 248
+PASS layout random roundtrip 249
+PASS layout random roundtrip 250
+PASS layout random roundtrip 251
+PASS layout random roundtrip 252
+PASS layout random roundtrip 253
+PASS layout random roundtrip 254
+PASS layout random roundtrip 255
+PASS layout random roundtrip 256
+PASS layout random roundtrip 257
+PASS layout random roundtrip 258
+PASS layout random roundtrip 259
+PASS layout random roundtrip 260
+PASS layout random roundtrip 261
+PASS layout random roundtrip 262
+PASS layout random roundtrip 263
+PASS layout random roundtrip 264
+PASS layout random roundtrip 265
+PASS layout random roundtrip 266
+PASS layout random roundtrip 267
+PASS layout random roundtrip 268
+PASS layout random roundtrip 269
+PASS layout random roundtrip 270
+PASS layout random roundtrip 271
+PASS layout random roundtrip 272
+PASS layout random roundtrip 273
+PASS layout random roundtrip 274
+PASS layout random roundtrip 275
+PASS layout random roundtrip 276
+PASS layout random roundtrip 277
+PASS layout random roundtrip 278
+PASS layout random roundtrip 279
+PASS layout random roundtrip 280
+PASS layout random roundtrip 281
+PASS layout random roundtrip 282
+PASS layout random roundtrip 283
+PASS layout random roundtrip 284
+PASS layout random roundtrip 285
+PASS layout random roundtrip 286
+PASS layout random roundtrip 287
+PASS layout random roundtrip 288
+PASS layout random roundtrip 289
+PASS layout random roundtrip 290
+PASS layout random roundtrip 291
+PASS layout random roundtrip 292
+PASS layout random roundtrip 293
+PASS layout random roundtrip 294
+PASS layout random roundtrip 295
+PASS layout random roundtrip 296
+PASS layout random roundtrip 297
+PASS layout random roundtrip 298
+PASS layout random roundtrip 299
+PASS widget 0x0 format=0
+PASS widget 0x0 format=1
+PASS widget 0x0 format=2
+PASS widget 0x48 format=0
+PASS widget 0x48 format=1
+PASS widget 0x48 format=2
+PASS widget 0x61 format=0
+PASS widget 0x61 format=1
+PASS widget 0x61 format=2
+PASS widget 0x62 format=0
+PASS widget 0x62 format=1
+PASS widget 0x62 format=2
+PASS widget 0x79 format=0
+PASS widget 0x79 format=1
+PASS widget 0x79 format=2
+PASS widget 0x80 format=0
+PASS widget 0x80 format=1
+PASS widget 0x80 format=2
+PASS widget 0x99 format=0
+PASS widget 0x99 format=1
+PASS widget 0x99 format=2
+PASS widget 0x100 format=0
+PASS widget 0x100 format=1
+PASS widget 0x100 format=2
+PASS widget 0x200 format=0
+PASS widget 0x200 format=1
+PASS widget 0x200 format=2
+PASS widget 48x0 format=0
+PASS widget 48x0 format=1
+PASS widget 48x0 format=2
+PASS widget 48x48 format=0
+PASS widget 48x48 format=1
+PASS widget 48x48 format=2
+PASS widget 48x61 format=0
+PASS widget 48x61 format=1
+PASS widget 48x61 format=2
+PASS widget 48x62 format=0
+PASS widget 48x62 format=1
+PASS widget 48x62 format=2
+PASS widget 48x79 format=0
+PASS widget 48x79 format=1
+PASS widget 48x79 format=2
+PASS widget 48x80 format=0
+PASS widget 48x80 format=1
+PASS widget 48x80 format=2
+PASS widget 48x99 format=0
+PASS widget 48x99 format=1
+PASS widget 48x99 format=2
+PASS widget 48x100 format=0
+PASS widget 48x100 format=1
+PASS widget 48x100 format=2
+PASS widget 48x200 format=0
+PASS widget 48x200 format=1
+PASS widget 48x200 format=2
+PASS widget 110x0 format=0
+PASS widget 110x0 format=1
+PASS widget 110x0 format=2
+PASS widget 110x48 format=0
+PASS widget 110x48 format=1
+PASS widget 110x48 format=2
+PASS widget 110x61 format=0
+PASS widget 110x61 format=1
+PASS widget 110x61 format=2
+PASS widget 110x62 format=0
+PASS widget 110x62 format=1
+PASS widget 110x62 format=2
+PASS widget 110x79 format=0
+PASS widget 110x79 format=1
+PASS widget 110x79 format=2
+PASS widget 110x80 format=0
+PASS widget 110x80 format=1
+PASS widget 110x80 format=2
+PASS widget 110x99 format=0
+PASS widget 110x99 format=1
+PASS widget 110x99 format=2
+PASS widget 110x100 format=0
+PASS widget 110x100 format=1
+PASS widget 110x100 format=2
+PASS widget 110x200 format=0
+PASS widget 110x200 format=1
+PASS widget 110x200 format=2
+PASS widget 114x0 format=0
+PASS widget 114x0 format=1
+PASS widget 114x0 format=2
+PASS widget 114x48 format=0
+PASS widget 114x48 format=1
+PASS widget 114x48 format=2
+PASS widget 114x61 format=0
+PASS widget 114x61 format=1
+PASS widget 114x61 format=2
+PASS widget 114x62 format=0
+PASS widget 114x62 format=1
+PASS widget 114x62 format=2
+PASS widget 114x79 format=0
+PASS widget 114x79 format=1
+PASS widget 114x79 format=2
+PASS widget 114x80 format=0
+PASS widget 114x80 format=1
+PASS widget 114x80 format=2
+PASS widget 114x99 format=0
+PASS widget 114x99 format=1
+PASS widget 114x99 format=2
+PASS widget 114x100 format=0
+PASS widget 114x100 format=1
+PASS widget 114x100 format=2
+PASS widget 114x200 format=0
+PASS widget 114x200 format=1
+PASS widget 114x200 format=2
+PASS widget 115x0 format=0
+PASS widget 115x0 format=1
+PASS widget 115x0 format=2
+PASS widget 115x48 format=0
+PASS widget 115x48 format=1
+PASS widget 115x48 format=2
+PASS widget 115x61 format=0
+PASS widget 115x61 format=1
+PASS widget 115x61 format=2
+PASS widget 115x62 format=0
+PASS widget 115x62 format=1
+PASS widget 115x62 format=2
+PASS widget 115x79 format=0
+PASS widget 115x79 format=1
+PASS widget 115x79 format=2
+PASS widget 115x80 format=0
+PASS widget 115x80 format=1
+PASS widget 115x80 format=2
+PASS widget 115x99 format=0
+PASS widget 115x99 format=1
+PASS widget 115x99 format=2
+PASS widget 115x100 format=0
+PASS widget 115x100 format=1
+PASS widget 115x100 format=2
+PASS widget 115x200 format=0
+PASS widget 115x200 format=1
+PASS widget 115x200 format=2
+PASS widget 139x0 format=0
+PASS widget 139x0 format=1
+PASS widget 139x0 format=2
+PASS widget 139x48 format=0
+PASS widget 139x48 format=1
+PASS widget 139x48 format=2
+PASS widget 139x61 format=0
+PASS widget 139x61 format=1
+PASS widget 139x61 format=2
+PASS widget 139x62 format=0
+PASS widget 139x62 format=1
+PASS widget 139x62 format=2
+PASS widget 139x79 format=0
+PASS widget 139x79 format=1
+PASS widget 139x79 format=2
+PASS widget 139x80 format=0
+PASS widget 139x80 format=1
+PASS widget 139x80 format=2
+PASS widget 139x99 format=0
+PASS widget 139x99 format=1
+PASS widget 139x99 format=2
+PASS widget 139x100 format=0
+PASS widget 139x100 format=1
+PASS widget 139x100 format=2
+PASS widget 139x200 format=0
+PASS widget 139x200 format=1
+PASS widget 139x200 format=2
+PASS widget 140x0 format=0
+PASS widget 140x0 format=1
+PASS widget 140x0 format=2
+PASS widget 140x48 format=0
+PASS widget 140x48 format=1
+PASS widget 140x48 format=2
+PASS widget 140x61 format=0
+PASS widget 140x61 format=1
+PASS widget 140x61 format=2
+PASS widget 140x62 format=0
+PASS widget 140x62 format=1
+PASS widget 140x62 format=2
+PASS widget 140x79 format=0
+PASS widget 140x79 format=1
+PASS widget 140x79 format=2
+PASS widget 140x80 format=0
+PASS widget 140x80 format=1
+PASS widget 140x80 format=2
+PASS widget 140x99 format=0
+PASS widget 140x99 format=1
+PASS widget 140x99 format=2
+PASS widget 140x100 format=0
+PASS widget 140x100 format=1
+PASS widget 140x100 format=2
+PASS widget 140x200 format=0
+PASS widget 140x200 format=1
+PASS widget 140x200 format=2
+PASS widget 300x0 format=0
+PASS widget 300x0 format=1
+PASS widget 300x0 format=2
+PASS widget 300x48 format=0
+PASS widget 300x48 format=1
+PASS widget 300x48 format=2
+PASS widget 300x61 format=0
+PASS widget 300x61 format=1
+PASS widget 300x61 format=2
+PASS widget 300x62 format=0
+PASS widget 300x62 format=1
+PASS widget 300x62 format=2
+PASS widget 300x79 format=0
+PASS widget 300x79 format=1
+PASS widget 300x79 format=2
+PASS widget 300x80 format=0
+PASS widget 300x80 format=1
+PASS widget 300x80 format=2
+PASS widget 300x99 format=0
+PASS widget 300x99 format=1
+PASS widget 300x99 format=2
+PASS widget 300x100 format=0
+PASS widget 300x100 format=1
+PASS widget 300x100 format=2
+PASS widget 300x200 format=0
+PASS widget 300x200 format=1
+PASS widget 300x200 format=2
+PASS widget 600x0 format=0
+PASS widget 600x0 format=1
+PASS widget 600x0 format=2
+PASS widget 600x48 format=0
+PASS widget 600x48 format=1
+PASS widget 600x48 format=2
+PASS widget 600x61 format=0
+PASS widget 600x61 format=1
+PASS widget 600x61 format=2
+PASS widget 600x62 format=0
+PASS widget 600x62 format=1
+PASS widget 600x62 format=2
+PASS widget 600x79 format=0
+PASS widget 600x79 format=1
+PASS widget 600x79 format=2
+PASS widget 600x80 format=0
+PASS widget 600x80 format=1
+PASS widget 600x80 format=2
+PASS widget 600x99 format=0
+PASS widget 600x99 format=1
+PASS widget 600x99 format=2
+PASS widget 600x100 format=0
+PASS widget 600x100 format=1
+PASS widget 600x100 format=2
+PASS widget 600x200 format=0
+PASS widget 600x200 format=1
+PASS widget 600x200 format=2
+PASS HEX sample 0
+PASS HEX sample 1
+PASS HEX sample 2
+PASS HEX sample 3
+PASS HEX sample 4
+PASS HEX sample 5
+PASS HEX sample 6
+PASS HEX sample 7
+PASS HEX sample 8
+PASS HEX sample 9
+PASS HEX sample 10
+PASS HEX sample 11
+PASS HEX sample 12
+PASS HEX sample 13
+PASS HEX sample 14
+PASS HEX sample 15
+PASS HEX sample 16
+PASS HEX sample 17
+PASS HEX sample 18
+PASS HEX sample 19
+PASS HEX sample 20
+PASS HEX sample 21
+PASS HEX sample 22
+PASS HEX sample 23
+PASS HEX sample 24
+PASS HEX sample 25
+PASS HEX sample 26
+PASS HEX sample 27
+PASS HEX sample 28
+PASS HEX sample 29
+PASS HEX sample 30
+PASS HEX sample 31
+PASS HEX sample 32
+PASS HEX sample 33
+PASS HEX sample 34
+PASS HEX sample 35
+PASS HEX sample 36
+PASS HEX sample 37
+PASS HEX sample 38
+PASS HEX sample 39
+PASS HEX sample 40
+PASS HEX sample 41
+PASS HEX sample 42
+PASS HEX sample 43
+PASS HEX sample 44
+PASS HEX sample 45
+PASS HEX sample 46
+PASS HEX sample 47
+PASS HEX sample 48
+PASS HEX sample 49
+PASS HEX sample 50
+PASS HEX sample 51
+PASS HEX sample 52
+PASS HEX sample 53
+PASS HEX sample 54
+PASS HEX sample 55
+PASS HEX sample 56
+PASS HEX sample 57
+PASS HEX sample 58
+PASS HEX sample 59
+PASS HEX sample 60
+PASS HEX sample 61
+PASS HEX sample 62
+PASS HEX sample 63
+PASS HEX sample 64
+PASS HEX sample 65
+PASS HEX sample 66
+PASS HEX sample 67
+PASS HEX sample 68
+PASS HEX sample 69
+PASS HEX sample 70
+PASS HEX sample 71
+PASS HEX sample 72
+PASS HEX sample 73
+PASS HEX sample 74
+PASS HEX sample 75
+PASS HEX sample 76
+PASS HEX sample 77
+PASS HEX sample 78
+PASS HEX sample 79
+PASS HEX sample 80
+PASS HEX sample 81
+PASS HEX sample 82
+PASS HEX sample 83
+PASS HEX sample 84
+PASS HEX sample 85
+PASS HEX sample 86
+PASS HEX sample 87
+PASS HEX sample 88
+PASS HEX sample 89
+PASS HEX sample 90
+PASS HEX sample 91
+PASS HEX sample 92
+PASS HEX sample 93
+PASS HEX sample 94
+PASS HEX sample 95
+PASS HEX sample 96
+PASS HEX sample 97
+PASS HEX sample 98
+PASS HEX sample 99
+PASS recovery invalid origin http://diktan.ru/#
+PASS recovery invalid origin https://diktan.ru.evil/#
+PASS recovery invalid origin https://diktan.ru@evil/#
+PASS recovery invalid origin https://diktan.ru:443/#
+PASS recovery invalid origin https://diktan.ru/#/
+PASS recovery invalid origin https://diktan.ru/?x=1#
+PASS recovery invalid origin https://diktan.ru/#%20
+TOTAL 658 PASS 658 FAIL 0
+Aurora 2: opacity, widget constraints, migration passed
+Homework identity: 7 cases passed
+Lesson teacher: 12 cases passed
+Grade weights: 10 cases passed
+Shared smoke: recovery, adversarial URLs, HEX, dashboard round trip passed
+PASS reject wallpaper filename ../a.jpg
+PASS reject wallpaper filename /tmp/a.mp4
+PASS reject wallpaper filename x.jpg
+PASS reject wallpaper filename 01234567-89ab-cdef-0123-456789abcdef.png
+PASS reject wallpaper filename 01234567-89ab-cdef-0123-456789abcdef.jpg/evil
+PASS reject wallpaper filename 01234567-89ab-cdef-0123-456789abcdef.MP4
+PASS reject wallpaper filename ------------------------------------.jpg
+PASS valid filename 01234567-89ab-cdef-0123-456789abcdef.jpg
+PASS valid filename 01234567-89ab-cdef-0123-456789abcdef.mp4
+PASS wallpaper bounds NaN
+PASS wallpaper bounds -Infinity
+PASS wallpaper bounds Infinity
+PASS wallpaper bounds -100.0
+PASS wallpaper bounds 0.0
+PASS wallpaper bounds 0.5
+PASS wallpaper bounds 1.0
+PASS wallpaper bounds 2.0
+PASS wallpaper bounds 100.0
+PASS valid customized wallpaper preserved
+PASS best black/white contrast 0
+PASS best black/white contrast 1
+PASS best black/white contrast 2
+PASS best black/white contrast 3
+PASS best black/white contrast 4
+PASS best black/white contrast 5
+PASS best black/white contrast 6
+PASS best black/white contrast 7
+PASS best black/white contrast 8
+PASS best black/white contrast 9
+PASS best black/white contrast 10
+PASS best black/white contrast 11
+PASS best black/white contrast 12
+PASS best black/white contrast 13
+PASS best black/white contrast 14
+PASS best black/white contrast 15
+PASS best black/white contrast 16
+PASS best black/white contrast 17
+PASS best black/white contrast 18
+PASS best black/white contrast 19
+PASS best black/white contrast 20
+PASS best black/white contrast 21
+PASS best black/white contrast 22
+PASS best black/white contrast 23
+PASS best black/white contrast 24
+PASS best black/white contrast 25
+PASS best black/white contrast 26
+PASS best black/white contrast 27
+PASS best black/white contrast 28
+PASS best black/white contrast 29
+PASS best black/white contrast 30
+PASS best black/white contrast 31
+PASS best black/white contrast 32
+PASS best black/white contrast 33
+PASS best black/white contrast 34
+PASS best black/white contrast 35
+PASS best black/white contrast 36
+PASS best black/white contrast 37
+PASS best black/white contrast 38
+PASS best black/white contrast 39
+PASS best black/white contrast 40
+PASS best black/white contrast 41
+PASS best black/white contrast 42
+PASS best black/white contrast 43
+PASS best black/white contrast 44
+PASS best black/white contrast 45
+PASS best black/white contrast 46
+PASS best black/white contrast 47
+PASS best black/white contrast 48
+PASS best black/white contrast 49
+PASS best black/white contrast 50
+PASS best black/white contrast 51
+PASS best black/white contrast 52
+PASS best black/white contrast 53
+PASS best black/white contrast 54
+PASS best black/white contrast 55
+PASS best black/white contrast 56
+PASS best black/white contrast 57
+PASS best black/white contrast 58
+PASS best black/white contrast 59
+PASS best black/white contrast 60
+PASS best black/white contrast 61
+PASS best black/white contrast 62
+PASS best black/white contrast 63
+PASS best black/white contrast 64
+PASS best black/white contrast 65
+PASS best black/white contrast 66
+PASS best black/white contrast 67
+PASS best black/white contrast 68
+PASS best black/white contrast 69
+PASS best black/white contrast 70
+PASS best black/white contrast 71
+PASS best black/white contrast 72
+PASS best black/white contrast 73
+PASS best black/white contrast 74
+PASS best black/white contrast 75
+PASS best black/white contrast 76
+PASS best black/white contrast 77
+PASS best black/white contrast 78
+PASS best black/white contrast 79
+PASS best black/white contrast 80
+PASS best black/white contrast 81
+PASS best black/white contrast 82
+PASS best black/white contrast 83
+PASS best black/white contrast 84
+PASS best black/white contrast 85
+PASS best black/white contrast 86
+PASS best black/white contrast 87
+PASS best black/white contrast 88
+PASS best black/white contrast 89
+PASS best black/white contrast 90
+PASS best black/white contrast 91
+PASS best black/white contrast 92
+PASS best black/white contrast 93
+PASS best black/white contrast 94
+PASS best black/white contrast 95
+PASS best black/white contrast 96
+PASS best black/white contrast 97
+PASS best black/white contrast 98
+PASS best black/white contrast 99
+PASS best black/white contrast 100
+PASS best black/white contrast 101
+PASS best black/white contrast 102
+PASS best black/white contrast 103
+PASS best black/white contrast 104
+PASS best black/white contrast 105
+PASS best black/white contrast 106
+PASS best black/white contrast 107
+PASS best black/white contrast 108
+PASS best black/white contrast 109
+PASS best black/white contrast 110
+PASS best black/white contrast 111
+PASS best black/white contrast 112
+PASS best black/white contrast 113
+PASS best black/white contrast 114
+PASS best black/white contrast 115
+PASS best black/white contrast 116
+PASS best black/white contrast 117
+PASS best black/white contrast 118
+PASS best black/white contrast 119
+PASS best black/white contrast 120
+PASS best black/white contrast 121
+PASS best black/white contrast 122
+PASS best black/white contrast 123
+PASS best black/white contrast 124
+PASS best black/white contrast 125
+PASS best black/white contrast 126
+PASS best black/white contrast 127
+PASS best black/white contrast 128
+PASS best black/white contrast 129
+PASS best black/white contrast 130
+PASS best black/white contrast 131
+PASS best black/white contrast 132
+PASS best black/white contrast 133
+PASS best black/white contrast 134
+PASS best black/white contrast 135
+PASS best black/white contrast 136
+PASS best black/white contrast 137
+PASS best black/white contrast 138
+PASS best black/white contrast 139
+PASS best black/white contrast 140
+PASS best black/white contrast 141
+PASS best black/white contrast 142
+PASS best black/white contrast 143
+PASS best black/white contrast 144
+PASS best black/white contrast 145
+PASS best black/white contrast 146
+PASS best black/white contrast 147
+PASS best black/white contrast 148
+PASS best black/white contrast 149
+PASS best black/white contrast 150
+PASS best black/white contrast 151
+PASS best black/white contrast 152
+PASS best black/white contrast 153
+PASS best black/white contrast 154
+PASS best black/white contrast 155
+PASS best black/white contrast 156
+PASS best black/white contrast 157
+PASS best black/white contrast 158
+PASS best black/white contrast 159
+PASS best black/white contrast 160
+PASS best black/white contrast 161
+PASS best black/white contrast 162
+PASS best black/white contrast 163
+PASS best black/white contrast 164
+PASS best black/white contrast 165
+PASS best black/white contrast 166
+PASS best black/white contrast 167
+PASS best black/white contrast 168
+PASS best black/white contrast 169
+PASS best black/white contrast 170
+PASS best black/white contrast 171
+PASS best black/white contrast 172
+PASS best black/white contrast 173
+PASS best black/white contrast 174
+PASS best black/white contrast 175
+PASS best black/white contrast 176
+PASS best black/white contrast 177
+PASS best black/white contrast 178
+PASS best black/white contrast 179
+PASS best black/white contrast 180
+PASS best black/white contrast 181
+PASS best black/white contrast 182
+PASS best black/white contrast 183
+PASS best black/white contrast 184
+PASS best black/white contrast 185
+PASS best black/white contrast 186
+PASS best black/white contrast 187
+PASS best black/white contrast 188
+PASS best black/white contrast 189
+PASS best black/white contrast 190
+PASS best black/white contrast 191
+PASS best black/white contrast 192
+PASS best black/white contrast 193
+PASS best black/white contrast 194
+PASS best black/white contrast 195
+PASS best black/white contrast 196
+PASS best black/white contrast 197
+PASS best black/white contrast 198
+PASS best black/white contrast 199
+PASS best black/white contrast 200
+PASS best black/white contrast 201
+PASS best black/white contrast 202
+PASS best black/white contrast 203
+PASS best black/white contrast 204
+PASS best black/white contrast 205
+PASS best black/white contrast 206
+PASS best black/white contrast 207
+PASS best black/white contrast 208
+PASS best black/white contrast 209
+PASS best black/white contrast 210
+PASS best black/white contrast 211
+PASS best black/white contrast 212
+PASS best black/white contrast 213
+PASS best black/white contrast 214
+PASS best black/white contrast 215
+PASS best black/white contrast 216
+PASS best black/white contrast 217
+PASS best black/white contrast 218
+PASS best black/white contrast 219
+PASS best black/white contrast 220
+PASS best black/white contrast 221
+PASS best black/white contrast 222
+PASS best black/white contrast 223
+PASS best black/white contrast 224
+PASS best black/white contrast 225
+PASS best black/white contrast 226
+PASS best black/white contrast 227
+PASS best black/white contrast 228
+PASS best black/white contrast 229
+PASS best black/white contrast 230
+PASS best black/white contrast 231
+PASS best black/white contrast 232
+PASS best black/white contrast 233
+PASS best black/white contrast 234
+PASS best black/white contrast 235
+PASS best black/white contrast 236
+PASS best black/white contrast 237
+PASS best black/white contrast 238
+PASS best black/white contrast 239
+PASS best black/white contrast 240
+PASS best black/white contrast 241
+PASS best black/white contrast 242
+PASS best black/white contrast 243
+PASS best black/white contrast 244
+PASS best black/white contrast 245
+PASS best black/white contrast 246
+PASS best black/white contrast 247
+PASS best black/white contrast 248
+PASS best black/white contrast 249
+PASS best black/white contrast 250
+PASS best black/white contrast 251
+PASS best black/white contrast 252
+PASS best black/white contrast 253
+PASS best black/white contrast 254
+PASS best black/white contrast 255
+PASS best black/white contrast 256
+PASS best black/white contrast 257
+PASS best black/white contrast 258
+PASS best black/white contrast 259
+PASS best black/white contrast 260
+PASS best black/white contrast 261
+PASS best black/white contrast 262
+PASS best black/white contrast 263
+PASS best black/white contrast 264
+PASS best black/white contrast 265
+PASS best black/white contrast 266
+PASS best black/white contrast 267
+PASS best black/white contrast 268
+PASS best black/white contrast 269
+PASS best black/white contrast 270
+PASS best black/white contrast 271
+PASS best black/white contrast 272
+PASS best black/white contrast 273
+PASS best black/white contrast 274
+PASS best black/white contrast 275
+PASS best black/white contrast 276
+PASS best black/white contrast 277
+PASS best black/white contrast 278
+PASS best black/white contrast 279
+PASS best black/white contrast 280
+PASS best black/white contrast 281
+PASS best black/white contrast 282
+PASS best black/white contrast 283
+PASS best black/white contrast 284
+PASS best black/white contrast 285
+PASS best black/white contrast 286
+PASS best black/white contrast 287
+PASS best black/white contrast 288
+PASS best black/white contrast 289
+PASS best black/white contrast 290
+PASS best black/white contrast 291
+PASS best black/white contrast 292
+PASS best black/white contrast 293
+PASS best black/white contrast 294
+PASS best black/white contrast 295
+PASS best black/white contrast 296
+PASS best black/white contrast 297
+PASS best black/white contrast 298
+PASS best black/white contrast 299
+PASS best black/white contrast 300
+PASS best black/white contrast 301
+PASS best black/white contrast 302
+PASS best black/white contrast 303
+PASS best black/white contrast 304
+PASS best black/white contrast 305
+PASS best black/white contrast 306
+PASS best black/white contrast 307
+PASS best black/white contrast 308
+PASS best black/white contrast 309
+PASS best black/white contrast 310
+PASS best black/white contrast 311
+PASS best black/white contrast 312
+PASS best black/white contrast 313
+PASS best black/white contrast 314
+PASS best black/white contrast 315
+PASS best black/white contrast 316
+PASS best black/white contrast 317
+PASS best black/white contrast 318
+PASS best black/white contrast 319
+PASS best black/white contrast 320
+PASS best black/white contrast 321
+PASS best black/white contrast 322
+PASS best black/white contrast 323
+PASS best black/white contrast 324
+PASS best black/white contrast 325
+PASS best black/white contrast 326
+PASS best black/white contrast 327
+PASS best black/white contrast 328
+PASS best black/white contrast 329
+PASS best black/white contrast 330
+PASS best black/white contrast 331
+PASS best black/white contrast 332
+PASS best black/white contrast 333
+PASS best black/white contrast 334
+PASS best black/white contrast 335
+PASS best black/white contrast 336
+PASS best black/white contrast 337
+PASS best black/white contrast 338
+PASS best black/white contrast 339
+PASS best black/white contrast 340
+PASS best black/white contrast 341
+PASS best black/white contrast 342
+PASS best black/white contrast 343
+PASS best black/white contrast 344
+PASS best black/white contrast 345
+PASS best black/white contrast 346
+PASS best black/white contrast 347
+PASS best black/white contrast 348
+PASS best black/white contrast 349
+PASS best black/white contrast 350
+PASS best black/white contrast 351
+PASS best black/white contrast 352
+PASS best black/white contrast 353
+PASS best black/white contrast 354
+PASS best black/white contrast 355
+PASS best black/white contrast 356
+PASS best black/white contrast 357
+PASS best black/white contrast 358
+PASS best black/white contrast 359
+PASS best black/white contrast 360
+PASS best black/white contrast 361
+PASS best black/white contrast 362
+PASS best black/white contrast 363
+PASS best black/white contrast 364
+PASS best black/white contrast 365
+PASS best black/white contrast 366
+PASS best black/white contrast 367
+PASS best black/white contrast 368
+PASS best black/white contrast 369
+PASS best black/white contrast 370
+PASS best black/white contrast 371
+PASS best black/white contrast 372
+PASS best black/white contrast 373
+PASS best black/white contrast 374
+PASS best black/white contrast 375
+PASS best black/white contrast 376
+PASS best black/white contrast 377
+PASS best black/white contrast 378
+PASS best black/white contrast 379
+PASS best black/white contrast 380
+PASS best black/white contrast 381
+PASS best black/white contrast 382
+PASS best black/white contrast 383
+PASS best black/white contrast 384
+PASS best black/white contrast 385
+PASS best black/white contrast 386
+PASS best black/white contrast 387
+PASS best black/white contrast 388
+PASS best black/white contrast 389
+PASS best black/white contrast 390
+PASS best black/white contrast 391
+PASS best black/white contrast 392
+PASS best black/white contrast 393
+PASS best black/white contrast 394
+PASS best black/white contrast 395
+PASS best black/white contrast 396
+PASS best black/white contrast 397
+PASS best black/white contrast 398
+PASS best black/white contrast 399
+PASS best black/white contrast 400
+PASS best black/white contrast 401
+PASS best black/white contrast 402
+PASS best black/white contrast 403
+PASS best black/white contrast 404
+PASS best black/white contrast 405
+PASS best black/white contrast 406
+PASS best black/white contrast 407
+PASS best black/white contrast 408
+PASS best black/white contrast 409
+PASS best black/white contrast 410
+PASS best black/white contrast 411
+PASS best black/white contrast 412
+PASS best black/white contrast 413
+PASS best black/white contrast 414
+PASS best black/white contrast 415
+PASS best black/white contrast 416
+PASS best black/white contrast 417
+PASS best black/white contrast 418
+PASS best black/white contrast 419
+PASS best black/white contrast 420
+PASS best black/white contrast 421
+PASS best black/white contrast 422
+PASS best black/white contrast 423
+PASS best black/white contrast 424
+PASS best black/white contrast 425
+PASS best black/white contrast 426
+PASS best black/white contrast 427
+PASS best black/white contrast 428
+PASS best black/white contrast 429
+PASS best black/white contrast 430
+PASS best black/white contrast 431
+PASS best black/white contrast 432
+PASS best black/white contrast 433
+PASS best black/white contrast 434
+PASS best black/white contrast 435
+PASS best black/white contrast 436
+PASS best black/white contrast 437
+PASS best black/white contrast 438
+PASS best black/white contrast 439
+PASS best black/white contrast 440
+PASS best black/white contrast 441
+PASS best black/white contrast 442
+PASS best black/white contrast 443
+PASS best black/white contrast 444
+PASS best black/white contrast 445
+PASS best black/white contrast 446
+PASS best black/white contrast 447
+PASS best black/white contrast 448
+PASS best black/white contrast 449
+PASS best black/white contrast 450
+PASS best black/white contrast 451
+PASS best black/white contrast 452
+PASS best black/white contrast 453
+PASS best black/white contrast 454
+PASS best black/white contrast 455
+PASS best black/white contrast 456
+PASS best black/white contrast 457
+PASS best black/white contrast 458
+PASS best black/white contrast 459
+PASS best black/white contrast 460
+PASS best black/white contrast 461
+PASS best black/white contrast 462
+PASS best black/white contrast 463
+PASS best black/white contrast 464
+PASS best black/white contrast 465
+PASS best black/white contrast 466
+PASS best black/white contrast 467
+PASS best black/white contrast 468
+PASS best black/white contrast 469
+PASS best black/white contrast 470
+PASS best black/white contrast 471
+PASS best black/white contrast 472
+PASS best black/white contrast 473
+PASS best black/white contrast 474
+PASS best black/white contrast 475
+PASS best black/white contrast 476
+PASS best black/white contrast 477
+PASS best black/white contrast 478
+PASS best black/white contrast 479
+PASS best black/white contrast 480
+PASS best black/white contrast 481
+PASS best black/white contrast 482
+PASS best black/white contrast 483
+PASS best black/white contrast 484
+PASS best black/white contrast 485
+PASS best black/white contrast 486
+PASS best black/white contrast 487
+PASS best black/white contrast 488
+PASS best black/white contrast 489
+PASS best black/white contrast 490
+PASS best black/white contrast 491
+PASS best black/white contrast 492
+PASS best black/white contrast 493
+PASS best black/white contrast 494
+PASS best black/white contrast 495
+PASS best black/white contrast 496
+PASS best black/white contrast 497
+PASS best black/white contrast 498
+PASS best black/white contrast 499
+PASS best black/white contrast 500
+PASS best black/white contrast 501
+PASS best black/white contrast 502
+PASS best black/white contrast 503
+PASS best black/white contrast 504
+PASS best black/white contrast 505
+PASS best black/white contrast 506
+PASS best black/white contrast 507
+PASS best black/white contrast 508
+PASS best black/white contrast 509
+PASS best black/white contrast 510
+PASS best black/white contrast 511
+PASS best black/white contrast 512
+PASS best black/white contrast 513
+PASS best black/white contrast 514
+PASS best black/white contrast 515
+PASS best black/white contrast 516
+PASS best black/white contrast 517
+PASS best black/white contrast 518
+PASS best black/white contrast 519
+PASS best black/white contrast 520
+PASS best black/white contrast 521
+PASS best black/white contrast 522
+PASS best black/white contrast 523
+PASS best black/white contrast 524
+PASS best black/white contrast 525
+PASS best black/white contrast 526
+PASS best black/white contrast 527
+PASS best black/white contrast 528
+PASS best black/white contrast 529
+PASS best black/white contrast 530
+PASS best black/white contrast 531
+PASS best black/white contrast 532
+PASS best black/white contrast 533
+PASS best black/white contrast 534
+PASS best black/white contrast 535
+PASS best black/white contrast 536
+PASS best black/white contrast 537
+PASS best black/white contrast 538
+PASS best black/white contrast 539
+PASS best black/white contrast 540
+PASS best black/white contrast 541
+PASS best black/white contrast 542
+PASS best black/white contrast 543
+PASS best black/white contrast 544
+PASS best black/white contrast 545
+PASS best black/white contrast 546
+PASS best black/white contrast 547
+PASS best black/white contrast 548
+PASS best black/white contrast 549
+PASS best black/white contrast 550
+PASS best black/white contrast 551
+PASS best black/white contrast 552
+PASS best black/white contrast 553
+PASS best black/white contrast 554
+PASS best black/white contrast 555
+PASS best black/white contrast 556
+PASS best black/white contrast 557
+PASS best black/white contrast 558
+PASS best black/white contrast 559
+PASS best black/white contrast 560
+PASS best black/white contrast 561
+PASS best black/white contrast 562
+PASS best black/white contrast 563
+PASS best black/white contrast 564
+PASS best black/white contrast 565
+PASS best black/white contrast 566
+PASS best black/white contrast 567
+PASS best black/white contrast 568
+PASS best black/white contrast 569
+PASS best black/white contrast 570
+PASS best black/white contrast 571
+PASS best black/white contrast 572
+PASS best black/white contrast 573
+PASS best black/white contrast 574
+PASS best black/white contrast 575
+PASS best black/white contrast 576
+PASS best black/white contrast 577
+PASS best black/white contrast 578
+PASS best black/white contrast 579
+PASS best black/white contrast 580
+PASS best black/white contrast 581
+PASS best black/white contrast 582
+PASS best black/white contrast 583
+PASS best black/white contrast 584
+PASS best black/white contrast 585
+PASS best black/white contrast 586
+PASS best black/white contrast 587
+PASS best black/white contrast 588
+PASS best black/white contrast 589
+PASS best black/white contrast 590
+PASS best black/white contrast 591
+PASS best black/white contrast 592
+PASS best black/white contrast 593
+PASS best black/white contrast 594
+PASS best black/white contrast 595
+PASS best black/white contrast 596
+PASS best black/white contrast 597
+PASS best black/white contrast 598
+PASS best black/white contrast 599
+PASS best black/white contrast 600
+PASS best black/white contrast 601
+PASS best black/white contrast 602
+PASS best black/white contrast 603
+PASS best black/white contrast 604
+PASS best black/white contrast 605
+PASS best black/white contrast 606
+PASS best black/white contrast 607
+PASS best black/white contrast 608
+PASS best black/white contrast 609
+PASS best black/white contrast 610
+PASS best black/white contrast 611
+PASS best black/white contrast 612
+PASS best black/white contrast 613
+PASS best black/white contrast 614
+PASS best black/white contrast 615
+PASS best black/white contrast 616
+PASS best black/white contrast 617
+PASS best black/white contrast 618
+PASS best black/white contrast 619
+PASS best black/white contrast 620
+PASS best black/white contrast 621
+PASS best black/white contrast 622
+PASS best black/white contrast 623
+PASS best black/white contrast 624
+PASS best black/white contrast 625
+PASS best black/white contrast 626
+PASS best black/white contrast 627
+PASS best black/white contrast 628
+PASS best black/white contrast 629
+PASS best black/white contrast 630
+PASS best black/white contrast 631
+PASS best black/white contrast 632
+PASS best black/white contrast 633
+PASS best black/white contrast 634
+PASS best black/white contrast 635
+PASS best black/white contrast 636
+PASS best black/white contrast 637
+PASS best black/white contrast 638
+PASS best black/white contrast 639
+PASS best black/white contrast 640
+PASS best black/white contrast 641
+PASS best black/white contrast 642
+PASS best black/white contrast 643
+PASS best black/white contrast 644
+PASS best black/white contrast 645
+PASS best black/white contrast 646
+PASS best black/white contrast 647
+PASS best black/white contrast 648
+PASS best black/white contrast 649
+PASS best black/white contrast 650
+PASS best black/white contrast 651
+PASS best black/white contrast 652
+PASS best black/white contrast 653
+PASS best black/white contrast 654
+PASS best black/white contrast 655
+PASS best black/white contrast 656
+PASS best black/white contrast 657
+PASS best black/white contrast 658
+PASS best black/white contrast 659
+PASS best black/white contrast 660
+PASS best black/white contrast 661
+PASS best black/white contrast 662
+PASS best black/white contrast 663
+PASS best black/white contrast 664
+PASS best black/white contrast 665
+PASS best black/white contrast 666
+PASS best black/white contrast 667
+PASS best black/white contrast 668
+PASS best black/white contrast 669
+PASS best black/white contrast 670
+PASS best black/white contrast 671
+PASS best black/white contrast 672
+PASS best black/white contrast 673
+PASS best black/white contrast 674
+PASS best black/white contrast 675
+PASS best black/white contrast 676
+PASS best black/white contrast 677
+PASS best black/white contrast 678
+PASS best black/white contrast 679
+PASS best black/white contrast 680
+PASS best black/white contrast 681
+PASS best black/white contrast 682
+PASS best black/white contrast 683
+PASS best black/white contrast 684
+PASS best black/white contrast 685
+PASS best black/white contrast 686
+PASS best black/white contrast 687
+PASS best black/white contrast 688
+PASS best black/white contrast 689
+PASS best black/white contrast 690
+PASS best black/white contrast 691
+PASS best black/white contrast 692
+PASS best black/white contrast 693
+PASS best black/white contrast 694
+PASS best black/white contrast 695
+PASS best black/white contrast 696
+PASS best black/white contrast 697
+PASS best black/white contrast 698
+PASS best black/white contrast 699
+PASS best black/white contrast 700
+PASS best black/white contrast 701
+PASS best black/white contrast 702
+PASS best black/white contrast 703
+PASS best black/white contrast 704
+PASS best black/white contrast 705
+PASS best black/white contrast 706
+PASS best black/white contrast 707
+PASS best black/white contrast 708
+PASS best black/white contrast 709
+PASS best black/white contrast 710
+PASS best black/white contrast 711
+PASS best black/white contrast 712
+PASS best black/white contrast 713
+PASS best black/white contrast 714
+PASS best black/white contrast 715
+PASS best black/white contrast 716
+PASS best black/white contrast 717
+PASS best black/white contrast 718
+PASS best black/white contrast 719
+PASS best black/white contrast 720
+PASS best black/white contrast 721
+PASS best black/white contrast 722
+PASS best black/white contrast 723
+PASS best black/white contrast 724
+PASS best black/white contrast 725
+PASS best black/white contrast 726
+PASS best black/white contrast 727
+PASS best black/white contrast 728
+PASS best black/white contrast 729
+PASS best black/white contrast 730
+PASS best black/white contrast 731
+PASS best black/white contrast 732
+PASS best black/white contrast 733
+PASS best black/white contrast 734
+PASS best black/white contrast 735
+PASS best black/white contrast 736
+PASS best black/white contrast 737
+PASS best black/white contrast 738
+PASS best black/white contrast 739
+PASS best black/white contrast 740
+PASS best black/white contrast 741
+PASS best black/white contrast 742
+PASS best black/white contrast 743
+PASS best black/white contrast 744
+PASS best black/white contrast 745
+PASS best black/white contrast 746
+PASS best black/white contrast 747
+PASS best black/white contrast 748
+PASS best black/white contrast 749
+PASS best black/white contrast 750
+PASS best black/white contrast 751
+PASS best black/white contrast 752
+PASS best black/white contrast 753
+PASS best black/white contrast 754
+PASS best black/white contrast 755
+PASS best black/white contrast 756
+PASS best black/white contrast 757
+PASS best black/white contrast 758
+PASS best black/white contrast 759
+PASS best black/white contrast 760
+PASS best black/white contrast 761
+PASS best black/white contrast 762
+PASS best black/white contrast 763
+PASS best black/white contrast 764
+PASS best black/white contrast 765
+PASS best black/white contrast 766
+PASS best black/white contrast 767
+PASS best black/white contrast 768
+PASS best black/white contrast 769
+PASS best black/white contrast 770
+PASS best black/white contrast 771
+PASS best black/white contrast 772
+PASS best black/white contrast 773
+PASS best black/white contrast 774
+PASS best black/white contrast 775
+PASS best black/white contrast 776
+PASS best black/white contrast 777
+PASS best black/white contrast 778
+PASS best black/white contrast 779
+PASS best black/white contrast 780
+PASS best black/white contrast 781
+PASS best black/white contrast 782
+PASS best black/white contrast 783
+PASS best black/white contrast 784
+PASS best black/white contrast 785
+PASS best black/white contrast 786
+PASS best black/white contrast 787
+PASS best black/white contrast 788
+PASS best black/white contrast 789
+PASS best black/white contrast 790
+PASS best black/white contrast 791
+PASS best black/white contrast 792
+PASS best black/white contrast 793
+PASS best black/white contrast 794
+PASS best black/white contrast 795
+PASS best black/white contrast 796
+PASS best black/white contrast 797
+PASS best black/white contrast 798
+PASS best black/white contrast 799
+PASS best black/white contrast 800
+PASS best black/white contrast 801
+PASS best black/white contrast 802
+PASS best black/white contrast 803
+PASS best black/white contrast 804
+PASS best black/white contrast 805
+PASS best black/white contrast 806
+PASS best black/white contrast 807
+PASS best black/white contrast 808
+PASS best black/white contrast 809
+PASS best black/white contrast 810
+PASS best black/white contrast 811
+PASS best black/white contrast 812
+PASS best black/white contrast 813
+PASS best black/white contrast 814
+PASS best black/white contrast 815
+PASS best black/white contrast 816
+PASS best black/white contrast 817
+PASS best black/white contrast 818
+PASS best black/white contrast 819
+PASS best black/white contrast 820
+PASS best black/white contrast 821
+PASS best black/white contrast 822
+PASS best black/white contrast 823
+PASS best black/white contrast 824
+PASS best black/white contrast 825
+PASS best black/white contrast 826
+PASS best black/white contrast 827
+PASS best black/white contrast 828
+PASS best black/white contrast 829
+PASS best black/white contrast 830
+PASS best black/white contrast 831
+PASS best black/white contrast 832
+PASS best black/white contrast 833
+PASS best black/white contrast 834
+PASS best black/white contrast 835
+PASS best black/white contrast 836
+PASS best black/white contrast 837
+PASS best black/white contrast 838
+PASS best black/white contrast 839
+PASS best black/white contrast 840
+PASS best black/white contrast 841
+PASS best black/white contrast 842
+PASS best black/white contrast 843
+PASS best black/white contrast 844
+PASS best black/white contrast 845
+PASS best black/white contrast 846
+PASS best black/white contrast 847
+PASS best black/white contrast 848
+PASS best black/white contrast 849
+PASS best black/white contrast 850
+PASS best black/white contrast 851
+PASS best black/white contrast 852
+PASS best black/white contrast 853
+PASS best black/white contrast 854
+PASS best black/white contrast 855
+PASS best black/white contrast 856
+PASS best black/white contrast 857
+PASS best black/white contrast 858
+PASS best black/white contrast 859
+PASS best black/white contrast 860
+PASS best black/white contrast 861
+PASS best black/white contrast 862
+PASS best black/white contrast 863
+PASS best black/white contrast 864
+PASS best black/white contrast 865
+PASS best black/white contrast 866
+PASS best black/white contrast 867
+PASS best black/white contrast 868
+PASS best black/white contrast 869
+PASS best black/white contrast 870
+PASS best black/white contrast 871
+PASS best black/white contrast 872
+PASS best black/white contrast 873
+PASS best black/white contrast 874
+PASS best black/white contrast 875
+PASS best black/white contrast 876
+PASS best black/white contrast 877
+PASS best black/white contrast 878
+PASS best black/white contrast 879
+PASS best black/white contrast 880
+PASS best black/white contrast 881
+PASS best black/white contrast 882
+PASS best black/white contrast 883
+PASS best black/white contrast 884
+PASS best black/white contrast 885
+PASS best black/white contrast 886
+PASS best black/white contrast 887
+PASS best black/white contrast 888
+PASS best black/white contrast 889
+PASS best black/white contrast 890
+PASS best black/white contrast 891
+PASS best black/white contrast 892
+PASS best black/white contrast 893
+PASS best black/white contrast 894
+PASS best black/white contrast 895
+PASS best black/white contrast 896
+PASS best black/white contrast 897
+PASS best black/white contrast 898
+PASS best black/white contrast 899
+PASS best black/white contrast 900
+PASS best black/white contrast 901
+PASS best black/white contrast 902
+PASS best black/white contrast 903
+PASS best black/white contrast 904
+PASS best black/white contrast 905
+PASS best black/white contrast 906
+PASS best black/white contrast 907
+PASS best black/white contrast 908
+PASS best black/white contrast 909
+PASS best black/white contrast 910
+PASS best black/white contrast 911
+PASS best black/white contrast 912
+PASS best black/white contrast 913
+PASS best black/white contrast 914
+PASS best black/white contrast 915
+PASS best black/white contrast 916
+PASS best black/white contrast 917
+PASS best black/white contrast 918
+PASS best black/white contrast 919
+PASS best black/white contrast 920
+PASS best black/white contrast 921
+PASS best black/white contrast 922
+PASS best black/white contrast 923
+PASS best black/white contrast 924
+PASS best black/white contrast 925
+PASS best black/white contrast 926
+PASS best black/white contrast 927
+PASS best black/white contrast 928
+PASS best black/white contrast 929
+PASS best black/white contrast 930
+PASS best black/white contrast 931
+PASS best black/white contrast 932
+PASS best black/white contrast 933
+PASS best black/white contrast 934
+PASS best black/white contrast 935
+PASS best black/white contrast 936
+PASS best black/white contrast 937
+PASS best black/white contrast 938
+PASS best black/white contrast 939
+PASS best black/white contrast 940
+PASS best black/white contrast 941
+PASS best black/white contrast 942
+PASS best black/white contrast 943
+PASS best black/white contrast 944
+PASS best black/white contrast 945
+PASS best black/white contrast 946
+PASS best black/white contrast 947
+PASS best black/white contrast 948
+PASS best black/white contrast 949
+PASS best black/white contrast 950
+PASS best black/white contrast 951
+PASS best black/white contrast 952
+PASS best black/white contrast 953
+PASS best black/white contrast 954
+PASS best black/white contrast 955
+PASS best black/white contrast 956
+PASS best black/white contrast 957
+PASS best black/white contrast 958
+PASS best black/white contrast 959
+PASS best black/white contrast 960
+PASS best black/white contrast 961
+PASS best black/white contrast 962
+PASS best black/white contrast 963
+PASS best black/white contrast 964
+PASS best black/white contrast 965
+PASS best black/white contrast 966
+PASS best black/white contrast 967
+PASS best black/white contrast 968
+PASS best black/white contrast 969
+PASS best black/white contrast 970
+PASS best black/white contrast 971
+PASS best black/white contrast 972
+PASS best black/white contrast 973
+PASS best black/white contrast 974
+PASS best black/white contrast 975
+PASS best black/white contrast 976
+PASS best black/white contrast 977
+PASS best black/white contrast 978
+PASS best black/white contrast 979
+PASS best black/white contrast 980
+PASS best black/white contrast 981
+PASS best black/white contrast 982
+PASS best black/white contrast 983
+PASS best black/white contrast 984
+PASS best black/white contrast 985
+PASS best black/white contrast 986
+PASS best black/white contrast 987
+PASS best black/white contrast 988
+PASS best black/white contrast 989
+PASS best black/white contrast 990
+PASS best black/white contrast 991
+PASS best black/white contrast 992
+PASS best black/white contrast 993
+PASS best black/white contrast 994
+PASS best black/white contrast 995
+PASS best black/white contrast 996
+PASS best black/white contrast 997
+PASS best black/white contrast 998
+PASS best black/white contrast 999
+PASS best black/white contrast 1000
+PASS invalid luminance NaN
+PASS invalid luminance -Infinity
+PASS invalid luminance Infinity
+PASS invalid luminance -1.0
+PASS invalid luminance 2.0
+TOTAL 1025 PASS 1025 FAIL 0
+Visual motion: 685 PASS
+Fluid: 1122 checks passed
+Prism: 3277 checks passed
+app/src/main/java/ru/mesh/expressive/data/model/MeshModels.kt:1109:69: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+                java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("ru")).format(parsedDate)
+                                                                    ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:28:72: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            val dayMonthFormat = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))
+                                                                       ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:29:73: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            val fullFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+                                                                        ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:74:62: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            date.format(DateTimeFormatter.ofPattern(pattern, Locale("ru")))
+                                                             ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:239:37: warning: no cast needed
+                val title = (p.name as String?)?.trim().orEmpty()
+                                    ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:241:61: warning: no cast needed
+                val start = normalizePeriodDate(p.beginDate as String?, startYear)
+                                                            ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:242:57: warning: no cast needed
+                val end = normalizePeriodDate(p.endDate as String?, startYear)
+                                                        ^
+/tmp/tmpsrkjcyz7/JsonElement.kt:11:43: warning: parameter 'name' is never used
+class JsonObject: JsonElement() { fun get(name: String): JsonElement? = error("Gson unavailable") }
+                                          ^
+/tmp/tmpsrkjcyz7/MarkCalculatorEngineTest.kt:79:29: warning: unnecessary non-null assertion (!!) on a non-null receiver of type List<MarkCombinationHint>
+        val x1Hint4 = hints4!!.first { it.weight == 1.0 && it.foursCount == 0 }
+                            ^
+/tmp/tmpsrkjcyz7/MarkCalculatorEngineTest.kt:115:31: warning: unnecessary non-null assertion (!!) on a non-null receiver of type SafetyMargin
+        assertEquals(0, margin!!.safeTwosX1)
+                              ^
+PASS DateUtilsTest.resolveStudyPeriods handles 3 quarters plus intermediate attestation without falling back to 4 quarters
+PASS DateUtilsTest.resolveStudyPeriods recognizes numbered periods and PA without quarter keyword
+PASS DateUtilsTest.normalizePeriodDate converts ru short and full dates to iso
+PASS DateUtilsTest.resolveStudyPeriods separates mixed trimesters and quarters in AUTO and manual modes
+PASS DateUtilsTest.resolveStudyPeriods uses corePeriods real school boundaries over hardcoded fallback
+PASS DateUtilsTest.normalizePeriodDate handles single digit day or numeric october
+PASS DateUtilsTest.markCurrentPeriod picks closest period by endDate during vacation
+PASS DateUtilsTest.resolveStudyPeriods keeps semesters from subjectSummaries even when corePeriods has 5 school periods
+PASS MarkCalculatorEngineTest.closing active point and adding weighted virtual mark updates average and final grade
+PASS MarkCalculatorEngineTest.excluding bad mark and calculating goal hints with school thresholds
+PASS MarkCalculatorEngineTest.safety margin computes how many twos and threes can be received
+PASS WeeklyMarksTest.weekStartsOnMondayAcrossNewYear
+PASS WeeklyMarksTest.markDateHandlesIsoAndDottedDatesWithoutMixingYears
+PASS WeeklyMarksTest.indexIncludesAllSubjectsAndPeriodMarksWithoutRepeatingIds
+PASS SchoolDayDesignTest.lessonClockHandsOverAtTheBell
+PASS SchoolDayDesignTest.countdownOnlyRunsBetweenRealLessons
+PASS SchoolDayDesignTest.cancelAndExtracurricularActivitiesDoNotCreateABreak
+PASS SchoolDayDesignTest.originalRequiresOneCancelledEventInTheSameSchoolGroupAndTimeSlot
+PASS DashboardDatesTest.weekday
+PASS DashboardDatesTest.friday
+PASS DashboardDatesTest.saturday
+PASS DashboardDatesTest.sunday
+PASS DashboardDatesTest.newYear
+PASS DashboardDatesTest.dstWeekend
+PASS DiaryToolsTest.searchMatchesRussianCaseAndInflection
+PASS DiaryToolsTest.homeworkDueDatePrefersTargetAndFallsBackToIsoDueDate
+PASS DashboardLayoutTest.defaultShowsAll
+PASS DashboardLayoutTest.hideAndRestore
+PASS DashboardLayoutTest.movePreservesVisibility
+PASS DashboardLayoutTest.boundaryAndInvalidMoves
+PASS DashboardLayoutTest.roundTrip
+PASS DashboardLayoutTest.malformedAndDuplicateIds
+PASS DashboardLayoutTest.allHiddenAllowed
+PASS DashboardLayoutTest.preservesLegacySizesWhenExtendingLayout
+PASS DashboardLayoutTest.ignoresInvalidAppearance
+TOTAL 35 PASS 35 FAIL 0
+PASS reject 24:00 rollover
+PASS valid time 8:30
+PASS valid time 08:30
+PASS valid time 23:59
+PASS valid time 00:00
+PASS invalid time 25:00
+PASS invalid time 8:99
+PASS invalid time x
+PASS invalid time 
+PASS invalid time -1:00
+PASS reject invalid study date 2026-02-30
+PASS reject invalid study date 31.04.2026
+PASS reject invalid study date 31.04
+PASS reject invalid study date 2026-13-01
+PASS reject invalid study date 00.12
+PASS leap day preserved
+PASS invalid relative date not normalized to another day
+PASS invalid point date not normalized to another day
+PASS calendar rollover 2024-1
+PASS calendar rollover 2024-2
+PASS calendar rollover 2024-3
+PASS calendar rollover 2024-4
+PASS calendar rollover 2024-5
+PASS calendar rollover 2024-6
+PASS calendar rollover 2024-7
+PASS calendar rollover 2024-8
+PASS calendar rollover 2024-9
+PASS calendar rollover 2024-10
+PASS calendar rollover 2024-11
+PASS calendar rollover 2024-12
+PASS calendar rollover 2025-1
+PASS calendar rollover 2025-2
+PASS calendar rollover 2025-3
+PASS calendar rollover 2025-4
+PASS calendar rollover 2025-5
+PASS calendar rollover 2025-6
+PASS calendar rollover 2025-7
+PASS calendar rollover 2025-8
+PASS calendar rollover 2025-9
+PASS calendar rollover 2025-10
+PASS calendar rollover 2025-11
+PASS calendar rollover 2025-12
+PASS calendar rollover 2026-1
+PASS calendar rollover 2026-2
+PASS calendar rollover 2026-3
+PASS calendar rollover 2026-4
+PASS calendar rollover 2026-5
+PASS calendar rollover 2026-6
+PASS calendar rollover 2026-7
+PASS calendar rollover 2026-8
+PASS calendar rollover 2026-9
+PASS calendar rollover 2026-10
+PASS calendar rollover 2026-11
+PASS calendar rollover 2026-12
+PASS calendar rollover 2027-1
+PASS calendar rollover 2027-2
+PASS calendar rollover 2027-3
+PASS calendar rollover 2027-4
+PASS calendar rollover 2027-5
+PASS calendar rollover 2027-6
+PASS calendar rollover 2027-7
+PASS calendar rollover 2027-8
+PASS calendar rollover 2027-9
+PASS calendar rollover 2027-10
+PASS calendar rollover 2027-11
+PASS calendar rollover 2027-12
+PASS calendar rollover 2028-1
+PASS calendar rollover 2028-2
+PASS calendar rollover 2028-3
+PASS calendar rollover 2028-4
+PASS calendar rollover 2028-5
+PASS calendar rollover 2028-6
+PASS calendar rollover 2028-7
+PASS calendar rollover 2028-8
+PASS calendar rollover 2028-9
+PASS calendar rollover 2028-10
+PASS calendar rollover 2028-11
+PASS calendar rollover 2028-12
+PASS reminder 15 minutes before lesson
+PASS canceled lesson no reminder
+PASS past lesson no reminder
+PASS overlapping subjects not matched by same name
+TOTAL 82 PASS 82 FAIL 0
+PASS invalid option ACCENT -1 is ignored
+PASS invalid option ACCENT 5 is ignored
+PASS invalid option ACCENT 2147483647 is ignored
+PASS valid ACCENT survives persistence
+PASS invalid option CORNERS -1 is ignored
+PASS invalid option CORNERS 4 is ignored
+PASS invalid option CORNERS 2147483647 is ignored
+PASS valid CORNERS survives persistence
+PASS invalid option OUTLINE -1 is ignored
+PASS invalid option OUTLINE 3 is ignored
+PASS invalid option OUTLINE 2147483647 is ignored
+PASS valid OUTLINE survives persistence
+PASS invalid option DENSITY -1 is ignored
+PASS invalid option DENSITY 3 is ignored
+PASS invalid option DENSITY 2147483647 is ignored
+PASS valid DENSITY survives persistence
+PASS invalid option TEXT_SCALE -1 is ignored
+PASS invalid option TEXT_SCALE 3 is ignored
+PASS invalid option TEXT_SCALE 2147483647 is ignored
+PASS valid TEXT_SCALE survives persistence
+PASS invalid option DOCK_LABELS -1 is ignored
+PASS invalid option DOCK_LABELS 4 is ignored
+PASS invalid option DOCK_LABELS 2147483647 is ignored
+PASS valid DOCK_LABELS survives persistence
+PASS invalid option DOCK_SWIPE -1 is ignored
+PASS invalid option DOCK_SWIPE 2 is ignored
+PASS invalid option DOCK_SWIPE 2147483647 is ignored
+PASS valid DOCK_SWIPE survives persistence
+PASS invalid option DOCK_APPEARANCE -1 is ignored
+PASS invalid option DOCK_APPEARANCE 6 is ignored
+PASS invalid option DOCK_APPEARANCE 2147483647 is ignored
+PASS valid DOCK_APPEARANCE survives persistence
+PASS invalid option MENU_APPEARANCE -1 is ignored
+PASS invalid option MENU_APPEARANCE 3 is ignored
+PASS invalid option MENU_APPEARANCE 2147483647 is ignored
+PASS valid MENU_APPEARANCE survives persistence
+PASS invalid option GLASS_BLUR -1 is ignored
+PASS invalid option GLASS_BLUR 5 is ignored
+PASS invalid option GLASS_BLUR 2147483647 is ignored
+PASS valid GLASS_BLUR survives persistence
+PASS invalid option GLASS_CARD -1 is ignored
+PASS invalid option GLASS_CARD 6 is ignored
+PASS invalid option GLASS_CARD 2147483647 is ignored
+PASS valid GLASS_CARD survives persistence
+PASS invalid option GLASS_TOP -1 is ignored
+PASS invalid option GLASS_TOP 6 is ignored
+PASS invalid option GLASS_TOP 2147483647 is ignored
+PASS valid GLASS_TOP survives persistence
+PASS invalid option GLASS_DOCK -1 is ignored
+PASS invalid option GLASS_DOCK 6 is ignored
+PASS invalid option GLASS_DOCK 2147483647 is ignored
+PASS valid GLASS_DOCK survives persistence
+PASS invalid option GLASS_MOTION -1 is ignored
+PASS invalid option GLASS_MOTION 3 is ignored
+PASS invalid option GLASS_MOTION 2147483647 is ignored
+PASS valid GLASS_MOTION survives persistence
+PASS invalid option GLASS_STRENGTH -1 is ignored
+PASS invalid option GLASS_STRENGTH 3 is ignored
+PASS invalid option GLASS_STRENGTH 2147483647 is ignored
+PASS valid GLASS_STRENGTH survives persistence
+PASS invalid option LESSON_DETAIL -1 is ignored
+PASS invalid option LESSON_DETAIL 3 is ignored
+PASS invalid option LESSON_DETAIL 2147483647 is ignored
+PASS valid LESSON_DETAIL survives persistence
+PASS invalid option HOMEWORK_DETAIL -1 is ignored
+PASS invalid option HOMEWORK_DETAIL 3 is ignored
+PASS invalid option HOMEWORK_DETAIL 2147483647 is ignored
+PASS valid HOMEWORK_DETAIL survives persistence
+PASS invalid option MARK_DETAIL -1 is ignored
+PASS invalid option MARK_DETAIL 3 is ignored
+PASS invalid option MARK_DETAIL 2147483647 is ignored
+PASS valid MARK_DETAIL survives persistence
+PASS invalid option HOMEWORK_START -1 is ignored
+PASS invalid option HOMEWORK_START 4 is ignored
+PASS invalid option HOMEWORK_START 2147483647 is ignored
+PASS valid HOMEWORK_START survives persistence
+PASS invalid option WIDGET_ROOM -1 is ignored
+PASS invalid option WIDGET_ROOM 2 is ignored
+PASS invalid option WIDGET_ROOM 2147483647 is ignored
+PASS valid WIDGET_ROOM survives persistence
+PASS invalid option WIDGET_STYLE -1 is ignored
+PASS invalid option WIDGET_STYLE 3 is ignored
+PASS invalid option WIDGET_STYLE 2147483647 is ignored
+PASS valid WIDGET_STYLE survives persistence
+PASS invalid option SCHEDULE_VIEW -1 is ignored
+PASS invalid option SCHEDULE_VIEW 4 is ignored
+PASS invalid option SCHEDULE_VIEW 2147483647 is ignored
+PASS valid SCHEDULE_VIEW survives persistence
+PASS invalid option WEEKLY_MARK_STYLE -1 is ignored
+PASS invalid option WEEKLY_MARK_STYLE 2 is ignored
+PASS invalid option WEEKLY_MARK_STYLE 2147483647 is ignored
+PASS valid WEEKLY_MARK_STYLE survives persistence
+PASS invalid option BOOK_STYLE -1 is ignored
+PASS invalid option BOOK_STYLE 2 is ignored
+PASS invalid option BOOK_STYLE 2147483647 is ignored
+PASS valid BOOK_STYLE survives persistence
+PASS invalid option REACTIVE_GLASS -1 is ignored
+PASS invalid option REACTIVE_GLASS 3 is ignored
+PASS invalid option REACTIVE_GLASS 2147483647 is ignored
+PASS valid REACTIVE_GLASS survives persistence
+PASS invalid option AURORA_ISLAND -1 is ignored
+PASS invalid option AURORA_ISLAND 2 is ignored
+PASS invalid option AURORA_ISLAND 2147483647 is ignored
+PASS valid AURORA_ISLAND survives persistence
+PASS invalid option RADIAL_ACTIONS -1 is ignored
+PASS invalid option RADIAL_ACTIONS 2 is ignored
+PASS invalid option RADIAL_ACTIONS 2147483647 is ignored
+PASS valid RADIAL_ACTIONS survives persistence
+PASS invalid option FOCUS_MODE -1 is ignored
+PASS invalid option FOCUS_MODE 2 is ignored
+PASS invalid option FOCUS_MODE 2147483647 is ignored
+PASS valid FOCUS_MODE survives persistence
+PASS invalid option MOTION_MORPH -1 is ignored
+PASS invalid option MOTION_MORPH 2 is ignored
+PASS invalid option MOTION_MORPH 2147483647 is ignored
+PASS valid MOTION_MORPH survives persistence
+PASS invalid option MOTION_SPEED -1 is ignored
+PASS invalid option MOTION_SPEED 5 is ignored
+PASS invalid option MOTION_SPEED 2147483647 is ignored
+PASS valid MOTION_SPEED survives persistence
+PASS invalid option HIGH_CONTRAST -1 is ignored
+PASS invalid option HIGH_CONTRAST 2 is ignored
+PASS invalid option HIGH_CONTRAST 2147483647 is ignored
+PASS valid HIGH_CONTRAST survives persistence
+PASS high contrast GLASS_CARD 0
+PASS high contrast GLASS_CARD 1
+PASS high contrast GLASS_CARD 2
+PASS high contrast GLASS_CARD 3
+PASS high contrast GLASS_CARD 4
+PASS high contrast GLASS_CARD 5
+PASS high contrast GLASS_DOCK 0
+PASS high contrast GLASS_DOCK 1
+PASS high contrast GLASS_DOCK 2
+PASS high contrast GLASS_DOCK 3
+PASS high contrast GLASS_DOCK 4
+PASS high contrast GLASS_DOCK 5
+PASS high contrast GLASS_TOP 0
+PASS high contrast GLASS_TOP 1
+PASS high contrast GLASS_TOP 2
+PASS high contrast GLASS_TOP 3
+PASS high contrast GLASS_TOP 4
+PASS high contrast GLASS_TOP 5
+PASS invalid inherited glass opacity NaN
+PASS invalid inherited glass opacity Infinity
+PASS invalid inherited glass opacity -1.0
+PASS invalid inherited glass opacity 2.0
+PASS consistent finite averages for weight 0.0
+PASS consistent finite averages for weight -1.0
+PASS consistent finite averages for weight NaN
+PASS consistent finite averages for weight Infinity
+PASS consistent finite averages for weight -Infinity
+PASS consistent finite averages for weight 1.7976931348623157E308
+PASS consistent finite averages for weight 0.05
+PASS consistent finite averages for weight 0.5
+PASS consistent finite averages for weight 1.0
+PASS consistent finite averages for weight 2.0
+PASS invalid virtual weight NaN does not poison result
+PASS invalid virtual weight Infinity does not poison result
+PASS invalid virtual weight -1.0 does not poison result
+PASS invalid virtual weight 0.0 does not poison result
+PASS invalid virtual weight 1.7976931348623157E308 does not poison result
+PASS invalid server average NaN ignored
+PASS invalid server average Infinity ignored
+PASS invalid server average -1.0 ignored
+PASS invalid server average 7.0 ignored
+PASS invalid correction deadline 2026-02-30 not expired
+PASS invalid correction deadline 2024-13-01 not expired
+PASS invalid correction deadline bad not expired
+PASS invalid correction deadline 2024-01-01junk not expired
+PASS invalid date/time unchanged 2026-02-30T10:00:00
+PASS invalid date/time unchanged 2026-01-01T25:00:00
+PASS invalid date/time unchanged 2026-01-01Txx
+PASS invalid date/time unchanged 2026-01-01T10:99:00
+PASS next lesson ignores reversed interval
+PASS tomorrow ignores reversed interval
+TOTAL 175 PASS 175 FAIL 0
+Visual Android: 691 PASS
+test_ci_positive_number (__main__.VersionTests.test_ci_positive_number) ... ok
+test_default_matches_xcode_fallback (__main__.VersionTests.test_default_matches_xcode_fallback) ... ok
+test_github_env (__main__.VersionTests.test_github_env) ... ok
+test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) ... ok
+test_too_large_build_number_rejected (__main__.VersionTests.test_too_large_build_number_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 5.109s
+
+OK
+test_admin_cannot_delegate_or_modify_owner (test_administration.AdministrationTest.test_admin_cannot_delegate_or_modify_owner) ... ok
+test_bad_limits_and_unknown_users (test_administration.AdministrationTest.test_bad_limits_and_unknown_users) ... ok
+test_ban_preserves_pass_and_enforces_role_hierarchy (test_administration.AdministrationTest.test_ban_preserves_pass_and_enforces_role_hierarchy) ... ok
+test_grant_and_revoke_affect_assistant (test_administration.AdministrationTest.test_grant_and_revoke_affect_assistant) ... ok
+test_legacy_invitation_preserved_and_id_stable (test_administration.AdministrationTest.test_legacy_invitation_preserved_and_id_stable) ... ok
+test_mutations_audited_without_credentials (test_administration.AdministrationTest.test_mutations_audited_without_credentials) ... ok
+test_overview_counts_settled_usage_without_losing_it_on_revocation (test_administration.AdministrationTest.test_overview_counts_settled_usage_without_losing_it_on_revocation) ... ok
+test_owner_adds_and_removes_administrator_immediately (test_administration.AdministrationTest.test_owner_adds_and_removes_administrator_immediately) ... ok
+test_quota_reservation_serializes_concurrent_requests (test_administration.AdministrationTest.test_quota_reservation_serializes_concurrent_requests) ... ok
+test_registered_id_is_free_and_cannot_self_elevate (test_administration.AdministrationTest.test_registered_id_is_free_and_cannot_self_elevate) ... ok
+test_support_message_and_response_are_visible_only_to_participants (test_administration.AdministrationTest.test_support_message_and_response_are_visible_only_to_participants) ... ok
+test_support_validates_text_and_limits_sends (test_administration.AdministrationTest.test_support_validates_text_and_limits_sends) ... ok
+test_user_cannot_read_or_grant_admin_rights (test_administration.AdministrationTest.test_user_cannot_read_or_grant_admin_rights) ... ok
+test_wsgi_serializes_credentials_and_role (test_administration.AdministrationTest.test_wsgi_serializes_credentials_and_role) ... ok
+test_bad_reminder (test_agent.AgentTests.test_bad_reminder) ... ok
+test_flash_charge (test_agent.AgentTests.test_flash_charge) ... ok
+test_invalid_boolean_rejected (test_agent.AgentTests.test_invalid_boolean_rejected) ... ok
+test_invalid_snapshot_before_reserve (test_agent.AgentTests.test_invalid_snapshot_before_reserve) ... ok
+test_multiple_actions_rejected (test_agent.AgentTests.test_multiple_actions_rejected) ... ok
+test_no_tools_without_consent_snapshot (test_agent.AgentTests.test_no_tools_without_consent_snapshot) ... ok
+test_proposal_and_charge (test_agent.AgentTests.test_proposal_and_charge) ... ok
+test_read_only (test_agent.AgentTests.test_read_only) ... ok
+test_tool_schema_reserved (test_agent.AgentTests.test_tool_schema_reserved) ... ok
+test_unexpected_tool_rejected (test_agent.AgentTests.test_unexpected_tool_rejected) ... ok
+test_unknown_target_rejected (test_agent.AgentTests.test_unknown_target_rejected) ... ok
+test_valid_reminder (test_agent.AgentTests.test_valid_reminder) ... ok
+test_account_rejects_deeply_nested_json (test_audit_boundary.HttpBoundaryTests.test_account_rejects_deeply_nested_json) ... ok
+test_account_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_account_rejects_nonstandard_json_numbers) ... ok
+test_assist_rejects_deeply_nested_json (test_audit_boundary.HttpBoundaryTests.test_assist_rejects_deeply_nested_json) ... ok
+test_assist_rejects_nonstandard_json_numbers (test_audit_boundary.HttpBoundaryTests.test_assist_rejects_nonstandard_json_numbers) ... ok
+test_invalid_json_and_body_lengths (test_audit_boundary.HttpBoundaryTests.test_invalid_json_and_body_lengths) ... ok
+test_support_rejects_unpaired_surrogate (test_audit_boundary.HttpBoundaryTests.test_support_rejects_unpaired_surrogate) ... ok
+test_valid_unicode_support_is_preserved (test_audit_boundary.HttpBoundaryTests.test_valid_unicode_support_is_preserved) ... ok
+test_migration_once_preserves_owned_items_and_retired_gifts (test_aurora_economy.AuroraEconomyTests.test_migration_once_preserves_owned_items_and_retired_gifts) ... ok
+test_thresholds_and_moscow_rollover (test_aurora_economy.AuroraEconomyTests.test_thresholds_and_moscow_rollover) ... ok
+test_wallet_claim_is_idempotent_in_moscow_time (test_aurora_economy.AuroraEconomyTests.test_wallet_claim_is_idempotent_in_moscow_time) ... ok
+test_action_only_read_targets (test_auto_read.AutomaticRead.test_action_only_read_targets) ... ok
+test_generic_skips_diary (test_auto_read.AutomaticRead.test_generic_skips_diary) ... ok
+test_invalid_read_rejected (test_auto_read.AutomaticRead.test_invalid_read_rejected) ... ok
+test_missing_category_before_charge (test_auto_read.AutomaticRead.test_missing_category_before_charge) ... ok
+test_second_call_respects_quota (test_auto_read.AutomaticRead.test_second_call_respects_quota) ... ok
+test_selective_two_calls_charged (test_auto_read.AutomaticRead.test_selective_two_calls_charged) ... ok
+test_bonus_survives_settlement_but_clears_on_grant (test_daily_agent.Bonuses.test_bonus_survives_settlement_but_clears_on_grant) ... ok
+test_no_user_bonus (test_daily_agent.Bonuses.test_no_user_bonus) ... ok
+test_owner_bonus_and_midnight (test_daily_agent.Bonuses.test_owner_bonus_and_midnight) ... ok
+test_owner_can_reset_self_but_not_role (test_daily_agent.Bonuses.test_owner_can_reset_self_but_not_role) ... ok
+test_owner_reset_and_no_refund_over_new_day (test_daily_agent.Bonuses.test_owner_reset_and_no_refund_over_new_day) ... ok
+test_api_keeps_old_agent_version (test_daily_agent.DailyAgent.test_api_keeps_old_agent_version) ... ok
+test_beta_has_both_models_and_tokens (test_daily_agent.DailyAgent.test_beta_has_both_models_and_tokens) ... ok
+test_custom_instruction_bounded (test_daily_agent.DailyAgent.test_custom_instruction_bounded) ... ok
+test_overview_batch_bounded_and_scoped (test_daily_agent.DailyAgent.test_overview_batch_bounded_and_scoped) ... ok
+test_overview_tools_scoped (test_daily_agent.DailyAgent.test_overview_tools_scoped) ... ok
+test_paid_daily_only (test_daily_agent.DailyAgent.test_paid_daily_only) ... ok
+test_grant_new_balance_both_models (test_merge.MergeTest.test_grant_new_balance_both_models) ... ok
+test_inflight_old_reserve_cannot_refund_new_grant (test_merge.MergeTest.test_inflight_old_reserve_cannot_refund_new_grant) ... ok
+test_legacy_arbitrary_limit_cannot_override_plan (test_merge.MergeTest.test_legacy_arbitrary_limit_cannot_override_plan) ... ok
+test_new_registration_no_paid_access (test_merge.MergeTest.test_new_registration_no_paid_access) ... ok
+test_production_schema_migration (test_merge.MergeTest.test_production_schema_migration) ... ok
+test_revoke_and_renew (test_merge.MergeTest.test_revoke_and_renew) ... ok
+test_unauthorized_paths (test_merge.MergeTest.test_unauthorized_paths) ... ok
+test_assist_uses_same_boundary (test_refinement_boundary.RefinementHttpTests.test_assist_uses_same_boundary) ... ok
+test_duplicate_action_rejected_without_mutation (test_refinement_boundary.RefinementHttpTests.test_duplicate_action_rejected_without_mutation) ... ok
+test_duplicate_nested_fields_rejected (test_refinement_boundary.RefinementHttpTests.test_duplicate_nested_fields_rejected) ... ok
+test_truncated_account_body_does_not_mutate_support (test_refinement_boundary.RefinementHttpTests.test_truncated_account_body_does_not_mutate_support) ... ok
+test_truncated_registration_rejected (test_refinement_boundary.RefinementHttpTests.test_truncated_registration_rejected) ... ok
+test_unique_keys_unchanged (test_refinement_boundary.RefinementHttpTests.test_unique_keys_unchanged) ... ok
+test_atomic (test_service.Quotas.test_atomic) ... ok
+test_bad_context_no_charge (test_service.Quotas.test_bad_context_no_charge) ... ok
+test_balance (test_service.Quotas.test_balance) ... ok
+test_daily_reset (test_service.Quotas.test_daily_reset) ... ok
+test_expired (test_service.Quotas.test_expired) ... ok
+test_fractional (test_service.Quotas.test_fractional) ... ok
+test_history_included (test_service.Quotas.test_history_included) ... ok
+test_invalid_model (test_service.Quotas.test_invalid_model) ... ok
+test_legacy (test_service.Quotas.test_legacy) ... ok
+test_midnight_settlement (test_service.Quotas.test_midnight_settlement) ... ok
+test_missing_key (test_service.Quotas.test_missing_key) ... ok
+test_missing_usage_keeps_reservation (test_service.Quotas.test_missing_usage_keeps_reservation) ... ok
+test_old_period_cap_no_longer_blocks_daily (test_service.Quotas.test_old_period_cap_no_longer_blocks_daily) ... ok
+test_paid_migration_once (test_service.Quotas.test_paid_migration_once) ... ok
+test_shared_balance (test_service.Quotas.test_shared_balance) ... ok
+test_timeout_keeps_reservation (test_service.Quotas.test_timeout_keeps_reservation) ... ok
+test_ultra (test_service.Quotas.test_ultra) ... ok
+test_banned_member_cannot_receive_social_reactions (test_social.SocialTest.test_banned_member_cannot_receive_social_reactions) ... ok
+test_campaign_limit_is_shared_and_repeat_is_idempotent (test_social.SocialTest.test_campaign_limit_is_shared_and_repeat_is_idempotent) ... ok
+test_control_catalog_and_budgets_preserve_exchange_for_existing_gifts (test_social.SocialTest.test_control_catalog_and_budgets_preserve_exchange_for_existing_gifts) ... ok
+test_control_moderation_role_cannot_change_the_economy (test_social.SocialTest.test_control_moderation_role_cannot_change_the_economy) ... ok
+test_control_owner_wallet_cap_and_audit (test_social.SocialTest.test_control_owner_wallet_cap_and_audit) ... ok
+test_disabled_by_default_and_requires_an_account (test_social.SocialTest.test_disabled_by_default_and_requires_an_account) ... ok
+test_existing_social_profile_is_migrated_without_resetting_privacy (test_social.SocialTest.test_existing_social_profile_is_migrated_without_resetting_privacy) ... ok
+test_failed_lookups_also_count_towards_the_budget (test_social.SocialTest.test_failed_lookups_also_count_towards_the_budget) ... ok
+test_market_decline_after_block_returns_item_without_sharing_sender (test_social.SocialTest.test_market_decline_after_block_returns_item_without_sharing_sender) ... ok
+test_market_serial_and_single_purchase_use_transaction (test_social.SocialTest.test_market_serial_and_single_purchase_use_transaction) ... ok
+test_market_two_account_lifecycle_and_private_showcase (test_social.SocialTest.test_market_two_account_lifecycle_and_private_showcase) ... ok
+test_mutual_acceptance_and_block_remove_access (test_social.SocialTest.test_mutual_acceptance_and_block_remove_access) ... ok
+test_nft_catalog_separates_editions_and_preserves_tiers (test_social.SocialTest.test_nft_catalog_separates_editions_and_preserves_tiers) ... ok
+test_nft_serial_limit_transfer_and_ownership_history (test_social.SocialTest.test_nft_serial_limit_transfer_and_ownership_history) ... ok
+test_overview_groups_social_state_without_exposing_other_wallets (test_social.SocialTest.test_overview_groups_social_state_without_exposing_other_wallets) ... ok
+test_plan_bonus_is_wallet_only (test_social.SocialTest.test_plan_bonus_is_wallet_only) ... ok
+test_private_profile_is_indistinguishable_from_missing_id (test_social.SocialTest.test_private_profile_is_indistinguishable_from_missing_id) ... ok
+test_public_lookup_is_opt_in_and_respects_blocking (test_social.SocialTest.test_public_lookup_is_opt_in_and_respects_blocking) ... ok
+test_test_coins_are_isolated_and_idempotent_under_retry (test_social.SocialTest.test_test_coins_are_isolated_and_idempotent_under_retry) ... ok
+test_unique_nickname_style_and_friends_only_inbox (test_social.SocialTest.test_unique_nickname_style_and_friends_only_inbox) ... ok
+test_wallet_promo_limit_does_not_affect_another_wallet (test_social.SocialTest.test_wallet_promo_limit_does_not_affect_another_wallet) ... ok
+test_moderation_visibility_and_metadata (test_social_media.MediaTest.test_moderation_visibility_and_metadata) ... ok
+test_public_video_requires_moderation_opt_in_and_public_profile (test_social_media.MediaTest.test_public_video_requires_moderation_opt_in_and_public_profile) ... ok
+test_profile_visibility_and_membership_authentication (test_social_stabilization.SocialStabilizationTest.test_profile_visibility_and_membership_authentication) ... ok
+test_rejected_send_rolls_back_purchase_and_balance (test_social_stabilization.SocialStabilizationTest.test_rejected_send_rolls_back_purchase_and_balance) ... ok
+test_retry_checkout_and_open_after_login (test_social_stabilization.SocialStabilizationTest.test_retry_checkout_and_open_after_login) ... ok
+
+----------------------------------------------------------------------
+Ran 109 tests in 3.411s
+
+OK

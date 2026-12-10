@@ -1,0 +1,49 @@
+test_ci_positive_number (__main__.VersionTests.test_ci_positive_number) ... ok
+test_default_matches_xcode_fallback (__main__.VersionTests.test_default_matches_xcode_fallback) ... FAIL
+test_github_env (__main__.VersionTests.test_github_env) ... ok
+test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) ... 
+  test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) (number='0') ... FAIL
+  test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) (number='-1') ... FAIL
+  test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) (number='-99999') ... FAIL
+test_too_large_build_number_rejected (__main__.VersionTests.test_too_large_build_number_rejected) ... ok
+
+======================================================================
+FAIL: test_default_matches_xcode_fallback (__main__.VersionTests.test_default_matches_xcode_fallback)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/scripts/test_audit_version.py", line 12, in test_default_matches_xcode_fallback
+    self.assertIn(f"MARKETING_VERSION: '{data['MESH_VERSION_NAME']}'",project)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "MARKETING_VERSION: '4.0.0'" not found in "name: ReMesh\noptions:\n  deploymentTarget:\n    iOS: '16.0'\nsettings:\n  base:\n    SWIFT_VERSION: '5.0'\n    CODE_SIGNING_ALLOWED: NO\n    CODE_SIGNING_REQUIRED: NO\n    ENABLE_BITCODE: NO\n    MARKETING_VERSION: '3.0.10'\n    CURRENT_PROJECT_VERSION: '49'\n    ENABLE_USER_SCRIPT_SANDBOXING: NO\n    IPHONEOS_DEPLOYMENT_TARGET: '16.0'\ntargets:\n  ReMesh:\n    type: application\n    platform: iOS\n    sources:\n      - ReMesh\n    settings:\n      base:\n        PRODUCT_NAME: ReMesh\n        PRODUCT_BUNDLE_IDENTIFIER: ru.mesh.expressive.ios\n        GENERATE_INFOPLIST_FILE: YES\n        INFOPLIST_KEY_CFBundleDisplayName: ReMesh\n        INFOPLIST_KEY_UILaunchScreen_Generation: YES\n        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES\n        INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES\n        TARGETED_DEVICE_FAMILY: '1'\n        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon\n        SKIP_INSTALL: NO\n        OTHER_LDFLAGS: '$(inherited) -ObjC'\n        FRAMEWORK_SEARCH_PATHS: '$(inherited) $(PROJECT_DIR)/../composeApp/build/bin/iosArm64/releaseFramework'\n    dependencies:\n      - framework: ../composeApp/build/bin/iosArm64/releaseFramework/ComposeApp.framework\n        embed: false\n        codeSign: false\n    scheme:\n      archive:\n        config: Release\n"
+
+======================================================================
+FAIL: test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) (number='0')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/scripts/test_audit_version.py", line 18, in test_nonpositive_build_numbers_are_rejected
+    with self.subTest(number=number): self.assertNotEqual(run('--build-number',number).returncode,0)
+                                      ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) (number='-1')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/scripts/test_audit_version.py", line 18, in test_nonpositive_build_numbers_are_rejected
+    with self.subTest(number=number): self.assertNotEqual(run('--build-number',number).returncode,0)
+                                      ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) (number='-99999')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/aurora-audit/ReMesh-4.0-Aurora-Alpha-01/scripts/test_audit_version.py", line 18, in test_nonpositive_build_numbers_are_rejected
+    with self.subTest(number=number): self.assertNotEqual(run('--build-number',number).returncode,0)
+                                      ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+----------------------------------------------------------------------
+Ran 5 tests in 5.476s
+
+FAILED (failures=4)

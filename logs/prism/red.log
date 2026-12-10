@@ -1,0 +1,24 @@
+scripts/prism-smoke.kt:1:8: error: unresolved reference: ru
+import ru.mesh.expressive.shared.AuroraPrism
+       ^
+scripts/prism-smoke.kt:8:20: error: unresolved reference: AuroraPrism
+        verify(abs(AuroraPrism.elapsedFraction(left,total)-expected)<.00001f)
+                   ^
+scripts/prism-smoke.kt:12:16: error: unresolved reference: AuroraPrism
+        verify(AuroraPrism.wallpaperBlur(base,extra)==(base+extra.coerceIn(0,40)).coerceAtMost(40f))
+               ^
+scripts/prism-smoke.kt:15:20: error: unresolved reference: AuroraPrism
+        val extent=AuroraPrism.radialExtent(width,height)
+                   ^
+scripts/prism-smoke.kt:21:20: error: unresolved reference: AuroraPrism
+        val result=AuroraPrism.reveal(p)
+                   ^
+scripts/prism-smoke.kt:25:12: error: unresolved reference: AuroraPrism
+    verify(AuroraPrism.reveal(Float.NaN)==0f)
+           ^
+scripts/prism-smoke.kt:26:12: error: unresolved reference: AuroraPrism
+    verify(AuroraPrism.reveal(0f)==0f)
+           ^
+scripts/prism-smoke.kt:27:12: error: unresolved reference: AuroraPrism
+    verify(AuroraPrism.reveal(1f)==1f)
+           ^

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.data.model.MarkItem
+import ru.mesh.expressive.data.model.safeGradeWeight
 import ru.mesh.expressive.data.model.RoundingLimits
 import ru.mesh.expressive.data.model.StudyPeriodOption
 import ru.mesh.expressive.data.model.SubjectPeriodInfo
@@ -184,8 +185,8 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                     val valid = periodMarks.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
                     if (valid.isNotEmpty()) {
                         if (showWeightedGpa) {
-                            val wSum = valid.sumOf { it.effectiveValue * it.weight }
-                            val wTotal = valid.sumOf { it.weight }
+                            val wSum = valid.sumOf { it.effectiveValue * safeGradeWeight(it.weight) }
+                            val wTotal = valid.sumOf { safeGradeWeight(it.weight) }
                             if (wTotal > 0.0) wSum / wTotal else 0.0
                         } else {
                             valid.map { it.effectiveValue }.average()
@@ -246,8 +247,8 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
             val validMarks = subj.marks.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
             if (validMarks.isEmpty()) null
             else if (showWeightedGpa) {
-                val wTotal = validMarks.sumOf { it.weight }
-                if (wTotal > 0.0) validMarks.sumOf { it.effectiveValue * it.weight } / wTotal else null
+                val wTotal = validMarks.sumOf { safeGradeWeight(it.weight) }
+                if (wTotal > 0.0) validMarks.sumOf { it.effectiveValue * safeGradeWeight(it.weight) } / wTotal else null
             } else {
                 validMarks.map { it.effectiveValue }.average()
             }
@@ -570,21 +571,6 @@ fun FixableMarksGroupCard(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (mark.weight > 1.0 && mark.weight != 2.0) {
-                                    Surface(
-                                        shape = PillShape,
-                                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                                        modifier = Modifier.padding(end = 8.dp)
-                                    ) {
-                                        Text(
-                                            text = "×${mark.weight}",
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                                        )
-                                    }
-                                }
 
                                 ExpressiveMarkPlaque(
                                     mark = mark,
@@ -730,21 +716,6 @@ fun DateMarksGroupCard(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (mark.weight > 1.0 && mark.weight != 2.0) {
-                                Surface(
-                                    shape = PillShape,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    modifier = Modifier.padding(end = 8.dp)
-                                ) {
-                                    Text(
-                                        text = "×${mark.weight}",
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                }
-                            }
 
                             // Expressive M3 Plaque с пружинным откликом и суперскриптом веса
                             ExpressiveMarkPlaque(
@@ -797,8 +768,8 @@ fun SubjectMarksCard(
     val validMarks = subjectSummary.marks.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
     val localAvg = if (validMarks.isNotEmpty()) {
         if (showWeightedGpa) {
-            val wSum = validMarks.sumOf { it.effectiveValue * it.weight }
-            val wTotal = validMarks.sumOf { it.weight }
+            val wSum = validMarks.sumOf { it.effectiveValue * safeGradeWeight(it.weight) }
+            val wTotal = validMarks.sumOf { safeGradeWeight(it.weight) }
             if (wTotal > 0.0) wSum / wTotal else 0.0
         } else {
             validMarks.map { it.effectiveValue }.average()

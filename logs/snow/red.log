@@ -1,0 +1,81 @@
+scripts/snow-smoke.kt:1:8: error: unresolved reference: ru
+import ru.mesh.expressive.shared.*
+       ^
+scripts/snow-smoke.kt:7:12: error: unresolved reference: SnowProfile
+    expect(SnowProfile.fromKey("HEADER").key == "HEADER", "legacy header")
+           ^
+scripts/snow-smoke.kt:8:12: error: unresolved reference: SnowProfile
+    expect(SnowProfile.fromKey("BACKGROUND").key == "BACKGROUND", "legacy background")
+           ^
+scripts/snow-smoke.kt:9:12: error: unresolved reference: SnowProfile
+    expect(SnowProfile.fromKey("BLIZZARD").key == "BLIZZARD", "legacy blizzard")
+           ^
+scripts/snow-smoke.kt:10:12: error: unresolved reference: SnowProfile
+    expect(SnowProfile.fromKey("CUSTOM").key == "CUSTOM", "legacy custom")
+           ^
+scripts/snow-smoke.kt:11:12: error: unresolved reference: SnowProfile
+    expect(SnowProfile.fromKey("broken") == SnowProfile.HEADER, "unknown mode")
+           ^
+scripts/snow-smoke.kt:11:45: error: unresolved reference: SnowProfile
+    expect(SnowProfile.fromKey("broken") == SnowProfile.HEADER, "unknown mode")
+                                            ^
+scripts/snow-smoke.kt:12:12: error: unresolved reference: SnowParticleShape
+    expect(SnowParticleShape.fromKey("broken") == SnowParticleShape.CIRCLE, "unknown shape")
+           ^
+scripts/snow-smoke.kt:12:51: error: unresolved reference: SnowParticleShape
+    expect(SnowParticleShape.fromKey("broken") == SnowParticleShape.CIRCLE, "unknown shape")
+                                                  ^
+scripts/snow-smoke.kt:13:12: error: unresolved reference: SnowAppearance
+    expect(SnowAppearance.decode("bad") == SnowAppearance(), "invalid appearance")
+           ^
+scripts/snow-smoke.kt:13:44: error: unresolved reference: SnowAppearance
+    expect(SnowAppearance.decode("bad") == SnowAppearance(), "invalid appearance")
+                                           ^
+scripts/snow-smoke.kt:14:21: error: unresolved reference: SnowProfile
+    for (profile in SnowProfile.entries) {
+                    ^
+scripts/snow-smoke.kt:21:16: error: unresolved reference: SnowPhysics
+        expect(SnowPhysics.count(n) in 10..500, "count clamp")
+               ^
+scripts/snow-smoke.kt:22:16: error: unresolved reference: SnowPhysics
+        expect(SnowPhysics.activeCount(n, false, false) in 10..500, "count active")
+               ^
+scripts/snow-smoke.kt:23:16: error: unresolved reference: SnowPhysics
+        expect(SnowPhysics.activeCount(n, false, true) <= 64, "static budget")
+               ^
+scripts/snow-smoke.kt:24:16: error: unresolved reference: SnowPhysics
+        expect(SnowPhysics.activeCount(n, true, false) <= 160, "header budget")
+               ^
+scripts/snow-smoke.kt:27:16: error: unresolved reference: SnowPhysics
+        expect(SnowPhysics.speed(v) in 0f..260f, "speed")
+               ^
+scripts/snow-smoke.kt:28:16: error: unresolved reference: SnowPhysics
+        expect(SnowPhysics.wind(v) in -200f..200f, "wind")
+               ^
+scripts/snow-smoke.kt:29:16: error: unresolved reference: SnowPhysics
+        expect(SnowPhysics.scale(v) in .3f..3f, "size")
+               ^
+scripts/snow-smoke.kt:30:21: error: unresolved reference: SnowAppearance
+        val style = SnowAppearance(v, v, v, "bad", true).normalized()
+                    ^
+scripts/snow-smoke.kt:32:16: error: unresolved reference: SnowAppearance
+        expect(SnowAppearance.decode(style.encode()) == style, "style roundtrip")
+               ^
+scripts/snow-smoke.kt:34:13: error: unresolved reference: SnowPhysics
+    val a = SnowPhysics.seeds(42)
+            ^
+scripts/snow-smoke.kt:35:17: error: unresolved reference: SnowPhysics
+    expect(a == SnowPhysics.seeds(42), "deterministic")
+                ^
+scripts/snow-smoke.kt:41:27: error: unresolved reference: SnowPhysics
+                val pos = SnowPhysics.position(seed, t, 360f, 800f, 110f * direction, -75f, 24f)
+                          ^
+scripts/snow-smoke.kt:45:16: error: unresolved reference: SnowPhysics
+        expect(SnowPhysics.position(seed, 0.0, 0f, 0f, 0f, 0f, 0f).x.isFinite(), "zero size")
+               ^
+scripts/snow-smoke.kt:48:17: error: unresolved reference: SnowPhysics
+    val still = SnowPhysics.position(seed, 0.0, 360f, 800f, 0f, 0f, 0f)
+                ^
+scripts/snow-smoke.kt:49:17: error: unresolved reference: SnowPhysics
+    val later = SnowPhysics.position(seed, 100.0, 360f, 800f, 0f, 0f, 0f)
+                ^

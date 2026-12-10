@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -27,7 +26,7 @@ import ru.mesh.expressive.ui.theme.PillShape
 @Composable
 private fun meshShape(requested: Shape): Shape {
     return if (requested == PillShape || requested == CircleShape || requested == ButtonDefaults.shape) {
-        if (LocalMeshGlass.current) RoundedCornerShape(24.dp) else MaterialTheme.shapes.medium
+        MaterialTheme.shapes.medium
     } else requested
 }
 
@@ -105,7 +104,7 @@ fun MeshTextButton(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable RowScope.() -> Unit
 ) {
-    TextButton(onClick = onClick, modifier = modifier.meshPress(enabled, interactionSource, 40),
+    TextButton(onClick = onClick, modifier = modifier.meshPress(enabled, interactionSource, 48),
         enabled = enabled, shape = meshShape(shape), colors = colors, elevation = elevation, border = border,
         contentPadding = contentPadding, interactionSource = interactionSource, content = content)
 }

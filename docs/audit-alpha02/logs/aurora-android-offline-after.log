@@ -1,0 +1,149 @@
+app/src/main/java/ru/mesh/expressive/data/model/MeshModels.kt:1151:69: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+                java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("ru")).format(parsedDate)
+                                                                    ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:28:72: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            val dayMonthFormat = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))
+                                                                       ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:29:73: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            val fullFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+                                                                        ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:79:62: warning: 'constructor Locale(String!)' is deprecated. Deprecated in Java
+            date.format(DateTimeFormatter.ofPattern(pattern, Locale("ru")))
+                                                             ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:244:37: warning: no cast needed
+                val title = (p.name as String?)?.trim().orEmpty()
+                                    ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:246:61: warning: no cast needed
+                val start = normalizePeriodDate(p.beginDate as String?, startYear)
+                                                            ^
+app/src/main/java/ru/mesh/expressive/util/DateUtils.kt:247:57: warning: no cast needed
+                val end = normalizePeriodDate(p.endDate as String?, startYear)
+                                                        ^
+/tmp/tmpmikxadyy/JsonElement.kt:11:43: warning: parameter 'name' is never used
+class JsonObject: JsonElement() { fun get(name: String): JsonElement? = error("Gson unavailable") }
+                                          ^
+/tmp/tmpmikxadyy/MarkCalculatorEngineTest.kt:79:29: warning: unnecessary non-null assertion (!!) on a non-null receiver of type List<MarkCombinationHint>
+        val x1Hint4 = hints4!!.first { it.weight == 1.0 && it.foursCount == 0 }
+                            ^
+/tmp/tmpmikxadyy/MarkCalculatorEngineTest.kt:115:31: warning: unnecessary non-null assertion (!!) on a non-null receiver of type SafetyMargin
+        assertEquals(0, margin!!.safeTwosX1)
+                              ^
+PASS DateUtilsTest.resolveStudyPeriods handles 3 quarters plus intermediate attestation without falling back to 4 quarters
+PASS DateUtilsTest.resolveStudyPeriods recognizes numbered periods and PA without quarter keyword
+PASS DateUtilsTest.normalizePeriodDate converts ru short and full dates to iso
+PASS DateUtilsTest.resolveStudyPeriods separates mixed trimesters and quarters in AUTO and manual modes
+PASS DateUtilsTest.resolveStudyPeriods uses corePeriods real school boundaries over hardcoded fallback
+PASS DateUtilsTest.normalizePeriodDate handles single digit day or numeric october
+PASS DateUtilsTest.markCurrentPeriod picks closest period by endDate during vacation
+PASS DateUtilsTest.resolveStudyPeriods keeps semesters from subjectSummaries even when corePeriods has 5 school periods
+PASS MarkCalculatorEngineTest.closing active point and adding weighted virtual mark updates average and final grade
+PASS MarkCalculatorEngineTest.excluding bad mark and calculating goal hints with school thresholds
+PASS MarkCalculatorEngineTest.safety margin computes how many twos and threes can be received
+PASS WeeklyMarksTest.weekStartsOnMondayAcrossNewYear
+PASS WeeklyMarksTest.markDateHandlesIsoAndDottedDatesWithoutMixingYears
+PASS WeeklyMarksTest.indexIncludesAllSubjectsAndPeriodMarksWithoutRepeatingIds
+PASS SchoolDayDesignTest.lessonClockHandsOverAtTheBell
+PASS SchoolDayDesignTest.countdownOnlyRunsBetweenRealLessons
+PASS SchoolDayDesignTest.cancelAndExtracurricularActivitiesDoNotCreateABreak
+PASS SchoolDayDesignTest.originalRequiresOneCancelledEventInTheSameSchoolGroupAndTimeSlot
+PASS DashboardDatesTest.weekday
+PASS DashboardDatesTest.friday
+PASS DashboardDatesTest.saturday
+PASS DashboardDatesTest.sunday
+PASS DashboardDatesTest.newYear
+PASS DashboardDatesTest.dstWeekend
+PASS DiaryToolsTest.searchMatchesRussianCaseAndInflection
+PASS DiaryToolsTest.homeworkDueDatePrefersTargetAndFallsBackToIsoDueDate
+PASS DashboardLayoutTest.defaultShowsAll
+PASS DashboardLayoutTest.hideAndRestore
+PASS DashboardLayoutTest.movePreservesVisibility
+PASS DashboardLayoutTest.boundaryAndInvalidMoves
+PASS DashboardLayoutTest.roundTrip
+PASS DashboardLayoutTest.malformedAndDuplicateIds
+PASS DashboardLayoutTest.allHiddenAllowed
+PASS DashboardLayoutTest.preservesLegacySizesWhenExtendingLayout
+PASS DashboardLayoutTest.ignoresInvalidAppearance
+TOTAL 35 PASS 35 FAIL 0
+PASS reject 24:00 rollover
+PASS valid time 8:30
+PASS valid time 08:30
+PASS valid time 23:59
+PASS valid time 00:00
+PASS invalid time 25:00
+PASS invalid time 8:99
+PASS invalid time x
+PASS invalid time 
+PASS invalid time -1:00
+PASS reject invalid study date 2026-02-30
+PASS reject invalid study date 31.04.2026
+PASS reject invalid study date 31.04
+PASS reject invalid study date 2026-13-01
+PASS reject invalid study date 00.12
+PASS leap day preserved
+PASS invalid relative date not normalized to another day
+PASS invalid point date not normalized to another day
+PASS calendar rollover 2024-1
+PASS calendar rollover 2024-2
+PASS calendar rollover 2024-3
+PASS calendar rollover 2024-4
+PASS calendar rollover 2024-5
+PASS calendar rollover 2024-6
+PASS calendar rollover 2024-7
+PASS calendar rollover 2024-8
+PASS calendar rollover 2024-9
+PASS calendar rollover 2024-10
+PASS calendar rollover 2024-11
+PASS calendar rollover 2024-12
+PASS calendar rollover 2025-1
+PASS calendar rollover 2025-2
+PASS calendar rollover 2025-3
+PASS calendar rollover 2025-4
+PASS calendar rollover 2025-5
+PASS calendar rollover 2025-6
+PASS calendar rollover 2025-7
+PASS calendar rollover 2025-8
+PASS calendar rollover 2025-9
+PASS calendar rollover 2025-10
+PASS calendar rollover 2025-11
+PASS calendar rollover 2025-12
+PASS calendar rollover 2026-1
+PASS calendar rollover 2026-2
+PASS calendar rollover 2026-3
+PASS calendar rollover 2026-4
+PASS calendar rollover 2026-5
+PASS calendar rollover 2026-6
+PASS calendar rollover 2026-7
+PASS calendar rollover 2026-8
+PASS calendar rollover 2026-9
+PASS calendar rollover 2026-10
+PASS calendar rollover 2026-11
+PASS calendar rollover 2026-12
+PASS calendar rollover 2027-1
+PASS calendar rollover 2027-2
+PASS calendar rollover 2027-3
+PASS calendar rollover 2027-4
+PASS calendar rollover 2027-5
+PASS calendar rollover 2027-6
+PASS calendar rollover 2027-7
+PASS calendar rollover 2027-8
+PASS calendar rollover 2027-9
+PASS calendar rollover 2027-10
+PASS calendar rollover 2027-11
+PASS calendar rollover 2027-12
+PASS calendar rollover 2028-1
+PASS calendar rollover 2028-2
+PASS calendar rollover 2028-3
+PASS calendar rollover 2028-4
+PASS calendar rollover 2028-5
+PASS calendar rollover 2028-6
+PASS calendar rollover 2028-7
+PASS calendar rollover 2028-8
+PASS calendar rollover 2028-9
+PASS calendar rollover 2028-10
+PASS calendar rollover 2028-11
+PASS calendar rollover 2028-12
+PASS reminder 15 minutes before lesson
+PASS canceled lesson no reminder
+PASS past lesson no reminder
+PASS overlapping subjects not matched by same name
+TOTAL 82 PASS 82 FAIL 0

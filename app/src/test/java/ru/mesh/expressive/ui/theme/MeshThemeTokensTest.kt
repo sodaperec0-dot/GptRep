@@ -13,6 +13,7 @@ class MeshThemeTokensTest {
         assertEquals(24, t.cardRadius)
         assertEquals(0.85f, t.glassOpacity!!, 0.0001f)
     }
+    @Test fun supportsReferenceGlass() { assertEquals(.65f, MeshThemeTokens.parse(":root { --glass-opacity: 0.65; }").getOrThrow().glassOpacity!!, .0001f) }
     @Test fun rejectsDuplicate() { assertTrue(MeshThemeTokens.parse(":root { --accent: #abcdef; --accent: #123456; }").isFailure) }
     @Test fun rejectsRemoteResources() { assertTrue(MeshThemeTokens.parse(":root { --background: url(https://example.com); }").isFailure) }
     @Test fun rejectsInvalidBounds() {

@@ -1,0 +1,36 @@
+scripts/family-connect-smoke.kt:1:8: error: unresolved reference: ru
+import ru.mesh.expressive.shared.*
+       ^
+scripts/family-connect-smoke.kt:5:14: error: unresolved reference: FamilyReadGate
+    val gate=FamilyReadGate()
+             ^
+scripts/family-connect-smoke.kt:10:10: error: unresolved reference: chooseFamilyChild
+    case(chooseFamilyChild(listOf(10L,20L),20L,null)==20L)
+         ^
+scripts/family-connect-smoke.kt:11:10: error: unresolved reference: chooseFamilyChild
+    case(chooseFamilyChild(listOf(10L,20L),20L,10L)==10L)
+         ^
+scripts/family-connect-smoke.kt:12:10: error: unresolved reference: chooseFamilyChild
+    case(chooseFamilyChild(listOf(10L,20L),20L,99L)==null)
+         ^
+scripts/family-connect-smoke.kt:13:10: error: unresolved reference: chooseFamilyChild
+    case(chooseFamilyChild(listOf(0L,-2L,10L,10L),0L,null)==10L)
+         ^
+scripts/family-connect-smoke.kt:14:10: error: unresolved reference: chooseFamilyChild
+    case(chooseFamilyChild(emptyList(),20L,null)==null)
+         ^
+scripts/family-connect-smoke.kt:15:10: error: unresolved reference: nextFamilyChild
+    case(nextFamilyChild(listOf(10L,20L),10L,1)==20L)
+         ^
+scripts/family-connect-smoke.kt:16:10: error: unresolved reference: nextFamilyChild
+    case(nextFamilyChild(listOf(10L,20L),10L,-1)==20L)
+         ^
+scripts/family-connect-smoke.kt:17:10: error: unresolved reference: nextFamilyChild
+    case(nextFamilyChild(listOf(10L,20L,30L),10L,-1)==30L)
+         ^
+scripts/family-connect-smoke.kt:18:10: error: unresolved reference: nextFamilyChild
+    case(nextFamilyChild(listOf(10L),10L,1)==null)
+         ^
+scripts/family-connect-smoke.kt:19:10: error: unresolved reference: nextFamilyChild
+    case(nextFamilyChild(listOf(10L,20L),99L,1)==null)
+         ^

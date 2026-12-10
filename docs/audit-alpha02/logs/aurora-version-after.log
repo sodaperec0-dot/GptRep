@@ -1,0 +1,10 @@
+test_ci_positive_number (__main__.VersionTests.test_ci_positive_number) ... ok
+test_default_matches_xcode_fallback (__main__.VersionTests.test_default_matches_xcode_fallback) ... ok
+test_github_env (__main__.VersionTests.test_github_env) ... ok
+test_nonpositive_build_numbers_are_rejected (__main__.VersionTests.test_nonpositive_build_numbers_are_rejected) ... ok
+test_too_large_build_number_rejected (__main__.VersionTests.test_too_large_build_number_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 4.874s
+
+OK

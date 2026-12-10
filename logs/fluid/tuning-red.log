@@ -1,0 +1,15 @@
+scripts/fluid-smoke.kt:40:20: error: unresolved reference: MotionTuning
+        val safe = MotionTuning(n,n,n).sanitized()
+                   ^
+scripts/fluid-smoke.kt:44:12: error: unresolved reference: MotionTuning
+    verify(MotionTuning(150,0,0).pressedScale(.94f)==1f)
+           ^
+scripts/fluid-smoke.kt:45:16: error: unresolved reference: MotionTuning
+    verify(abs(MotionTuning(100,40,25).pressedScale(.94f)-.94f)<.00001f)
+               ^
+scripts/fluid-smoke.kt:46:12: error: unresolved reference: MotionTuning
+    verify(MotionTuning(150,100,100).pressedScale(.94f) in .9f..1f)
+           ^
+scripts/fluid-smoke.kt:47:78: error: unresolved reference: wallpaperPalette
+    for (key in listOf("space","flow","waves","ambient")) verify(AuroraFluid.wallpaperPalette(key).size==4)
+                                                                             ^

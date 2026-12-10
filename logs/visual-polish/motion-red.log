@@ -1,0 +1,42 @@
+scripts/visual-motion-smoke.kt:1:8: error: unresolved reference: ru
+import ru.mesh.expressive.shared.AuroraMotion
+       ^
+scripts/visual-motion-smoke.kt:7:16: error: unresolved reference: AuroraMotion
+        expect(AuroraMotion.opacityPercent(p) == p.coerceIn(50, 100))
+               ^
+scripts/visual-motion-smoke.kt:8:16: error: unresolved reference: AuroraMotion
+        expect(AuroraMotion.blurRadius(p) == p.coerceIn(0, 20))
+               ^
+scripts/visual-motion-smoke.kt:11:24: error: unresolved reference: AuroraMotion
+        val selected = AuroraMotion.dockWeight(true, width, countTabs, 1f)
+                       ^
+scripts/visual-motion-smoke.kt:13:16: error: unresolved reference: AuroraMotion
+        expect(AuroraMotion.dockWeight(false, width, countTabs, 1f) == 1f)
+               ^
+scripts/visual-motion-smoke.kt:14:16: error: unresolved reference: AuroraMotion
+        expect(AuroraMotion.dockWeight(true, width, countTabs, 2f) == 1f)
+               ^
+scripts/visual-motion-smoke.kt:16:12: error: unresolved reference: AuroraMotion
+    expect(AuroraMotion.dockWeight(true, 400f, 5, 1f) > 1f)
+           ^
+scripts/visual-motion-smoke.kt:17:12: error: unresolved reference: AuroraMotion
+    expect(AuroraMotion.dockWeight(true, 240f, 5, 1f) == 1f)
+           ^
+scripts/visual-motion-smoke.kt:18:12: error: unresolved reference: AuroraMotion
+    expect(AuroraMotion.dockWeight(true, Float.NaN, 5, 1f) == 1f)
+           ^
+scripts/visual-motion-smoke.kt:19:12: error: unresolved reference: AuroraMotion
+    expect(AuroraMotion.dockWeight(true, 400f, 0, 1f) == 1f)
+           ^
+scripts/visual-motion-smoke.kt:20:13: error: unresolved reference: AuroraMotion
+    expect(!AuroraMotion.opensMenu(39f)); expect(AuroraMotion.opensMenu(40f)); expect(!AuroraMotion.opensMenu(-100f)); expect(!AuroraMotion.opensMenu(Float.NaN))
+            ^
+scripts/visual-motion-smoke.kt:20:50: error: unresolved reference: AuroraMotion
+    expect(!AuroraMotion.opensMenu(39f)); expect(AuroraMotion.opensMenu(40f)); expect(!AuroraMotion.opensMenu(-100f)); expect(!AuroraMotion.opensMenu(Float.NaN))
+                                                 ^
+scripts/visual-motion-smoke.kt:20:88: error: unresolved reference: AuroraMotion
+    expect(!AuroraMotion.opensMenu(39f)); expect(AuroraMotion.opensMenu(40f)); expect(!AuroraMotion.opensMenu(-100f)); expect(!AuroraMotion.opensMenu(Float.NaN))
+                                                                                       ^
+scripts/visual-motion-smoke.kt:20:128: error: unresolved reference: AuroraMotion
+    expect(!AuroraMotion.opensMenu(39f)); expect(AuroraMotion.opensMenu(40f)); expect(!AuroraMotion.opensMenu(-100f)); expect(!AuroraMotion.opensMenu(Float.NaN))
+                                                                                                                               ^

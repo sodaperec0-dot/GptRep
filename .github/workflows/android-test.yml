@@ -1,0 +1,47 @@
+name: ReMesh Android test APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - run: bash ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Package test APK without publishing
+        env:
+          KEYSTORE_B64: ${{ secrets.MESH_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MESH_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/remesh-test"
+          if [[ -n "$KEYSTORE_B64" && -n "$KEYSTORE_PASSWORD" ]]; then
+            umask 077
+            trap 'rm -f keystore.properties "$RUNNER_TEMP/mesh-signing.p12"' EXIT
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/mesh-signing.p12"
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=mesh\nkeyPassword=%s\n' "$RUNNER_TEMP/mesh-signing.p12" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > keystore.properties
+            bash ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/remesh-test/ReMesh.apk"
+            echo 'Existing release key' > "$RUNNER_TEMP/remesh-test/signature.txt"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/remesh-test/ReMesh.apk"
+            echo 'Debug key; cannot update installations signed with a different key' > "$RUNNER_TEMP/remesh-test/signature.txt"
+          fi
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$RUNNER_TEMP/remesh-test/ReMesh.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReMesh-Android-test-only
+          path: ${{ runner.temp }}/remesh-test/
+          if-no-files-found: error
+          retention-days: 14

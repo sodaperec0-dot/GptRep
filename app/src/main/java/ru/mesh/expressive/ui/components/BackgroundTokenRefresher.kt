@@ -2,7 +2,8 @@ package ru.mesh.expressive.ui.components
 
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
@@ -26,7 +27,7 @@ fun TokenRefreshOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.65f))
-            .clickable(enabled = false) {},
+            .pointerInput(Unit) { detectTapGestures(onTap = {}) },
         contentAlignment = Alignment.Center
     ) {
         Card(

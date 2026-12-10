@@ -23,6 +23,7 @@ class SessionManager(context: Context) {
         @Volatile
         private var cachedPrefs: SharedPreferences? = null
         private val oauthLock = Any()
+        private val familyIdentityLock = Any()
 
         private fun getOrCreateEncryptedPrefs(appContext: Context): SharedPreferences {
             cachedPrefs?.let { return it }
@@ -246,6 +247,17 @@ class SessionManager(context: Context) {
         get() = prefs.getLong("class_unit_id", 0L)
         set(value) = prefs.edit().putLong("class_unit_id", value).apply()
 
+    internal fun setFamilyIdentity(parent: Long, student: Long, person: Long, classUid: String, classUnit: Long) {
+        synchronized(familyIdentityLock) {
+            prefs.edit().putString("profile_id", parent.toString()).putLong("student_id", student)
+                .putLong("person_id", person).putString("class_uid", classUid).putLong("class_unit_id", classUnit).apply()
+        }
+    }
+
+    internal fun updateStudyNotesForScope(expected: String?, notes: List<PersonalStudyNote>): Boolean = synchronized(familyIdentityLock) {
+        if (expected == null || expected != studyNotesKey) false else { studyNotes = notes; true }
+    }
+
     var collegeRoleId: String
         get() = prefs.getString("college_role_id", "32") ?: "32"
         set(value) {
@@ -395,6 +407,10 @@ class SessionManager(context: Context) {
         }.getOrDefault(emptyList())
         set(value) = prefs.edit().putString("appearance_presets", gson.toJson(value)).apply()
 
+    var mainMenuSpec: String
+        get() = prefs.getString("main_menu_layout", "").orEmpty()
+        set(value) = prefs.edit().putString("main_menu_layout", value).apply()
+
     var dockLayoutSpec: String
         get() = prefs.getString("dock_layout_v1", "").orEmpty()
         set(value) = prefs.edit().putString("dock_layout_v1", value).apply()
@@ -408,8 +424,8 @@ class SessionManager(context: Context) {
         set(value) = prefs.edit().putBoolean("full_screen_details", value).apply()
 
     var glassOpacity: Float
-        get() = prefs.getFloat("glass_opacity", 0.88f).coerceIn(0.75f, 1f)
-        set(value) = prefs.edit().putFloat("glass_opacity", value.coerceIn(0.75f, 1f)).apply()
+        get() = ru.mesh.expressive.shared.AuroraGlass.opacity(prefs.getFloat("glass_opacity", ru.mesh.expressive.shared.AuroraGlass.defaultOpacity))
+        set(value) = prefs.edit().putFloat("glass_opacity", ru.mesh.expressive.shared.AuroraGlass.opacity(value)).apply()
 
     var dashboardLayoutSpec: String
         get() = prefs.getString("dashboard_layout_v1", "") ?: ""
@@ -452,28 +468,25 @@ class SessionManager(context: Context) {
         set(value) = prefs.edit().putString("snow_mode", value).apply()
 
     var snowOverCards: Boolean
-        get() = prefs.getBoolean("snow_over_cards", false)
+        get() = prefs.getBoolean("snow_over_cards", true)
         set(value) = prefs.edit().putBoolean("snow_over_cards", value).apply()
 
     var snowShape: String
         get() = prefs.getString("snow_shape", "CIRCLE") ?: "CIRCLE"
         set(value) = prefs.edit().putString("snow_shape", value).apply()
 
-    var snowCustomCount: Int
-        get() = prefs.getInt("snow_custom_count", 60)
-        set(value) = prefs.edit().putInt("snow_custom_count", value).apply()
+    fun loadSnowConfiguration(mode: ru.mesh.expressive.shared.SnowProfile, preserveLegacyShape: Boolean = false): ru.mesh.expressive.shared.SnowConfiguration {
+        val config = ru.mesh.expressive.shared.SnowConfiguration
+        config.decode(prefs.getString("snow_profile_v2_${mode.key}", "") ?: "")?.let { return it }
+        if (mode == ru.mesh.expressive.shared.SnowProfile.CUSTOM) {
+            return config.fromLegacy(prefs.getInt("snow_custom_count", 60), prefs.getFloat("snow_custom_speed", 65f), prefs.getFloat("snow_custom_wind", 25f), prefs.getFloat("snow_custom_size", 1f), snowShape)
+        }
+        return config.defaults(mode).let { if (preserveLegacyShape && prefs.contains("snow_shape")) it.copy(shape = ru.mesh.expressive.shared.SnowParticleShape.fromKey(snowShape)) else it }
+    }
 
-    var snowCustomSpeed: Float
-        get() = prefs.getFloat("snow_custom_speed", 65f)
-        set(value) = prefs.edit().putFloat("snow_custom_speed", value).apply()
-
-    var snowCustomWind: Float
-        get() = prefs.getFloat("snow_custom_wind", 25f)
-        set(value) = prefs.edit().putFloat("snow_custom_wind", value).apply()
-
-    var snowCustomSize: Float
-        get() = prefs.getFloat("snow_custom_size", 1.0f)
-        set(value) = prefs.edit().putFloat("snow_custom_size", value).apply()
+    fun saveSnowConfiguration(mode: ru.mesh.expressive.shared.SnowProfile, config: ru.mesh.expressive.shared.SnowConfiguration) {
+        prefs.edit().putString("snow_mode", mode.key).putString("snow_profile_v2_${mode.key}", config.encode()).apply()
+    }
 
     // ======================== Cache Storage ========================
 
@@ -594,6 +607,14 @@ class SessionManager(context: Context) {
     internal var vipInvite: String
         get() = studyNotesKey?.let { prefs.getString("${it}_vip", "") }.orEmpty()
         set(value) { studyNotesKey?.let { prefs.edit().putString("${it}_vip", value).apply() } }
+
+    @Synchronized
+    internal fun restoreVipInvite(expectedScope: String?, expectedInvite: String, value: String): Boolean {
+        val scope = studyNotesKey ?: return false
+        if (scope != expectedScope || vipInvite != expectedInvite) return false
+        if (!prefs.edit().putString("${scope}_vip", value).commit()) throw java.io.IOException("Could not save restored account")
+        return true
+    }
 
     internal var studyReviews: List<StudyReview>
         get() = studyNotesKey?.let { getJson<List<StudyReview>>("${it}_reviews") }.orEmpty()

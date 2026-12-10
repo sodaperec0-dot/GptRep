@@ -91,10 +91,11 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
         MeshDetailPane(
             title = lesson.subject,
             fullScreen = ru.mesh.expressive.ui.theme.LocalUiCustomization.current.fullScreen(ru.mesh.expressive.ui.theme.UiOption.LESSON_DETAIL, fullScreen),
-            onClose = { viewModel.closeLessonDetails() }
+            onClose = { viewModel.closeLessonDetails() },
+            origin = viewModel.lessonTransitionOrigin
         ) {
             Column {
-            ScrollableTabRow(detailTab, edgePadding = 12.dp) {
+            MeshScrollableTabs(detailTab, Modifier.padding(horizontal = 12.dp)) {
                 listOf("Об уроке", "Домашнее задание", "Оценки").forEachIndexed { index, label ->
                     Tab(selected = index == detailTab, onClick = { detailTab = index }, text = { Text(label, maxLines = 1) })
                 }
@@ -115,10 +116,9 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 }
 
                 if (detailTab == 0) {
-                // Hero Header (M3 Expressive)
-                Surface(
-                    shape = ExpressiveSheetCardShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                // Aurora hero: respects the same glass opacity, outline and radius as the dashboard.
+                MeshCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -183,9 +183,9 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
 
                         val hasTime = lesson.startTime.isNotBlank() && lesson.endTime.isNotBlank()
                         val hasRoom = lesson.room.isNotBlank()
-                        val hasTeacher = lesson.teacherName.isNotBlank() && lesson.teacherName != "Учитель"
+                        val teacher = ru.mesh.expressive.shared.LessonTeacher(lesson.teacherName, lesson.teacherSpecialty)
                         ru.mesh.expressive.ui.screens.LessonStatusBadges(lesson, Modifier.padding(top = 10.dp))
-                        if (hasTime || hasRoom || hasTeacher) {
+                        if (hasTime || hasRoom) {
                             Spacer(modifier = Modifier.height(12.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (hasTime) {
@@ -242,34 +242,12 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                         }
                                     }
                                 }
-                                if (hasTeacher) {
-                                    item {
-                                        Surface(
-                                            shape = PillShape,
-                                            color = MaterialTheme.colorScheme.secondaryContainer
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Icon(
-                                                    ReMeshIcons.Person,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(14.dp),
-                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                                )
-                                                Text(
-                                                    text = lesson.teacherName,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+
                             }
+                        }
+                        if (teacher.visibleName != null || teacher.visibleSpecialty != null) {
+                            Spacer(Modifier.height(12.dp))
+                            LessonTeacherCard(teacher)
                         }
                     }
                 }
@@ -782,7 +760,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         modifier = Modifier.size(60.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            val weightSuper = if (weightVal > 1.0) formatWeightSuperscript(weightVal) else ""
+                            val weightSuper = formatWeightSuperscript(weightVal)
                             Text(
                                 text = "$displayValFormatted$weightSuper",
                                 style = MaterialTheme.typography.headlineMedium,
@@ -1340,6 +1318,30 @@ private fun OfficialClassResults(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/** A separate, wrapping row keeps long teacher names accessible without horizontal scrolling. */
+@Composable
+private fun LessonTeacherCard(teacher: ru.mesh.expressive.shared.LessonTeacher) {
+    MeshCard(modifier = Modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(ReMeshIcons.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Преподаватель", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                teacher.visibleName?.let { Text(it, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface) }
+                teacher.visibleSpecialty?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }

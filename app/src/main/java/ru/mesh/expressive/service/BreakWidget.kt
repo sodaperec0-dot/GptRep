@@ -23,19 +23,24 @@ import ru.mesh.expressive.util.roomLabel
 import java.time.ZonedDateTime
 
 class BreakWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) =
         refresh(context)
+
+    override fun onDeleted(context: Context, ids: IntArray) = WidgetAppearanceStore.remove(context, "timer", ids)
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        NextLessonWidget.refresh(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            BOUNDARY, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> refresh(context)
+            BOUNDARY, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> NextLessonWidget.refresh(context)
             else -> super.onReceive(context, intent)
         }
     }
 
     override fun onDisabled(context: Context) {
-        context.getSystemService(AlarmManager::class.java).cancel(boundaryIntent(context))
+        refresh(context)
     }
 
     companion object {
@@ -49,7 +54,11 @@ class BreakWidget : AppWidgetProvider() {
         internal fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BreakWidget::class.java))
-            if (ids.isEmpty()) return
+            val nextIds = manager.getAppWidgetIds(ComponentName(context, NextLessonWidget::class.java))
+            if (ids.isEmpty() && nextIds.isEmpty()) {
+                context.getSystemService(AlarmManager::class.java).cancel(boundaryIntent(context))
+                return
+            }
             val session = SessionManager(context)
             val options = UiCustomization.decode(session.uiCustomizationSpec)
             val now = ZonedDateTime.now()
@@ -80,7 +89,9 @@ class BreakWidget : AppWidgetProvider() {
                 else -> lessons.mapNotNull { parseLessonTime(it.startTime) }.filter { it > time }.minOrNull()
                     ?.let { "Начало занятий в $it" } ?: day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("ru")))
             }
-            val views = RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
+            for (id in ids) {
+            val views = sizedWidgetViews(manager, id) { width, height ->
+                RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
                 setTextViewText(R.id.widget_label, timer?.label ?: "Уроки и перемены")
                 setTextViewText(R.id.widget_title, title)
                 setTextViewText(R.id.widget_detail, detail)
@@ -88,11 +99,13 @@ class BreakWidget : AppWidgetProvider() {
                 setViewVisibility(R.id.widget_clock, if (showClock) View.VISIBLE else View.GONE)
                 setChronometerCountDown(R.id.widget_clock, true)
                 setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + (timer?.remainingSeconds ?: 0) * 1000, null, showClock)
-                styleWidget(options)
+                applyStudio(context, "timer", id, options, width, height)
                 setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 4204,
                     Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             }
-            manager.updateAppWidget(ids, views)
+            }
+            manager.updateAppWidget(id, views)
+            }
 
             val nextBoundary = lessons.flatMap { listOf(it.startTime, it.endTime) }.mapNotNull(::parseLessonTime)
                 .filter { it > time }.minOrNull()
@@ -105,7 +118,12 @@ class BreakWidget : AppWidgetProvider() {
                 return
             }
             if (exact && nextBoundary != null) {
-                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, action)
+                try {
+                    alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, action)
+                } catch (_: SecurityException) {
+                    // The user can revoke exact alarm access between check and scheduling.
+                    alarm.set(AlarmManager.RTC, atMillis, action)
+                }
             } else {
                 alarm.set(AlarmManager.RTC, atMillis, action)
             }

@@ -10,6 +10,7 @@ import ru.mesh.expressive.data.model.HomeworkItem
 import ru.mesh.expressive.data.model.LessonMaterialItem
 import ru.mesh.expressive.data.model.LessonScheduleItem
 import ru.mesh.expressive.data.model.MarkItem
+import ru.mesh.expressive.data.model.safeGradeWeight
 import ru.mesh.expressive.data.model.MissedLessonItem
 import ru.mesh.expressive.data.model.PeriodScheduleItemDTO
 import ru.mesh.expressive.data.model.PortfolioAchievementItem
@@ -151,6 +152,8 @@ object GosuslugiMapper {
                 firstName = c.firstName,
                 lastName = c.lastName,
                 patronymic = c.patronymic,
+                teacherSpecialty = c.teacherSpecialty,
+                teacherSpecialtyName = c.teacherSpecialtyName,
                 lessonType = c.lessonType,
                 skippingId = c.skippingId ?: if (c.skipLesson == true) "college_skip" else null,
                 skipDate = c.skipDate,
@@ -397,6 +400,7 @@ object GosuslugiMapper {
                         endTime = extractTime(dto.endDatetime),
                         room = dto.room.orEmpty(),
                         teacherName = teacherName,
+                        teacherSpecialty = ru.mesh.expressive.data.model.teacherSpecialtyText(dto.teacherSpecialtyName, dto.teacherSpecialty),
                         isCanceled = dto.active == false,
                         attendanceStatus = attendance,
                         mark = parsedMark.numericValue,
@@ -547,8 +551,8 @@ object GosuslugiMapper {
 
             val validForAvg = subjMarks.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
             val computedAvg = if (validForAvg.isNotEmpty()) {
-                val totalW = validForAvg.sumOf { it.weight }
-                if (totalW > 0.0) validForAvg.sumOf { it.effectiveValue * it.weight } / totalW
+                val totalW = validForAvg.sumOf { safeGradeWeight(it.weight) }
+                if (totalW > 0.0) validForAvg.sumOf { it.effectiveValue * safeGradeWeight(it.weight) } / totalW
                 else validForAvg.map { it.effectiveValue }.average()
             } else 0.0
             val avg = if (computedAvg > 0.0) computedAvg else (statBySubject[subject] ?: 0.0)
@@ -567,8 +571,8 @@ object GosuslugiMapper {
                 }
                 val pValid = pMarks.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
                 val pAvg = if (pValid.isNotEmpty()) {
-                    val w = pValid.sumOf { it.weight }
-                    if (w > 0.0) pValid.sumOf { it.effectiveValue * it.weight } / w
+                    val w = pValid.sumOf { safeGradeWeight(it.weight) }
+                    if (w > 0.0) pValid.sumOf { it.effectiveValue * safeGradeWeight(it.weight) } / w
                     else pValid.map { it.effectiveValue }.average()
                 } else 0.0
 

@@ -20,7 +20,7 @@ class DailyAgent(unittest.TestCase):
         q=self.q.status(); self.assertIsNone(q['period_remaining']); self.assertGreater(q['reset_at'],datetime.now(timezone.utc).timestamp())
     def test_custom_instruction_bounded(self):
         self.q.issue(); r=io.BytesIO(json.dumps({'choices':[{'message':{'content':'ok'}}], 'usage':{'prompt_tokens':50,'completion_tokens':10}}).encode())
-        with patch('service.urllib.request.urlopen',return_value=r) as url:
+        with patch('service.open_provider',return_value=r) as url:
             self.assertEqual(service.handle(self.q.req(data={'question':'x','custom_prompt':'Отвечай коротко'}))[0],200)
             messages=json.loads(url.call_args.args[0].data)['messages'];self.assertIn('Отвечай коротко',messages[0]['content']);self.assertIn(service.SYSTEM,messages[0]['content'])
         before=self.q.status()['daily_remaining']; self.assertEqual(service.handle(self.q.req(data={'question':'x','custom_prompt':'я'*2000}))[0],400); self.assertEqual(self.q.status()['daily_remaining'],before)
