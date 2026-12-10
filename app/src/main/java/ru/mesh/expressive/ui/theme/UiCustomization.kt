@@ -33,7 +33,10 @@ internal enum class UiOption(val title: String, vararg val choices: String) {
     FOCUS_MODE("Режим фокуса", "Обычный", "Учебный фокус"),
     MOTION_MORPH("Трансформация деталей", "Включена", "Выключена"),
     MOTION_SPEED("Скорость анимаций", "100%", "75%", "125%", "150%", "50%"),
-    HIGH_CONTRAST("Контраст", "Обычный", "Высокий")
+    HIGH_CONTRAST("Контраст", "Обычный", "Высокий"),
+    ISLAND_WIDTH("Ширина капсулы", "По экрану", "300 dp", "240 dp"),
+    ISLAND_FINISH("Поверхность капсулы", "По теме", "Матовое стекло", "Контрастная"),
+    ISLAND_MARK_DETAILS("Содержание оценки", "Показывать", "Скрывать")
 }
 
 internal enum class AppColorRole(val title: String) {

@@ -156,7 +156,11 @@ internal fun AuroraUiStudio(
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppearancePreview()
                 StudioSystemOptions(active, viewModel, monet, toggleMonet, ::change)
-                if (active == StudioSection.Motion) { MotionStudioControls(viewModel, ::change); active.options.forEach { StudioOption(viewModel, it, ::change) } }
+                if (active == StudioSection.Motion) {
+                    MotionStudioControls(viewModel, ::change)
+                    IslandStudioControls(viewModel, ::change)
+                    active.options.forEach { StudioOption(viewModel, it, ::change) }
+                }
                 if (active == StudioSection.Glass) AuroraGlassControls(viewModel, ::change)
                 if (active == StudioSection.Navigation) {
                     TextButton({ nested = true }) { Text("Выбрать разделы нижней панели") }
@@ -282,6 +286,34 @@ private fun MotionStudioControls(viewModel: MeshMainViewModel, change: (() -> Un
                 ru.mesh.expressive.ui.components.MeshButton(onClick={},modifier=Modifier.fillMaxWidth()) { Text("Проверить отклик") }
             }
             Button({ change { viewModel.setUiCustomization(options.withMotionTuning(tuning)) } },enabled=tuning!=options.motionTuning,modifier=Modifier.fillMaxWidth()) { Text("Применить динамику") }
+        }
+    }
+}
+
+
+@Composable
+private fun IslandStudioControls(viewModel: MeshMainViewModel, change: (() -> Unit) -> Unit) {
+    val options by viewModel.uiCustomization.collectAsState()
+    var expanded by remember { mutableStateOf(false) }
+    MeshCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Aurora Island Studio", style = MaterialTheme.typography.titleLarge)
+            Text("Предпросмотр капсулы в приложении", style = MaterialTheme.typography.bodySmall)
+            ru.mesh.expressive.ui.components.IslandCapsule(options, expanded, { expanded = !expanded }) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text("Новая оценка", style = MaterialTheme.typography.labelLarge)
+                    if (expanded) {
+                        Text(
+                            if (options[UiOption.ISLAND_MARK_DETAILS] == 0) "Математика · 5"
+                            else "Подробности в разделе оценок",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+            StudioOption(viewModel, UiOption.ISLAND_WIDTH, change)
+            StudioOption(viewModel, UiOption.ISLAND_FINISH, change)
+            StudioOption(viewModel, UiOption.ISLAND_MARK_DETAILS, change)
         }
     }
 }

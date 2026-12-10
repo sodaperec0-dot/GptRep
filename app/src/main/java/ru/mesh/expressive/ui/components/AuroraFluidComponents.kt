@@ -37,6 +37,7 @@ import ru.mesh.expressive.shared.IslandMode
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
+import ru.mesh.expressive.ui.theme.UiCustomization
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import ru.mesh.expressive.util.schoolCountdown
 import androidx.lifecycle.Lifecycle
@@ -194,9 +195,8 @@ internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Mod
     val animation = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current
     val options = LocalUiCustomization.current
     val ink = MaterialTheme.colorScheme.inverseOnSurface
-    Surface(onClick={ expanded=!expanded }, modifier=modifier,
-        shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.inverseSurface,contentColor=ink,
-        border=androidx.compose.foundation.BorderStroke(1.dp,ink.copy(alpha=.20f))) {
+    val showMarkDetails = options[UiOption.ISLAND_MARK_DETAILS] == 0
+    IslandCapsule(options, expanded, { expanded = !expanded }, modifier) {
         Column(Modifier.padding(horizontal=16.dp,vertical=9.dp)) {
             Row(Modifier.heightIn(min=32.dp),verticalAlignment=Alignment.CenterVertically) {
                 if (mode == IslandMode.TIMER && timer != null) {
@@ -212,11 +212,14 @@ internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Mod
                 } else Icon(icon,null,Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp)); Text(title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelLarge)
                 if(mode==IslandMode.TIMER && timer!=null) Text(AuroraFluid.clock(timer.remainingSeconds),style=MaterialTheme.typography.titleMedium)
-                if(mode==IslandMode.MARK) Text(activeMark?.title?.substringAfterLast(" · ").orEmpty(),style=MaterialTheme.typography.titleMedium)
+                if(mode==IslandMode.MARK && showMarkDetails) Text(activeMark?.title?.substringAfterLast(" · ").orEmpty(),style=MaterialTheme.typography.titleMedium)
             }
             ReMeshVisibility(expanded, motionAllowed = animation) {
                 Column {
-                Text(detail,style=MaterialTheme.typography.bodySmall)
+                Text(
+                    if (mode == IslandMode.MARK && !showMarkDetails) "Подробности в разделе оценок" else detail,
+                    style = MaterialTheme.typography.bodySmall
+                )
                 if (mode == IslandMode.MARK) TextButton({ activeMark?.let(AuroraIslandEvents::clear); viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.MARKS) }, colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.inverseOnSurface)) { Text("Открыть оценки") }
                 if (mode == IslandMode.TIMER && timer != null) {
                     LinearProgressIndicator(progress={AuroraPrism.elapsedFraction(timer.remainingSeconds,timer.durationSeconds)},modifier=Modifier.fillMaxWidth().padding(top=8.dp))
@@ -228,5 +231,41 @@ internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Mod
                 }
             }
         }
+    }
+}
+
+
+@Composable
+internal fun IslandCapsule(
+    options: UiCustomization,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val glass = options[UiOption.ISLAND_FINISH] == 1
+    val ink = colors.inverseOnSurface
+    val background = if (glass) colors.inverseSurface.copy(alpha = .93f) else colors.inverseSurface
+    val outline = when (options[UiOption.ISLAND_FINISH]) {
+        1 -> colors.primary.copy(alpha = .45f)
+        2 -> ink.copy(alpha = .50f)
+        else -> ink.copy(alpha = .20f)
+    }
+    val width = when (options[UiOption.ISLAND_WIDTH]) {
+        1 -> Modifier.widthIn(max = 300.dp)
+        2 -> Modifier.widthIn(max = 240.dp)
+        else -> Modifier
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Surface(
+            onClick = onClick,
+            modifier = width.fillMaxWidth(),
+            shape = if (expanded) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge,
+            color = background,
+            contentColor = ink,
+            border = androidx.compose.foundation.BorderStroke(1.dp, outline),
+            content = content,
+        )
     }
 }
