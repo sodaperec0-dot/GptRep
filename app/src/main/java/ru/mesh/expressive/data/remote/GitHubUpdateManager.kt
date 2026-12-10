@@ -1,6 +1,5 @@
 package ru.mesh.expressive.data.remote
 
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -18,7 +17,8 @@ data class GitHubReleaseInfo(
     val body: String,
     val htmlUrl: String,
     val apkDownloadUrl: String?,
-    val publishedOn: LocalDate? = null
+    val publishedOn: LocalDate? = null,
+    val apkSha256: String? = null
 )
 
 class GitHubUpdateManager {
@@ -100,20 +100,21 @@ class GitHubUpdateManager {
         if (tag != tag.trim() || releaseVersionParts(tag) == null) return null
         val apkUrl = "$RELEASES_URL/download/$tag/mesh-expressive.apk"
         val assets = json.optJSONArray("assets")
-        val hasApk = assets != null && (0 until assets.length()).any { index ->
-            assets.optJSONObject(index)?.optString("browser_download_url") == apkUrl
+        val asset = assets?.let { list ->
+            (0 until list.length()).firstNotNullOfOrNull { index ->
+                list.optJSONObject(index)?.takeIf { it.optString("browser_download_url") == apkUrl }
+            }
         }
         return GitHubReleaseInfo(
             tagName = tag,
             name = json.optString("name").takeIf { !json.isNull("name") && it.isNotBlank() } ?: "ReMesh $tag",
             body = json.optString("body").takeUnless { json.isNull("body") }.orEmpty(),
             htmlUrl = "$RELEASES_URL/tag/$tag",
-            apkDownloadUrl = apkUrl.takeIf { hasApk },
-            publishedOn = runCatching { LocalDate.parse(json.optString("published_at").take(10)) }.getOrNull()
+            apkDownloadUrl = apkUrl.takeIf { asset != null },
+            publishedOn = runCatching { LocalDate.parse(json.optString("published_at").take(10)) }.getOrNull(),
+            apkSha256 = asset?.optString("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
         )
     }
-
-
 }
 
 internal fun officialReleaseTag(location: String?): String? {

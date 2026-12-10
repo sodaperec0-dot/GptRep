@@ -9,8 +9,11 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import ru.mesh.expressive.data.remote.GitHubReleaseInfo
+import ru.mesh.expressive.data.remote.officialUpdateApk
 import ru.mesh.expressive.data.remote.officialReleaseTag
 import ru.mesh.expressive.util.FileTransfer
+import ru.mesh.expressive.util.TransferSizeException
 import java.io.IOException
 
 class NetworkDownloadTest {
@@ -55,6 +58,29 @@ class NetworkDownloadTest {
         assertEquals("v3.0.1", officialReleaseTag(prefix + "v3.0.1"))
         assertNull(officialReleaseTag(prefix + "v3.0.1?next=x"))
         assertNull(officialReleaseTag("https://example.test/releases/tag/v3.0.1"))
+    }
+
+    @Test fun updateDownloadRequiresAStableNewerVersionAndOfficialAsset() {
+        val url = "https://github.com/sodaperec0-dot/GptRep/releases/download/v4.0.2/mesh-expressive.apk"
+        val release = GitHubReleaseInfo("v4.0.2", "ReMesh", "", "", url)
+        assertEquals(url, officialUpdateApk(release, "4.0.1"))
+        assertNull(officialUpdateApk(release, "4.0.2"))
+        assertNull(officialUpdateApk(release.copy(apkDownloadUrl = "$url?other"), "4.0.1"))
+        assertNull(officialUpdateApk(release.copy(tagName = "v4.0.2-beta"), "4.0.1"))
+    }
+
+    @Test fun oversizedDownloadDoesNotOverwriteOrRetry() {
+        var attempts = 0
+        val client = OkHttpClient.Builder().addInterceptor {
+            attempts++
+            response(it.request(), "too large")
+        }.build()
+        val destination = folder.newFile("previous.apk").apply { writeText("previous") }
+        assertThrows(TransferSizeException::class.java) {
+            FileTransfer(client).download(request, { destination }, maxBytes = 5)
+        }
+        assertEquals(1, attempts)
+        assertEquals("previous", destination.readText())
     }
 
     @Test fun verifiedWifiWinsRegardlessOfArrivalOrder() {

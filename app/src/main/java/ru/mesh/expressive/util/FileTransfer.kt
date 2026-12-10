@@ -20,16 +20,27 @@ internal class FileTransfer(private val client: OkHttpClient = OkHttpClient.Buil
         override fun lookup(hostname: String) = client.dns.lookup(hostname).sortedBy { it !is Inet4Address }
     }).build()
 
-    fun download(request: Request, destination: (Response) -> File, progress: (Float) -> Unit = {}): File {
+    fun download(
+        request: Request,
+        destination: (Response) -> File,
+        maxBytes: Long = Long.MAX_VALUE,
+        progress: (Float) -> Unit = {},
+    ): File {
         try {
-            return fetch(client, request, destination, progress)
+            return fetch(client, request, destination, maxBytes, progress)
         } catch (failure: IOException) {
-            if (failure is HttpStatusException) throw failure
-            return fetch(retryClient, request, destination, progress)
+            if (failure is HttpStatusException || failure is TransferSizeException) throw failure
+            return fetch(retryClient, request, destination, maxBytes, progress)
         }
     }
 
-    private fun fetch(client: OkHttpClient, request: Request, destination: (Response) -> File, progress: (Float) -> Unit): File {
+    private fun fetch(
+        client: OkHttpClient,
+        request: Request,
+        destination: (Response) -> File,
+        maxBytes: Long,
+        progress: (Float) -> Unit,
+    ): File {
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw HttpStatusException(response.code)
             val body = response.body ?: throw IOException("Тело ответа пустое")
@@ -39,6 +50,7 @@ internal class FileTransfer(private val client: OkHttpClient = OkHttpClient.Buil
             val temporary = File.createTempFile("download-", ".part", directory)
             try {
                 val expected = body.contentLength()
+                if (expected > maxBytes) throw TransferSizeException()
                 var received = 0L
                 body.byteStream().use { input ->
                     temporary.outputStream().use { output ->
@@ -46,8 +58,9 @@ internal class FileTransfer(private val client: OkHttpClient = OkHttpClient.Buil
                         while (true) {
                             val count = input.read(buffer)
                             if (count == -1) break
-                            output.write(buffer, 0, count)
                             received += count
+                            if (received > maxBytes) throw TransferSizeException()
+                            output.write(buffer, 0, count)
                             if (expected > 0) progress((received.toFloat() / expected).coerceIn(0f, 1f))
                         }
                     }
@@ -64,3 +77,5 @@ internal class FileTransfer(private val client: OkHttpClient = OkHttpClient.Buil
 }
 
 internal class HttpStatusException(val status: Int) : IOException("HTTP $status")
+
+internal class TransferSizeException : IOException("Файл превышает ограничение размера")
