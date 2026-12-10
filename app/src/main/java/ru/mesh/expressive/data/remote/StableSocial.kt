@@ -66,14 +66,20 @@ internal class StableSocial(private val session: SessionManager, localTest: Bool
 
     suspend fun media(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         val token = credential() ?: throw SocialRequestError(403, "")
-        request("social-media", body, token)
+        val upload = body.optString("action") == "upload_video"
+        request("social-media", body, token, if (upload) videoUploadClient else client)
     }
 
-    private fun request(path: String, data: JSONObject, token: String?): JSONObject {
+    private fun request(
+        path: String,
+        data: JSONObject,
+        token: String?,
+        httpClient: OkHttpClient = client,
+    ): JSONObject {
         val builder = Request.Builder().url("$origin/v1/$path").post(data.toString().toRequestBody(json))
         if (local) builder.header("Connection", "close")
         if (token != null) builder.header("Authorization", "Bearer $token")
-        client.newCall(builder.build()).execute().use { response ->
+        httpClient.newCall(builder.build()).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             val payload = try {
                 JSONObject(raw)
@@ -91,6 +97,13 @@ internal class StableSocial(private val session: SessionManager, localTest: Bool
         val json = "application/json".toMediaType()
         val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false).callTimeout(8, TimeUnit.SECONDS).build()
+
+        // The server probes and transcodes the clip before acknowledging moderation.
+        val videoUploadClient = client.newBuilder()
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .callTimeout(50, TimeUnit.SECONDS)
+            .build()
     }
 }
 

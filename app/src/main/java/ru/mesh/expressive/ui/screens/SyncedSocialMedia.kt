@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 
 private val slots = listOf("avatar" to "Аватар", "banner" to "Баннер", "profile" to "Фон профиля")
 private const val maxVideoBytes = 3 * 1024 * 1024
@@ -279,8 +280,13 @@ internal fun SyncedSocialMedia(
             videoDraft = null
         }) { name ->
             submit {
-                request(JSONObject().put("action", "upload_video").put("slot", draft.slot)
-                    .put("public", draft.isPublic).put("video", packSocialVideo(context, name)))
+                val body = JSONObject().put("action", "upload_video").put("slot", draft.slot)
+                    .put("public", draft.isPublic).put("video", packSocialVideo(context, name))
+                try {
+                    request(body)
+                } catch (e: IOException) {
+                    throw IOException("Подтверждение не получено. Проверь очередь оформления перед повторной отправкой.", e)
+                }
                 videoDraft = null
                 refresh()
             }
