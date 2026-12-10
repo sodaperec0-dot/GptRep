@@ -12,7 +12,8 @@ permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-15
+    # Xcode cross-compiles iPhone ARM64 on the standard Intel runner.
+    runs-on: macos-15-intel
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
     timeout-minutes: 45
