@@ -59,15 +59,89 @@ private suspend fun packSocialPhoto(context: Context, uri: Uri): String = withCo
     } finally { bitmap.recycle() }
 }
 
-private suspend fun packSocialVideo(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
-    val name = prepareWallpaper(context, uri, video = true, start = 0f)
-    try {
-        val file = File(AuroraWallpaperStore.folder(context), name)
-        require(file.length() in 1..maxVideoBytes.toLong()) { "Фрагмент должен занимать до 3 МБ" }
-        Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-    } finally {
-        AuroraWallpaperStore.erase(context, name)
+private suspend fun packSocialVideo(context: Context, name: String): String = withContext(Dispatchers.IO) {
+    val file = File(AuroraWallpaperStore.folder(context), name)
+    require(file.length() in 1..maxVideoBytes.toLong()) { "Фрагмент должен занимать до 3 МБ" }
+    Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+}
+
+private data class SocialVideoDraft(val slot: String, val source: Uri, val isPublic: Boolean)
+
+@Composable
+private fun SocialVideoClipDialog(
+    source: Uri,
+    uploading: Boolean,
+    uploadError: String,
+    onDismiss: () -> Unit,
+    onUpload: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var start by remember(source) { mutableFloatStateOf(0f) }
+    var preview by remember(source) { mutableStateOf<Pair<Float, String>?>(null) }
+    var preparing by remember { mutableStateOf(false) }
+    var preparationError by remember { mutableStateOf("") }
+    val ready = preview?.takeIf { it.first == start }?.second
+    val currentPreview = preview?.second
+    DisposableEffect(context, currentPreview) {
+        onDispose { currentPreview?.let { AuroraWallpaperStore.erase(context, it) } }
     }
+    val busy = preparing || uploading
+    val dismiss = { if (!busy) onDismiss() }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Фрагмент видео") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Выбери начало фрагмента до 12 секунд. Звук удаляется.")
+                Slider(start, { start = it }, enabled = !busy)
+                ready?.let {
+                    AuroraWallpaper(
+                        WallpaperStyle(name = it, dim = 0f),
+                        Modifier.fillMaxWidth().height(164.dp),
+                    )
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                val error = preparationError.ifBlank { uploadError }
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        preparing = true
+                        preparationError = ""
+                        val requestedStart = start
+                        scope.launch {
+                            var draft: String? = null
+                            try {
+                                val name = withContext(Dispatchers.IO) {
+                                    prepareWallpaper(context, source, video = true, start = requestedStart)
+                                        .also { draft = it }
+                                }
+                                check(withContext(Dispatchers.IO) {
+                                    File(AuroraWallpaperStore.folder(context), name).length() in 1..maxVideoBytes.toLong()
+                                }) { "Фрагмент должен занимать до 3 МБ" }
+                                preview = requestedStart to name
+                                draft = null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                preparationError = e.message ?: "Не удалось открыть видео"
+                            } finally {
+                                draft?.let { AuroraWallpaperStore.erase(context, it) }
+                                preparing = false
+                            }
+                        }
+                    },
+                ) { Text("Подготовить предпросмотр") }
+            }
+        },
+        confirmButton = {
+            TextButton({ ready?.let(onUpload) }, enabled = ready != null && !busy) {
+                Text("Отправить на проверку")
+            }
+        },
+        dismissButton = { TextButton(dismiss, enabled = !busy) { Text("Отмена") } },
+    )
 }
 
 @Composable
@@ -123,6 +197,7 @@ internal fun SyncedSocialMedia(
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     var videoReady by remember { mutableStateOf(false) }
     var publicVideo by remember { mutableStateOf(false) }
+    var videoDraft by remember { mutableStateOf<SocialVideoDraft?>(null) }
     suspend fun refresh() {
         entries = request(JSONObject().put("action", if (admin) "queue" else "manifest")).objects("media")
     }
@@ -144,10 +219,9 @@ internal fun SyncedSocialMedia(
         }
     }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && selectedSlot.isNotBlank()) submit {
-            request(JSONObject().put("action","upload_video").put("slot",selectedSlot)
-                .put("public",publicVideo).put("video",packSocialVideo(context,uri)))
-            refresh()
+        if (uri != null && selectedSlot.isNotBlank()) {
+            error = ""
+            videoDraft = SocialVideoDraft(selectedSlot, uri, publicVideo)
         }
     }
     LaunchedEffect(Unit) { submit { refresh() } }
@@ -175,7 +249,7 @@ internal fun SyncedSocialMedia(
                             Checkbox(publicVideo, { publicVideo = it }, enabled = !busy)
                             Text("Показывать новые видео всем пользователям ReMesh, пока профиль открыт")
                         }
-                        Text("Для видео берётся фрагмент до 12 секунд с начала MP4, без звука.")
+                        Text("Выбери фрагмент MP4 до 12 секунд и проверь его перед отправкой.")
                     }
                     slots.forEach { (slot,title) ->
                         val found=entries.filter { it.optString("slot")==slot }
@@ -199,6 +273,19 @@ internal fun SyncedSocialMedia(
                 }
             }
         }, confirmButton={TextButton(close){Text("Готово")}})
+    videoDraft?.let { draft ->
+        SocialVideoClipDialog(draft.source, busy, error, onDismiss = {
+            error = ""
+            videoDraft = null
+        }) { name ->
+            submit {
+                request(JSONObject().put("action", "upload_video").put("slot", draft.slot)
+                    .put("public", draft.isPublic).put("video", packSocialVideo(context, name)))
+                videoDraft = null
+                refresh()
+            }
+        }
+    }
     selected?.let { entry ->
         fun decision(action: String) = submit {
             request(JSONObject().put("action",action).put("media",entry.getString("id")))
