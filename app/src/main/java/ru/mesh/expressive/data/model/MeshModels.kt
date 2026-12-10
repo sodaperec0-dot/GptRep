@@ -27,6 +27,15 @@ data class StudentProfile(
 /**
  * Элемент расписания уроков
  */
+/** Date-only deadline, matching the existing 14-day fallback without lenient rollover. */
+internal fun correctionDeadlineExpired(pointDate: String?, markDate: String?, today: java.time.LocalDate = java.time.LocalDate.now()): Boolean {
+    fun parseDay(raw: String?): java.time.LocalDate? = raw?.let {
+        runCatching { java.time.LocalDate.parse(it.substringBefore('T').substringBefore(' ').trim()) }.getOrNull()
+    }
+    if (!pointDate.isNullOrBlank()) return parseDay(pointDate)?.isBefore(today) == true
+    return parseDay(markDate)?.let { runCatching { it.plusDays(14).isBefore(today) }.getOrDefault(false) } ?: false
+}
+
 data class LessonScheduleItem(
     val id: String = "",
     val subject: String = "",
@@ -61,7 +70,8 @@ data class LessonScheduleItem(
     val lessonFormName: String? = null,
     val isReplacement: Boolean = false,
     val originalSubject: String? = null,
-    val originalRoom: String? = null
+    val originalRoom: String? = null,
+    val teacherSpecialty: String? = null
 ) {
     val isExtraActivity: Boolean
         get() = source.equals("AE", ignoreCase = true) || source.equals("EC", ignoreCase = true)
@@ -70,26 +80,7 @@ data class LessonScheduleItem(
         get() {
             val hasPoint = isPoint || !pointDate.isNullOrBlank() || rawMark?.endsWith(".") == true || rawMark == "."
             if (!hasPoint) return false
-            val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-            val pDate = pointDate?.substringBefore("T")?.trim()
-            if (!pDate.isNullOrBlank()) {
-                return pDate < todayStr
-            }
-            val mDate = date.substringBefore("T").trim()
-            if (mDate.isNotBlank()) {
-                try {
-                    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
-                    val d = sdf.parse(mDate)
-                    if (d != null) {
-                        val cal = java.util.Calendar.getInstance()
-                        cal.time = d
-                        cal.add(java.util.Calendar.DAY_OF_YEAR, 14)
-                        val expDateStr = sdf.format(cal.time)
-                        return expDateStr < todayStr
-                    }
-                } catch (_: Exception) {}
-            }
-            return false
+            return correctionDeadlineExpired(pointDate, date)
         }
 }
 
@@ -187,8 +178,30 @@ data class LessonScheduleItemResponseDTO(
 data class TeacherResponseDTO(
     @SerializedName("first_name") val firstName: String? = null,
     @SerializedName("last_name") val lastName: String? = null,
-    @SerializedName("middle_name") val middleName: String? = null
-)
+    @SerializedName("middle_name") val middleName: String? = null,
+    // Optional, forward-compatible fields; live API availability is not assumed.
+    @SerializedName("specialty") val specialty: com.google.gson.JsonElement? = null,
+    @SerializedName("specialty_name") val specialtyName: com.google.gson.JsonElement? = null,
+    @SerializedName("specialization") val specialization: com.google.gson.JsonElement? = null,
+    @SerializedName("specialization_name") val specializationName: com.google.gson.JsonElement? = null
+) {
+    fun fullName(): String = ru.mesh.expressive.shared.fullTeacherName(lastName, firstName, middleName)
+    fun explicitSpecialty(): String? = teacherSpecialtyText(specialtyName, specialty, specializationName, specialization)
+}
+
+/** Accept only explicit specialty text; unknown JSON shapes must not break the lesson response. */
+internal fun teacherSpecialtyText(vararg candidates: com.google.gson.JsonElement?): String? =
+    candidates.firstNotNullOfOrNull { candidate ->
+        val value = when {
+            candidate == null || candidate.isJsonNull -> null
+            candidate.isJsonPrimitive && candidate.asJsonPrimitive.isString -> candidate.asString
+            candidate.isJsonObject -> candidate.asJsonObject.get("name")?.takeIf {
+                it.isJsonPrimitive && it.asJsonPrimitive.isString
+            }?.asString
+            else -> null
+        }
+        ru.mesh.expressive.shared.LessonTeacher(null, value).visibleSpecialty
+    }
 
 data class LessonHomeworkResponseDTO(
     @SerializedName("homework") val homework: String? = null,
@@ -260,26 +273,7 @@ data class DetailedMarkResponseDTO(
         get() {
             val hasPoint = isPoint == true || !pointDate.isNullOrBlank() || value?.endsWith(".") == true || value == "."
             if (!hasPoint) return false
-            val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-            val pDate = pointDate?.substringBefore("T")?.trim()
-            if (!pDate.isNullOrBlank()) {
-                return pDate < todayStr
-            }
-            val mDate = date?.substringBefore("T")?.trim()
-            if (!mDate.isNullOrBlank()) {
-                try {
-                    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
-                    val d = sdf.parse(mDate)
-                    if (d != null) {
-                        val cal = java.util.Calendar.getInstance()
-                        cal.time = d
-                        cal.add(java.util.Calendar.DAY_OF_YEAR, 14)
-                        val expDateStr = sdf.format(cal.time)
-                        return expDateStr < todayStr
-                    }
-                } catch (_: Exception) {}
-            }
-            return false
+            return correctionDeadlineExpired(pointDate, date)
         }
 }
 
@@ -545,26 +539,7 @@ data class MarkItem(
         get() {
             val hasPoint = isPoint || !pointDate.isNullOrBlank() || rawValue.endsWith(".") || rawValue == "."
             if (!hasPoint) return false
-            val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-            val pDate = pointDate?.substringBefore("T")?.trim()
-            if (!pDate.isNullOrBlank()) {
-                return pDate < todayStr
-            }
-            val mDate = date.substringBefore("T").trim()
-            if (mDate.isNotBlank()) {
-                try {
-                    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
-                    val d = sdf.parse(mDate)
-                    if (d != null) {
-                        val cal = java.util.Calendar.getInstance()
-                        cal.time = d
-                        cal.add(java.util.Calendar.DAY_OF_YEAR, 14)
-                        val expDateStr = sdf.format(cal.time)
-                        return expDateStr < todayStr
-                    }
-                } catch (_: Exception) {}
-            }
-            return false
+            return correctionDeadlineExpired(pointDate, date)
         }
 
     val effectiveValue: Int
@@ -583,6 +558,11 @@ data class MarkItem(
 /**
  * Сводка по предмету
  */
+// A zero-weight mark remains zero. Implausibly large/non-finite/negative values
+// are corrupt input, not valid grade multipliers; use the normal default weight.
+internal fun safeGradeWeight(value: Double): Double =
+    value.takeIf { it.isFinite() && it in 0.0..1_000_000.0 } ?: 1.0
+
 data class SubjectSummary(
     val subject: String = "",
     val subjectId: Long = 0L,
@@ -595,12 +575,13 @@ data class SubjectSummary(
 ) {
     fun getEffectiveAverage(showWeighted: Boolean): Double {
         val validMarks = marks.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
-        if (validMarks.isEmpty()) return averageMark
+        val fallback = averageMark.takeIf { it.isFinite() && it in 2.0..5.0 } ?: 0.0
+        if (validMarks.isEmpty()) return fallback
         return if (showWeighted) {
-            val totalWeight = validMarks.sumOf { it.weight }
+            val totalWeight = validMarks.sumOf { safeGradeWeight(it.weight) }
             if (totalWeight > 0.0) {
-                validMarks.sumOf { it.effectiveValue * it.weight } / totalWeight
-            } else averageMark
+                validMarks.sumOf { it.effectiveValue * safeGradeWeight(it.weight) } / totalWeight
+            } else fallback
         } else {
             validMarks.map { it.effectiveValue }.average()
         }
@@ -1404,7 +1385,7 @@ data class RoundingLimits(
     val isManualOverride: Boolean = false
 ) {
     fun resolveFinalMark(average: Double): Int {
-        if (average <= 0.0) return 0
+        if (!average.isFinite() || average !in 2.0..5.0) return 0
         return when {
             average >= five -> 5
             average >= four -> 4

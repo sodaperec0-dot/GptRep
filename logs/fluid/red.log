@@ -1,0 +1,54 @@
+scripts/fluid-smoke.kt:7:16: error: unresolved reference: AuroraFluid
+        verify(AuroraFluid.radialAvailable(width,1f)==(width.isFinite()&&width>=320f))
+               ^
+scripts/fluid-smoke.kt:8:17: error: unresolved reference: AuroraFluid
+        verify(!AuroraFluid.radialAvailable(width,1.6f))
+                ^
+scripts/fluid-smoke.kt:10:29: error: unresolved reference: AuroraFluid
+    for (i in 0..3) { val p=AuroraFluid.radialPoint(i); verify(abs(p.first*p.first+p.second*p.second-1)<.001f) }
+                            ^
+scripts/fluid-smoke.kt:11:12: error: unresolved reference: AuroraFluid
+    verify(AuroraFluid.radialPoint(0).second<0); verify(AuroraFluid.radialPoint(1).first>0)
+           ^
+scripts/fluid-smoke.kt:11:57: error: unresolved reference: AuroraFluid
+    verify(AuroraFluid.radialPoint(0).second<0); verify(AuroraFluid.radialPoint(1).first>0)
+                                                        ^
+scripts/fluid-smoke.kt:12:12: error: unresolved reference: AuroraFluid
+    verify(AuroraFluid.radialPoint(2).second>0); verify(AuroraFluid.radialPoint(3).first<0)
+           ^
+scripts/fluid-smoke.kt:12:57: error: unresolved reference: AuroraFluid
+    verify(AuroraFluid.radialPoint(2).second>0); verify(AuroraFluid.radialPoint(3).first<0)
+                                                        ^
+scripts/fluid-smoke.kt:14:37: error: unresolved reference: IslandMode
+        val expected=when {offline->IslandMode.OFFLINE;refresh->IslandMode.SYNC;timer->IslandMode.TIMER;else->IslandMode.HIDDEN}
+                                    ^
+scripts/fluid-smoke.kt:14:65: error: unresolved reference: IslandMode
+        val expected=when {offline->IslandMode.OFFLINE;refresh->IslandMode.SYNC;timer->IslandMode.TIMER;else->IslandMode.HIDDEN}
+                                                                ^
+scripts/fluid-smoke.kt:14:88: error: unresolved reference: IslandMode
+        val expected=when {offline->IslandMode.OFFLINE;refresh->IslandMode.SYNC;timer->IslandMode.TIMER;else->IslandMode.HIDDEN}
+                                                                                       ^
+scripts/fluid-smoke.kt:14:111: error: unresolved reference: IslandMode
+        val expected=when {offline->IslandMode.OFFLINE;refresh->IslandMode.SYNC;timer->IslandMode.TIMER;else->IslandMode.HIDDEN}
+                                                                                                              ^
+scripts/fluid-smoke.kt:15:16: error: unresolved reference: AuroraFluid
+        verify(AuroraFluid.island(offline,refresh,timer)==expected)
+               ^
+scripts/fluid-smoke.kt:18:49: error: unresolved reference: AuroraFluid
+        val clamped=v.coerceIn(0,86399); verify(AuroraFluid.clock(v)=="${(clamped/60).toString().padStart(2,'0')}:${(clamped%60).toString().padStart(2,'0')}")
+                                                ^
+scripts/fluid-smoke.kt:21:31: error: cannot find a parameter with this name: preset
+        verify(WallpaperStyle(preset=value).sanitized().preset==value.takeIf{it in listOf("space","flow","waves","ambient")}.orEmpty())
+                              ^
+scripts/fluid-smoke.kt:21:57: error: unresolved reference: preset
+        verify(WallpaperStyle(preset=value).sanitized().preset==value.takeIf{it in listOf("space","flow","waves","ambient")}.orEmpty())
+                                                        ^
+scripts/fluid-smoke.kt:23:75: error: cannot find a parameter with this name: preset
+    verify(WallpaperStyle(name="12345678-1234-1234-1234-123456789abc.jpg",preset="space").sanitized().preset.isEmpty())
+                                                                          ^
+scripts/fluid-smoke.kt:23:103: error: unresolved reference: preset
+    verify(WallpaperStyle(name="12345678-1234-1234-1234-123456789abc.jpg",preset="space").sanitized().preset.isEmpty())
+                                                                                                      ^
+scripts/fluid-smoke.kt:24:37: error: unresolved reference: AuroraFluid
+    for (speed in -100..300) verify(AuroraFluid.duration(240,speed)==(24000/speed.coerceIn(50,150)))
+                                    ^

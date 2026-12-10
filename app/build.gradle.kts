@@ -27,13 +27,19 @@ configurations.matching { it.name == "androidLintTool" }.configureEach {
 android {
     namespace = "ru.mesh.expressive"
     compileSdk = 34
+    sourceSets.named("main") {
+        kotlin.srcDir(rootProject.file("shared/src/commonMain/kotlin"))
+        kotlin.srcDir(rootProject.file("shared/src/composeMain/kotlin"))
+    }
 
     defaultConfig {
         applicationId = "ru.mesh.expressive"
         minSdk = 26
         targetSdk = 34
-        versionCode = System.getenv("MESH_VERSION_CODE")?.toIntOrNull() ?: 49
-        versionName = System.getenv("MESH_VERSION_NAME") ?: "3.0.10"
+        versionCode = System.getenv("MESH_VERSION_CODE")?.toIntOrNull() ?: 58
+        versionName = System.getenv("MESH_VERSION_NAME") ?: "4.0.0"
+
+        buildConfigField("boolean", "TEACHER_DIAGNOSTICS", "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -67,6 +73,12 @@ android {
                 "proguard-rules.pro"
             )
         }
+        create("teacherDiagnostic") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            versionNameSuffix = "-teacher-stabilization"
+            buildConfigField("boolean", "TEACHER_DIAGNOSTICS", "true")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -84,6 +96,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")

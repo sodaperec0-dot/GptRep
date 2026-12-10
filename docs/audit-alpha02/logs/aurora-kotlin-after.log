@@ -1,0 +1,670 @@
+=== Audit_regressionKt ===
+PASS layout invalid color does not become default style
+PASS layout extra fields rejected
+PASS layout invalid direct opacity clamped and round trips
+PASS layout invalid direct RGB rejected
+PASS homework differing explicit target dates not merged without entry ID
+PASS teacher placeholder specialty hidden
+PASS teacher matching different full names does not inherit specialty
+PASS teacher specialty without identity must not attach to previous teacher
+PASS layout random roundtrip 0
+PASS layout random roundtrip 1
+PASS layout random roundtrip 2
+PASS layout random roundtrip 3
+PASS layout random roundtrip 4
+PASS layout random roundtrip 5
+PASS layout random roundtrip 6
+PASS layout random roundtrip 7
+PASS layout random roundtrip 8
+PASS layout random roundtrip 9
+PASS layout random roundtrip 10
+PASS layout random roundtrip 11
+PASS layout random roundtrip 12
+PASS layout random roundtrip 13
+PASS layout random roundtrip 14
+PASS layout random roundtrip 15
+PASS layout random roundtrip 16
+PASS layout random roundtrip 17
+PASS layout random roundtrip 18
+PASS layout random roundtrip 19
+PASS layout random roundtrip 20
+PASS layout random roundtrip 21
+PASS layout random roundtrip 22
+PASS layout random roundtrip 23
+PASS layout random roundtrip 24
+PASS layout random roundtrip 25
+PASS layout random roundtrip 26
+PASS layout random roundtrip 27
+PASS layout random roundtrip 28
+PASS layout random roundtrip 29
+PASS layout random roundtrip 30
+PASS layout random roundtrip 31
+PASS layout random roundtrip 32
+PASS layout random roundtrip 33
+PASS layout random roundtrip 34
+PASS layout random roundtrip 35
+PASS layout random roundtrip 36
+PASS layout random roundtrip 37
+PASS layout random roundtrip 38
+PASS layout random roundtrip 39
+PASS layout random roundtrip 40
+PASS layout random roundtrip 41
+PASS layout random roundtrip 42
+PASS layout random roundtrip 43
+PASS layout random roundtrip 44
+PASS layout random roundtrip 45
+PASS layout random roundtrip 46
+PASS layout random roundtrip 47
+PASS layout random roundtrip 48
+PASS layout random roundtrip 49
+PASS layout random roundtrip 50
+PASS layout random roundtrip 51
+PASS layout random roundtrip 52
+PASS layout random roundtrip 53
+PASS layout random roundtrip 54
+PASS layout random roundtrip 55
+PASS layout random roundtrip 56
+PASS layout random roundtrip 57
+PASS layout random roundtrip 58
+PASS layout random roundtrip 59
+PASS layout random roundtrip 60
+PASS layout random roundtrip 61
+PASS layout random roundtrip 62
+PASS layout random roundtrip 63
+PASS layout random roundtrip 64
+PASS layout random roundtrip 65
+PASS layout random roundtrip 66
+PASS layout random roundtrip 67
+PASS layout random roundtrip 68
+PASS layout random roundtrip 69
+PASS layout random roundtrip 70
+PASS layout random roundtrip 71
+PASS layout random roundtrip 72
+PASS layout random roundtrip 73
+PASS layout random roundtrip 74
+PASS layout random roundtrip 75
+PASS layout random roundtrip 76
+PASS layout random roundtrip 77
+PASS layout random roundtrip 78
+PASS layout random roundtrip 79
+PASS layout random roundtrip 80
+PASS layout random roundtrip 81
+PASS layout random roundtrip 82
+PASS layout random roundtrip 83
+PASS layout random roundtrip 84
+PASS layout random roundtrip 85
+PASS layout random roundtrip 86
+PASS layout random roundtrip 87
+PASS layout random roundtrip 88
+PASS layout random roundtrip 89
+PASS layout random roundtrip 90
+PASS layout random roundtrip 91
+PASS layout random roundtrip 92
+PASS layout random roundtrip 93
+PASS layout random roundtrip 94
+PASS layout random roundtrip 95
+PASS layout random roundtrip 96
+PASS layout random roundtrip 97
+PASS layout random roundtrip 98
+PASS layout random roundtrip 99
+PASS layout random roundtrip 100
+PASS layout random roundtrip 101
+PASS layout random roundtrip 102
+PASS layout random roundtrip 103
+PASS layout random roundtrip 104
+PASS layout random roundtrip 105
+PASS layout random roundtrip 106
+PASS layout random roundtrip 107
+PASS layout random roundtrip 108
+PASS layout random roundtrip 109
+PASS layout random roundtrip 110
+PASS layout random roundtrip 111
+PASS layout random roundtrip 112
+PASS layout random roundtrip 113
+PASS layout random roundtrip 114
+PASS layout random roundtrip 115
+PASS layout random roundtrip 116
+PASS layout random roundtrip 117
+PASS layout random roundtrip 118
+PASS layout random roundtrip 119
+PASS layout random roundtrip 120
+PASS layout random roundtrip 121
+PASS layout random roundtrip 122
+PASS layout random roundtrip 123
+PASS layout random roundtrip 124
+PASS layout random roundtrip 125
+PASS layout random roundtrip 126
+PASS layout random roundtrip 127
+PASS layout random roundtrip 128
+PASS layout random roundtrip 129
+PASS layout random roundtrip 130
+PASS layout random roundtrip 131
+PASS layout random roundtrip 132
+PASS layout random roundtrip 133
+PASS layout random roundtrip 134
+PASS layout random roundtrip 135
+PASS layout random roundtrip 136
+PASS layout random roundtrip 137
+PASS layout random roundtrip 138
+PASS layout random roundtrip 139
+PASS layout random roundtrip 140
+PASS layout random roundtrip 141
+PASS layout random roundtrip 142
+PASS layout random roundtrip 143
+PASS layout random roundtrip 144
+PASS layout random roundtrip 145
+PASS layout random roundtrip 146
+PASS layout random roundtrip 147
+PASS layout random roundtrip 148
+PASS layout random roundtrip 149
+PASS layout random roundtrip 150
+PASS layout random roundtrip 151
+PASS layout random roundtrip 152
+PASS layout random roundtrip 153
+PASS layout random roundtrip 154
+PASS layout random roundtrip 155
+PASS layout random roundtrip 156
+PASS layout random roundtrip 157
+PASS layout random roundtrip 158
+PASS layout random roundtrip 159
+PASS layout random roundtrip 160
+PASS layout random roundtrip 161
+PASS layout random roundtrip 162
+PASS layout random roundtrip 163
+PASS layout random roundtrip 164
+PASS layout random roundtrip 165
+PASS layout random roundtrip 166
+PASS layout random roundtrip 167
+PASS layout random roundtrip 168
+PASS layout random roundtrip 169
+PASS layout random roundtrip 170
+PASS layout random roundtrip 171
+PASS layout random roundtrip 172
+PASS layout random roundtrip 173
+PASS layout random roundtrip 174
+PASS layout random roundtrip 175
+PASS layout random roundtrip 176
+PASS layout random roundtrip 177
+PASS layout random roundtrip 178
+PASS layout random roundtrip 179
+PASS layout random roundtrip 180
+PASS layout random roundtrip 181
+PASS layout random roundtrip 182
+PASS layout random roundtrip 183
+PASS layout random roundtrip 184
+PASS layout random roundtrip 185
+PASS layout random roundtrip 186
+PASS layout random roundtrip 187
+PASS layout random roundtrip 188
+PASS layout random roundtrip 189
+PASS layout random roundtrip 190
+PASS layout random roundtrip 191
+PASS layout random roundtrip 192
+PASS layout random roundtrip 193
+PASS layout random roundtrip 194
+PASS layout random roundtrip 195
+PASS layout random roundtrip 196
+PASS layout random roundtrip 197
+PASS layout random roundtrip 198
+PASS layout random roundtrip 199
+PASS layout random roundtrip 200
+PASS layout random roundtrip 201
+PASS layout random roundtrip 202
+PASS layout random roundtrip 203
+PASS layout random roundtrip 204
+PASS layout random roundtrip 205
+PASS layout random roundtrip 206
+PASS layout random roundtrip 207
+PASS layout random roundtrip 208
+PASS layout random roundtrip 209
+PASS layout random roundtrip 210
+PASS layout random roundtrip 211
+PASS layout random roundtrip 212
+PASS layout random roundtrip 213
+PASS layout random roundtrip 214
+PASS layout random roundtrip 215
+PASS layout random roundtrip 216
+PASS layout random roundtrip 217
+PASS layout random roundtrip 218
+PASS layout random roundtrip 219
+PASS layout random roundtrip 220
+PASS layout random roundtrip 221
+PASS layout random roundtrip 222
+PASS layout random roundtrip 223
+PASS layout random roundtrip 224
+PASS layout random roundtrip 225
+PASS layout random roundtrip 226
+PASS layout random roundtrip 227
+PASS layout random roundtrip 228
+PASS layout random roundtrip 229
+PASS layout random roundtrip 230
+PASS layout random roundtrip 231
+PASS layout random roundtrip 232
+PASS layout random roundtrip 233
+PASS layout random roundtrip 234
+PASS layout random roundtrip 235
+PASS layout random roundtrip 236
+PASS layout random roundtrip 237
+PASS layout random roundtrip 238
+PASS layout random roundtrip 239
+PASS layout random roundtrip 240
+PASS layout random roundtrip 241
+PASS layout random roundtrip 242
+PASS layout random roundtrip 243
+PASS layout random roundtrip 244
+PASS layout random roundtrip 245
+PASS layout random roundtrip 246
+PASS layout random roundtrip 247
+PASS layout random roundtrip 248
+PASS layout random roundtrip 249
+PASS layout random roundtrip 250
+PASS layout random roundtrip 251
+PASS layout random roundtrip 252
+PASS layout random roundtrip 253
+PASS layout random roundtrip 254
+PASS layout random roundtrip 255
+PASS layout random roundtrip 256
+PASS layout random roundtrip 257
+PASS layout random roundtrip 258
+PASS layout random roundtrip 259
+PASS layout random roundtrip 260
+PASS layout random roundtrip 261
+PASS layout random roundtrip 262
+PASS layout random roundtrip 263
+PASS layout random roundtrip 264
+PASS layout random roundtrip 265
+PASS layout random roundtrip 266
+PASS layout random roundtrip 267
+PASS layout random roundtrip 268
+PASS layout random roundtrip 269
+PASS layout random roundtrip 270
+PASS layout random roundtrip 271
+PASS layout random roundtrip 272
+PASS layout random roundtrip 273
+PASS layout random roundtrip 274
+PASS layout random roundtrip 275
+PASS layout random roundtrip 276
+PASS layout random roundtrip 277
+PASS layout random roundtrip 278
+PASS layout random roundtrip 279
+PASS layout random roundtrip 280
+PASS layout random roundtrip 281
+PASS layout random roundtrip 282
+PASS layout random roundtrip 283
+PASS layout random roundtrip 284
+PASS layout random roundtrip 285
+PASS layout random roundtrip 286
+PASS layout random roundtrip 287
+PASS layout random roundtrip 288
+PASS layout random roundtrip 289
+PASS layout random roundtrip 290
+PASS layout random roundtrip 291
+PASS layout random roundtrip 292
+PASS layout random roundtrip 293
+PASS layout random roundtrip 294
+PASS layout random roundtrip 295
+PASS layout random roundtrip 296
+PASS layout random roundtrip 297
+PASS layout random roundtrip 298
+PASS layout random roundtrip 299
+PASS widget 0x0 format=0
+PASS widget 0x0 format=1
+PASS widget 0x0 format=2
+PASS widget 0x48 format=0
+PASS widget 0x48 format=1
+PASS widget 0x48 format=2
+PASS widget 0x61 format=0
+PASS widget 0x61 format=1
+PASS widget 0x61 format=2
+PASS widget 0x62 format=0
+PASS widget 0x62 format=1
+PASS widget 0x62 format=2
+PASS widget 0x79 format=0
+PASS widget 0x79 format=1
+PASS widget 0x79 format=2
+PASS widget 0x80 format=0
+PASS widget 0x80 format=1
+PASS widget 0x80 format=2
+PASS widget 0x99 format=0
+PASS widget 0x99 format=1
+PASS widget 0x99 format=2
+PASS widget 0x100 format=0
+PASS widget 0x100 format=1
+PASS widget 0x100 format=2
+PASS widget 0x200 format=0
+PASS widget 0x200 format=1
+PASS widget 0x200 format=2
+PASS widget 48x0 format=0
+PASS widget 48x0 format=1
+PASS widget 48x0 format=2
+PASS widget 48x48 format=0
+PASS widget 48x48 format=1
+PASS widget 48x48 format=2
+PASS widget 48x61 format=0
+PASS widget 48x61 format=1
+PASS widget 48x61 format=2
+PASS widget 48x62 format=0
+PASS widget 48x62 format=1
+PASS widget 48x62 format=2
+PASS widget 48x79 format=0
+PASS widget 48x79 format=1
+PASS widget 48x79 format=2
+PASS widget 48x80 format=0
+PASS widget 48x80 format=1
+PASS widget 48x80 format=2
+PASS widget 48x99 format=0
+PASS widget 48x99 format=1
+PASS widget 48x99 format=2
+PASS widget 48x100 format=0
+PASS widget 48x100 format=1
+PASS widget 48x100 format=2
+PASS widget 48x200 format=0
+PASS widget 48x200 format=1
+PASS widget 48x200 format=2
+PASS widget 110x0 format=0
+PASS widget 110x0 format=1
+PASS widget 110x0 format=2
+PASS widget 110x48 format=0
+PASS widget 110x48 format=1
+PASS widget 110x48 format=2
+PASS widget 110x61 format=0
+PASS widget 110x61 format=1
+PASS widget 110x61 format=2
+PASS widget 110x62 format=0
+PASS widget 110x62 format=1
+PASS widget 110x62 format=2
+PASS widget 110x79 format=0
+PASS widget 110x79 format=1
+PASS widget 110x79 format=2
+PASS widget 110x80 format=0
+PASS widget 110x80 format=1
+PASS widget 110x80 format=2
+PASS widget 110x99 format=0
+PASS widget 110x99 format=1
+PASS widget 110x99 format=2
+PASS widget 110x100 format=0
+PASS widget 110x100 format=1
+PASS widget 110x100 format=2
+PASS widget 110x200 format=0
+PASS widget 110x200 format=1
+PASS widget 110x200 format=2
+PASS widget 114x0 format=0
+PASS widget 114x0 format=1
+PASS widget 114x0 format=2
+PASS widget 114x48 format=0
+PASS widget 114x48 format=1
+PASS widget 114x48 format=2
+PASS widget 114x61 format=0
+PASS widget 114x61 format=1
+PASS widget 114x61 format=2
+PASS widget 114x62 format=0
+PASS widget 114x62 format=1
+PASS widget 114x62 format=2
+PASS widget 114x79 format=0
+PASS widget 114x79 format=1
+PASS widget 114x79 format=2
+PASS widget 114x80 format=0
+PASS widget 114x80 format=1
+PASS widget 114x80 format=2
+PASS widget 114x99 format=0
+PASS widget 114x99 format=1
+PASS widget 114x99 format=2
+PASS widget 114x100 format=0
+PASS widget 114x100 format=1
+PASS widget 114x100 format=2
+PASS widget 114x200 format=0
+PASS widget 114x200 format=1
+PASS widget 114x200 format=2
+PASS widget 115x0 format=0
+PASS widget 115x0 format=1
+PASS widget 115x0 format=2
+PASS widget 115x48 format=0
+PASS widget 115x48 format=1
+PASS widget 115x48 format=2
+PASS widget 115x61 format=0
+PASS widget 115x61 format=1
+PASS widget 115x61 format=2
+PASS widget 115x62 format=0
+PASS widget 115x62 format=1
+PASS widget 115x62 format=2
+PASS widget 115x79 format=0
+PASS widget 115x79 format=1
+PASS widget 115x79 format=2
+PASS widget 115x80 format=0
+PASS widget 115x80 format=1
+PASS widget 115x80 format=2
+PASS widget 115x99 format=0
+PASS widget 115x99 format=1
+PASS widget 115x99 format=2
+PASS widget 115x100 format=0
+PASS widget 115x100 format=1
+PASS widget 115x100 format=2
+PASS widget 115x200 format=0
+PASS widget 115x200 format=1
+PASS widget 115x200 format=2
+PASS widget 139x0 format=0
+PASS widget 139x0 format=1
+PASS widget 139x0 format=2
+PASS widget 139x48 format=0
+PASS widget 139x48 format=1
+PASS widget 139x48 format=2
+PASS widget 139x61 format=0
+PASS widget 139x61 format=1
+PASS widget 139x61 format=2
+PASS widget 139x62 format=0
+PASS widget 139x62 format=1
+PASS widget 139x62 format=2
+PASS widget 139x79 format=0
+PASS widget 139x79 format=1
+PASS widget 139x79 format=2
+PASS widget 139x80 format=0
+PASS widget 139x80 format=1
+PASS widget 139x80 format=2
+PASS widget 139x99 format=0
+PASS widget 139x99 format=1
+PASS widget 139x99 format=2
+PASS widget 139x100 format=0
+PASS widget 139x100 format=1
+PASS widget 139x100 format=2
+PASS widget 139x200 format=0
+PASS widget 139x200 format=1
+PASS widget 139x200 format=2
+PASS widget 140x0 format=0
+PASS widget 140x0 format=1
+PASS widget 140x0 format=2
+PASS widget 140x48 format=0
+PASS widget 140x48 format=1
+PASS widget 140x48 format=2
+PASS widget 140x61 format=0
+PASS widget 140x61 format=1
+PASS widget 140x61 format=2
+PASS widget 140x62 format=0
+PASS widget 140x62 format=1
+PASS widget 140x62 format=2
+PASS widget 140x79 format=0
+PASS widget 140x79 format=1
+PASS widget 140x79 format=2
+PASS widget 140x80 format=0
+PASS widget 140x80 format=1
+PASS widget 140x80 format=2
+PASS widget 140x99 format=0
+PASS widget 140x99 format=1
+PASS widget 140x99 format=2
+PASS widget 140x100 format=0
+PASS widget 140x100 format=1
+PASS widget 140x100 format=2
+PASS widget 140x200 format=0
+PASS widget 140x200 format=1
+PASS widget 140x200 format=2
+PASS widget 300x0 format=0
+PASS widget 300x0 format=1
+PASS widget 300x0 format=2
+PASS widget 300x48 format=0
+PASS widget 300x48 format=1
+PASS widget 300x48 format=2
+PASS widget 300x61 format=0
+PASS widget 300x61 format=1
+PASS widget 300x61 format=2
+PASS widget 300x62 format=0
+PASS widget 300x62 format=1
+PASS widget 300x62 format=2
+PASS widget 300x79 format=0
+PASS widget 300x79 format=1
+PASS widget 300x79 format=2
+PASS widget 300x80 format=0
+PASS widget 300x80 format=1
+PASS widget 300x80 format=2
+PASS widget 300x99 format=0
+PASS widget 300x99 format=1
+PASS widget 300x99 format=2
+PASS widget 300x100 format=0
+PASS widget 300x100 format=1
+PASS widget 300x100 format=2
+PASS widget 300x200 format=0
+PASS widget 300x200 format=1
+PASS widget 300x200 format=2
+PASS widget 600x0 format=0
+PASS widget 600x0 format=1
+PASS widget 600x0 format=2
+PASS widget 600x48 format=0
+PASS widget 600x48 format=1
+PASS widget 600x48 format=2
+PASS widget 600x61 format=0
+PASS widget 600x61 format=1
+PASS widget 600x61 format=2
+PASS widget 600x62 format=0
+PASS widget 600x62 format=1
+PASS widget 600x62 format=2
+PASS widget 600x79 format=0
+PASS widget 600x79 format=1
+PASS widget 600x79 format=2
+PASS widget 600x80 format=0
+PASS widget 600x80 format=1
+PASS widget 600x80 format=2
+PASS widget 600x99 format=0
+PASS widget 600x99 format=1
+PASS widget 600x99 format=2
+PASS widget 600x100 format=0
+PASS widget 600x100 format=1
+PASS widget 600x100 format=2
+PASS widget 600x200 format=0
+PASS widget 600x200 format=1
+PASS widget 600x200 format=2
+PASS HEX sample 0
+PASS HEX sample 1
+PASS HEX sample 2
+PASS HEX sample 3
+PASS HEX sample 4
+PASS HEX sample 5
+PASS HEX sample 6
+PASS HEX sample 7
+PASS HEX sample 8
+PASS HEX sample 9
+PASS HEX sample 10
+PASS HEX sample 11
+PASS HEX sample 12
+PASS HEX sample 13
+PASS HEX sample 14
+PASS HEX sample 15
+PASS HEX sample 16
+PASS HEX sample 17
+PASS HEX sample 18
+PASS HEX sample 19
+PASS HEX sample 20
+PASS HEX sample 21
+PASS HEX sample 22
+PASS HEX sample 23
+PASS HEX sample 24
+PASS HEX sample 25
+PASS HEX sample 26
+PASS HEX sample 27
+PASS HEX sample 28
+PASS HEX sample 29
+PASS HEX sample 30
+PASS HEX sample 31
+PASS HEX sample 32
+PASS HEX sample 33
+PASS HEX sample 34
+PASS HEX sample 35
+PASS HEX sample 36
+PASS HEX sample 37
+PASS HEX sample 38
+PASS HEX sample 39
+PASS HEX sample 40
+PASS HEX sample 41
+PASS HEX sample 42
+PASS HEX sample 43
+PASS HEX sample 44
+PASS HEX sample 45
+PASS HEX sample 46
+PASS HEX sample 47
+PASS HEX sample 48
+PASS HEX sample 49
+PASS HEX sample 50
+PASS HEX sample 51
+PASS HEX sample 52
+PASS HEX sample 53
+PASS HEX sample 54
+PASS HEX sample 55
+PASS HEX sample 56
+PASS HEX sample 57
+PASS HEX sample 58
+PASS HEX sample 59
+PASS HEX sample 60
+PASS HEX sample 61
+PASS HEX sample 62
+PASS HEX sample 63
+PASS HEX sample 64
+PASS HEX sample 65
+PASS HEX sample 66
+PASS HEX sample 67
+PASS HEX sample 68
+PASS HEX sample 69
+PASS HEX sample 70
+PASS HEX sample 71
+PASS HEX sample 72
+PASS HEX sample 73
+PASS HEX sample 74
+PASS HEX sample 75
+PASS HEX sample 76
+PASS HEX sample 77
+PASS HEX sample 78
+PASS HEX sample 79
+PASS HEX sample 80
+PASS HEX sample 81
+PASS HEX sample 82
+PASS HEX sample 83
+PASS HEX sample 84
+PASS HEX sample 85
+PASS HEX sample 86
+PASS HEX sample 87
+PASS HEX sample 88
+PASS HEX sample 89
+PASS HEX sample 90
+PASS HEX sample 91
+PASS HEX sample 92
+PASS HEX sample 93
+PASS HEX sample 94
+PASS HEX sample 95
+PASS HEX sample 96
+PASS HEX sample 97
+PASS HEX sample 98
+PASS HEX sample 99
+PASS recovery invalid origin http://diktan.ru/#
+PASS recovery invalid origin https://diktan.ru.evil/#
+PASS recovery invalid origin https://diktan.ru@evil/#
+PASS recovery invalid origin https://diktan.ru:443/#
+PASS recovery invalid origin https://diktan.ru/#/
+PASS recovery invalid origin https://diktan.ru/?x=1#
+PASS recovery invalid origin https://diktan.ru/#%20
+TOTAL 658 PASS 658 FAIL 0
+=== Aurora2_smokeKt ===
+Aurora 2: opacity, widget constraints, migration passed
+=== Homework_identity_smokeKt ===
+Homework identity: 7 cases passed
+=== Lesson_teacher_smokeKt ===
+Lesson teacher: 12 cases passed
+=== Mark_weight_smokeKt ===
+Grade weights: 10 cases passed
+=== Shared_smokeKt ===
+Shared smoke: recovery, adversarial URLs, HEX, dashboard round trip passed

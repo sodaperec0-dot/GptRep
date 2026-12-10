@@ -1,0 +1,14 @@
+PASS shared/src/composeMain/kotlin/ru/mesh/expressive/shared/ui/AuroraSky.kt
+PASS shared/src/commonMain/kotlin/ru/mesh/expressive/shared/AuroraPrism.kt
+PASS scripts/prism-smoke.kt
+PASS app/src/main/java/ru/mesh/expressive/MainActivity.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/components/AuroraFluidComponents.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/components/MeshDetailPane.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/components/ReMeshMotion.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/screens/AuroraBuiltInWallpaper.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/screens/AuroraWallpaper.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/screens/ScheduleScreen.kt
+PASS ios/composeApp/src/commonMain/kotlin/ru/mesh/ios/ReMeshApp.kt
+PASS app/build.gradle.kts
+PASS ios/composeApp/build.gradle.kts
+Syntax 13/13

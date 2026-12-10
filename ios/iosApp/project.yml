@@ -1,0 +1,41 @@
+name: ReMesh
+options:
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    ENABLE_BITCODE: NO
+    MARKETING_VERSION: '4.0.0'
+    CURRENT_PROJECT_VERSION: '58'
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    IPHONEOS_DEPLOYMENT_TARGET: '16.0'
+targets:
+  ReMesh:
+    type: application
+    platform: iOS
+    sources:
+      - ReMesh
+    settings:
+      base:
+        PRODUCT_NAME: ReMesh
+        PRODUCT_BUNDLE_IDENTIFIER: ru.mesh.expressive.ios
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: ReMesh
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES
+        TARGETED_DEVICE_FAMILY: '1'
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SKIP_INSTALL: NO
+        OTHER_LDFLAGS: '$(inherited) -ObjC'
+        FRAMEWORK_SEARCH_PATHS: '$(inherited) $(PROJECT_DIR)/../composeApp/build/bin/iosArm64/releaseFramework'
+    dependencies:
+      - framework: ../composeApp/build/bin/iosArm64/releaseFramework/ComposeApp.framework
+        embed: false
+        codeSign: false
+    scheme:
+      archive:
+        config: Release

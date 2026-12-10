@@ -67,7 +67,6 @@ internal fun ReleaseUpdatesScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val catalog by viewModel.releaseCatalog.collectAsState()
-    val autoDownload by viewModel.autoDownloadUpdates.collectAsState()
     val hasUnseenRelease by viewModel.hasUnseenRelease.collectAsState()
     val installed = BuildConfig.VERSION_NAME
     val installedTag = "v$installed"
@@ -104,19 +103,6 @@ internal fun ReleaseUpdatesScreen(
                     highlight = hasUnseenRelease,
                     onOpen = uriHandler::openUri
                 )
-            }
-        }
-        item(key = "release_automation") {
-            MeshCard {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    SettingsToggleRow(
-                        icon = ReMeshIcons.Download,
-                        title = "Автоматически скачивать APK",
-                        subtitle = "Android может запросить подтверждение установки",
-                        isChecked = autoDownload,
-                        onCheckedChange = viewModel::setAutoDownloadUpdates
-                    )
-                }
             }
         }
         item(key = "history_header") {
@@ -199,7 +185,7 @@ private fun ReleaseStatusCard(
             )
             if (catalog.checking) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (installable && !catalog.checking) {
-                MeshButton(onClick = onInstall, modifier = Modifier.fillMaxWidth()) { Text("Установить обновление") }
+                MeshButton(onClick = onInstall, modifier = Modifier.fillMaxWidth()) { Text("Открыть страницу обновления") }
             }
             MeshFilledTonalButton(
                 onClick = onCheck,

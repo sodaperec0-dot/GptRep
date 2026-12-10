@@ -5,8 +5,9 @@ import ru.mesh.expressive.data.model.EventCalendarItemDTO
 import java.time.Duration
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 
-private val shortLessonTime = DateTimeFormatter.ofPattern("H:mm")
+private val shortLessonTime = DateTimeFormatter.ofPattern("H:mm").withResolverStyle(ResolverStyle.STRICT)
 
 internal fun parseLessonTime(value: String): LocalTime? =
     runCatching { LocalTime.parse(value) }.getOrNull()
@@ -56,18 +57,24 @@ internal fun replacementOriginal(event: EventCalendarItemDTO, events: List<Event
     }
 }
 
+private fun LessonScheduleItem.hasUsableInterval(): Boolean {
+    val start = parseLessonTime(startTime)
+    val end = parseLessonTime(endTime)
+    return start == null || end == null || start < end
+}
+
 internal fun upcomingLesson(
     today: List<LessonScheduleItem>,
     tomorrow: List<LessonScheduleItem>,
     now: LocalTime
 ): UpcomingLesson? {
-    val active = today.filterNot { it.isCanceled }.sortedBy { parseLessonTime(it.startTime) ?: LocalTime.MAX }
+    val active = today.filter { !it.isCanceled && it.hasUsableInterval() }.sortedBy { parseLessonTime(it.startTime) ?: LocalTime.MAX }
     active.firstOrNull { it.inProgressAt(now) }?.let { return UpcomingLesson("Сейчас идёт", it) }
     active.firstOrNull {
         val start = parseLessonTime(it.startTime)
         start != null && start > now
     }?.let { return UpcomingLesson("Следующий урок", it) }
-    return tomorrow.filterNot { it.isCanceled }
+    return tomorrow.filter { !it.isCanceled && it.hasUsableInterval() }
         .minWithOrNull(compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: LocalTime.MAX }.thenBy { it.lessonNumber })
         ?.let { UpcomingLesson("Первый урок завтра", it) }
 }

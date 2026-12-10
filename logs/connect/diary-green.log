@@ -1,0 +1,11 @@
+test_invalid_payloads_and_no_implicit_sharing (test_diary_share.DiaryShareTest.test_invalid_payloads_and_no_implicit_sharing) ... ok
+test_pending_friend_cannot_read (test_diary_share.DiaryShareTest.test_pending_friend_cannot_read) ... ok
+test_public_profile_does_not_make_diary_public (test_diary_share.DiaryShareTest.test_public_profile_does_not_make_diary_public) ... ok
+test_share_opt_in_and_category_revocation (test_diary_share.DiaryShareTest.test_share_opt_in_and_category_revocation) ... ok
+test_moderation_visibility_and_metadata (test_social_media.MediaTest.test_moderation_visibility_and_metadata) ... ok
+test_public_video_requires_moderation_opt_in_and_public_profile (test_social_media.MediaTest.test_public_video_requires_moderation_opt_in_and_public_profile) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 1.446s
+
+OK

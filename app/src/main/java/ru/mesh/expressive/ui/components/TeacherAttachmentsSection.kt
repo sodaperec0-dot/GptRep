@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,9 +28,14 @@ fun TeacherAttachmentsSection(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val downloadingUrl by viewModel.currentlyDownloadingUrl.collectAsState()
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Файлы от учителя", style = MaterialTheme.typography.titleSmall)
-        files.forEach { file ->
+        MeshFilledTonalButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            Text("Файлы от учителя · ${files.size}", modifier = Modifier.weight(1f))
+            Icon(if (expanded) ReMeshIcons.ExpandLess else ReMeshIcons.ExpandMore,
+                contentDescription = if (expanded) "Свернуть" else "Развернуть")
+        }
+        if (expanded) files.forEach { file ->
             val ext = file.title.substringAfterLast('.', "").lowercase().takeIf { it.length in 2..6 && it.all(Char::isLetterOrDigit) }.orEmpty()
             val link = !file.isFile && ext.isBlank() &&
                 (file.url?.startsWith("https://", true) == true || file.url?.startsWith("http://", true) == true)
@@ -95,7 +101,7 @@ private fun AttachmentTile(
                 CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
             } else {
                 MeshTextButton(onClick = onOpen, enabled = enabled, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(action) }
-                if (onDownload != null) IconButton(onClick = onDownload, modifier = Modifier.size(39.dp)) {
+                if (onDownload != null) IconButton(onClick = onDownload, modifier = Modifier.size(48.dp)) {
                     Icon(ReMeshIcons.Download, "Скачать")
                 }
             }

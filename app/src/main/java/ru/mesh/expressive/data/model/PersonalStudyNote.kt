@@ -9,7 +9,10 @@ internal enum class PersonalNoteKind(val label: String) {
 internal data class PersonalNoteTarget(
     val key: String,
     val subject: String,
-    val subjectId: Long
+    val subjectId: Long,
+    val lessonDate: String? = null,
+    val lessonId: String? = null,
+    val lessonStart: String? = null
 )
 
 internal data class PersonalStudyNote(

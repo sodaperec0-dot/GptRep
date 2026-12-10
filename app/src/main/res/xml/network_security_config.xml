@@ -1,14 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">mos.ru</domain>
+        <domain includeSubdomains="true">gosuslugi.ru</domain>
+        <domain includeSubdomains="false">authedu.mosreg.ru</domain>
+        <domain includeSubdomains="false">myschool.mosreg.ru</domain>
+        <domain includeSubdomains="false">ms-edu.tatar.ru</domain>
+        <domain includeSubdomains="false">school-edu.tatar.ru</domain>
+        <domain includeSubdomains="false">dnevnik.edurb.ru</domain>
+        <domain includeSubdomains="false">myschool.72to.ru</domain>
+        <domain includeSubdomains="false">education.72to.ru</domain>
+        <domain includeSubdomains="false">education.admoblkaluga.ru</domain>
+        <domain includeSubdomains="false">dnevnik.admoblkaluga.ru</domain>
+        <domain includeSubdomains="false">myschool.05edu.ru</domain>
+        <domain includeSubdomains="false">education.05edu.ru</domain>
+        <domain includeSubdomains="false">school.yanao.ru</domain>
+        <domain includeSubdomains="false">dnevnik.edu35.ru</domain>
+        <domain includeSubdomains="false">karelia.minedu.ru</domain>
+        <domain includeSubdomains="false">edu.mso51.ru</domain>
+        <domain includeSubdomains="false">dnevnik.tvobr.ru</domain>
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
             <certificates src="@raw/russian_trusted_root_ca" />
             <certificates src="@raw/russian_trusted_sub_ca" />
             <certificates src="@raw/ministry_of_digital_root" />
             <certificates src="@raw/ministry_of_digital_sub" />
             <certificates src="@raw/ministry_of_digital_sub_2024" />
         </trust-anchors>
-    </base-config>
+    </domain-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">ip6-localhost</domain>
+        <domain includeSubdomains="false">::1</domain>
+    </domain-config>
 </network-security-config>

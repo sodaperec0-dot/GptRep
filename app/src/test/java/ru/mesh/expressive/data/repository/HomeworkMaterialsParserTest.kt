@@ -52,6 +52,7 @@ class HomeworkMaterialsParserTest {
                 lessonId = null,
                 subject = "Алгебра",
                 description = "Решить тест",
+                rawTargetDate = "2026-12-08",
                 hasDigitalTest = false,
                 materialsCount = 0
             )
@@ -62,6 +63,7 @@ class HomeworkMaterialsParserTest {
                 lessonId = 999L,
                 subject = "Алгебра",
                 description = "Решить тест",
+                rawTargetDate = "2026-12-08",
                 hasDigitalTest = true,
                 materialsCount = 2
             )

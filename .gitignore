@@ -19,3 +19,10 @@ promo_*/
 *.keystore
 *.jks
 keystore.properties
+/ios/.gradle/
+/ios/.kotlin/
+/ios/composeApp/build/
+/shared/build/
+/ios/iosApp/ReMesh.xcodeproj/
+*.xcarchive
+*.ipa

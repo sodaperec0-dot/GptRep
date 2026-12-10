@@ -34,7 +34,7 @@ data class MeshThemeTokens(
             }
             val opacity = values["--glass-opacity"]?.let {
                 val n = it.toFloatOrNull()
-                require(n != null && n.isFinite() && n in 0.75f..1f) { "Прозрачность: 0.75–1" }
+                require(n != null && n.isFinite() && n in 0.50f..1f) { "Прозрачность: 0.50–1" }
                 n
             }
             MeshThemeTokens(color("--accent"), color("--background"), color("--surface"), radius, opacity)

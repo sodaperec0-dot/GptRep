@@ -13,7 +13,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import ru.mesh.expressive.shared.chooseFamilyChild
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -154,24 +158,31 @@ internal fun mergeHomeworkLists(
     primaryHwList: List<HomeworkItem>,
     extraHwList: List<HomeworkItem>
 ): List<HomeworkItem> {
-    val merged = linkedMapOf<String, HomeworkItem>()
+    fun identity(item: HomeworkItem) = ru.mesh.expressive.shared.HomeworkIdentity(
+        item.homeworkEntryStudentId, item.lessonId, item.subject, item.description,
+        item.rawTargetDate.ifBlank { item.rawDueDate }
+    )
+    val merged = mutableListOf<HomeworkItem>()
     (primaryHwList + extraHwList).forEach { item ->
-        val key = "${item.subject}_${item.description.trim()}"
-        val existing = merged[key]
-        if (existing == null) {
-            merged[key] = item
+        val matches = merged.indices.filter { index ->
+            ru.mesh.expressive.shared.sameHomework(identity(merged[index]), identity(item))
+        }
+        val index = matches.singleOrNull()
+        if (index == null) {
+            merged.add(item)
         } else {
-            merged[key] = existing.copy(
+            val existing = merged[index]
+            merged[index] = existing.copy(
                 lessonId = existing.lessonId ?: item.lessonId,
                 homeworkEntryStudentId = existing.homeworkEntryStudentId ?: item.homeworkEntryStudentId,
                 hasDigitalTest = existing.hasDigitalTest || item.hasDigitalTest,
                 digitalTestUrl = existing.digitalTestUrl ?: item.digitalTestUrl,
                 materialsCount = maxOf(existing.materialsCount, item.materialsCount),
-                materialRefs = existing.materialRefs?.takeIf { it.isNotEmpty() } ?: item.materialRefs
+                materialRefs = (existing.materialRefs.orEmpty() + item.materialRefs.orEmpty()).distinct()
             )
         }
     }
-    return merged.values.toList()
+    return merged
 }
 
 /**
@@ -532,7 +543,60 @@ object DemoMockDataProvider {
     )
 }
 
+internal data class LinkedChild(val id: Long, val name: String, val className: String)
+
+private class FamilyOperationContext(val gate: FamilyReadGate) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<FamilyOperationContext>
+}
+
 class MeshRepository(val sessionManager: SessionManager) {
+    private val familyGate = FamilyReadGate()
+    private val _linkedChildren = MutableStateFlow<List<LinkedChild>>(emptyList())
+    internal val linkedChildren = _linkedChildren.asStateFlow()
+    @Volatile private var verifiedParentId = 0L
+    private val _verifiedOwnDiary = MutableStateFlow(false)
+    internal val verifiedOwnDiary = _verifiedOwnDiary.asStateFlow()
+
+    // Every existing repository IO operation joins the read gate; nested calls retain their permit.
+    private suspend fun <T> withContext(context: CoroutineContext, block: suspend CoroutineScope.() -> T): T {
+        if (currentCoroutineContext()[FamilyOperationContext]?.gate === familyGate) {
+            return kotlinx.coroutines.withContext(context, block)
+        }
+        if (!familyGate.enterRead()) throw CancellationException("Family profile is switching")
+        try {
+            return kotlinx.coroutines.withContext(context + FamilyOperationContext(familyGate), block)
+        } finally { familyGate.leaveRead() }
+    }
+
+    internal suspend fun switchFamilyChild(id: Long): Boolean {
+        val parent = verifiedParentId
+        if (!sessionManager.isLoggedIn || parent <= 0L || sessionManager.profileId.toLongOrNull() != parent ||
+            id == sessionManager.studentId || _linkedChildren.value.none { it.id == id }) return false
+        if (!familyGate.enterSwitch()) return false
+        try {
+            if (verifiedParentId != parent || sessionManager.profileId.toLongOrNull() != parent || _linkedChildren.value.none { it.id == id }) return false
+            return kotlinx.coroutines.withContext(Dispatchers.IO + FamilyOperationContext(familyGate)) {
+                fetchRemoteDataInternal(true, id, parent)
+                sessionManager.studentId == id && _studentProfile.value.id == id.toString()
+            }
+        } finally { familyGate.leaveSwitch() }
+    }
+
+    private fun clearFamilyCaches() {
+        sessionManager.clearCache()
+        clearToEmpty()
+        _academicClassRanks.value = emptyList()
+        _periodsSchedules.value = emptyList()
+        _corePeriods.value = emptyList()
+        _vacationPeriods.value = emptyList()
+        _upcomingVacation.value = null
+        _cachedSubjectRanksMap.clear()
+        _cachedLessonRanksMap.clear()
+        lessonWorkIdCache.clear()
+        rawAttendanceDto = null
+        realCoinsCount = null
+    }
+
 
     private val _studentProfile = MutableStateFlow(StudentProfile())
     val studentProfile: StateFlow<StudentProfile> = _studentProfile.asStateFlow()
@@ -640,9 +704,6 @@ class MeshRepository(val sessionManager: SessionManager) {
         }
         if (sessionManager.isLoggedIn) {
             loadCachedData()
-            CoroutineScope(Dispatchers.IO).launch {
-                fetchRemoteData()
-            }
         } else {
             loadDemoData()
         }
@@ -765,6 +826,9 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     suspend fun saveAuthToken(token: String) {
+        _linkedChildren.value = emptyList()
+        _verifiedOwnDiary.value = false
+        verifiedParentId = 0L
         sessionManager.clearCache()
         launchUrlCache.clear()
         sessionManager.authToken = token
@@ -842,8 +906,10 @@ class MeshRepository(val sessionManager: SessionManager) {
         return first
     }
 
-    private suspend fun fetchRemoteDataInternal(forceRefresh: Boolean = false) = withContext(Dispatchers.IO) {
+    private suspend fun fetchRemoteDataInternal(forceRefresh: Boolean = false, requestedChildId: Long? = null, expectedParentId: Long? = null): Unit = withContext(Dispatchers.IO) {
+        var requestedVerified = false
         if (ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isGosuslugiProvider) {
+            if (requestedChildId != null) return@withContext
             fetchGosuslugiRemoteDataInternal()
             return@withContext
         }
@@ -896,6 +962,14 @@ class MeshRepository(val sessionManager: SessionManager) {
 
         // 1. Получение профиля (Mobile API / Profile Info)
         try {
+            val profileResp = if (requestedChildId != null) {
+                val parent = expectedParentId ?: return@withContext
+                if (dynamicProfileId != parent) return@withContext
+                val (raw,bearer) = currentRawAndBearer()
+                val mobile = MeshNetworkClient.familyMobileApi.getMobileProfile(token = bearer, profileId = parent, skipUnauthNotify = "1")
+                if (mobile.isSuccessful && mobile.body()?.children?.any { it.id == requestedChildId } == true) mobile
+                else MeshNetworkClient.familyWebApi.getProfile(token = raw, profileId = parent, bearerToken = bearer, skipUnauthNotify = "1")
+            } else {
             fun orderCandidates(items: List<ProfileInfoItemDTO>?): List<ProfileInfoItemDTO> {
                 if (items.isNullOrEmpty()) return emptyList()
                 return items.filter { it.id != 0L }
@@ -1105,12 +1179,30 @@ class MeshRepository(val sessionManager: SessionManager) {
                 } catch (_: Exception) {}
             }
 
-            val profileResp = mobileProfileResp
+            mobileProfileResp
+            }
 
             if (profileResp.isSuccessful && profileResp.body() != null) {
                 val body = profileResp.body()!!
-                val child = body.children.firstOrNull()
                 val prof = body.profile
+                val parent = prof?.id?.takeIf { id -> id > 0 && (sessionManager.collegeRoleId == "2" || body.children.mapNotNull { it.id }.distinct().size > 1) && body.children.any { child -> child.id != null && child.id != id } }
+                val allowed = body.children.filter { (it.id ?: 0L) > 0L && (parent == null || it.id != parent) }.distinctBy { it.id }
+                if (requestedChildId != null && (parent != expectedParentId || allowed.none { it.id == requestedChildId })) return@withContext
+                val selected = chooseFamilyChild(allowed.mapNotNull { it.id }, sessionManager.studentId, requestedChildId)
+                val child = allowed.firstOrNull { it.id == selected }
+                if (requestedChildId != null && child == null) return@withContext
+                _verifiedOwnDiary.value = parent == null && prof?.id != null && (child == null || child.id == prof.id) && sessionManager.collegeRoleId != "2"
+                if (parent != null) {
+                    verifiedParentId = parent
+                    _linkedChildren.value = allowed.filter { it.id != parent }.map { item ->
+                        LinkedChild(item.id!!, listOfNotNull(item.firstName,item.lastName).joinToString(" ").ifBlank { "Ученик" },item.className.orEmpty())
+                    }
+                } else {
+                    verifiedParentId = 0L
+                    _linkedChildren.value = emptyList()
+                }
+                val changedChild = child?.id?.let { sessionManager.studentId > 0L && sessionManager.studentId != it } == true
+                if (changedChild) clearFamilyCaches()
 
                 if (prof?.id != null) {
                     dynamicProfileId = prof.id
@@ -1123,10 +1215,13 @@ class MeshRepository(val sessionManager: SessionManager) {
                     val sId = child.id ?: dynamicStudentId
                     val pId = child.id ?: dynamicProfileId
 
-                    sessionManager.classUid = cUid
-                    sessionManager.classUnitId = cUnitId
-                    sessionManager.studentId = sId
-                    sessionManager.personId = pId
+                    if (parent != null) sessionManager.setFamilyIdentity(parent, sId, pId, cUid, cUnitId)
+                    else {
+                        sessionManager.classUid = cUid
+                        sessionManager.classUnitId = cUnitId
+                        sessionManager.studentId = sId
+                        sessionManager.personId = pId
+                    }
                     if (dynamicProfileId == 0L) dynamicProfileId = pId
                     dynamicStudentId = sId
                     dynamicPersonId = pId
@@ -1134,7 +1229,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                     val profileObj = StudentProfile(
                         id = child.id?.toString() ?: "",
                         personId = child.id ?: 0L,
-                        contingentGuid = child.contingentGuid ?: _studentProfile.value.contingentGuid,
+                        contingentGuid = child.contingentGuid ?: if (changedChild) "" else _studentProfile.value.contingentGuid,
                         classUid = cUid,
                         classUnitId = cUnitId,
                         classLevelId = child.classLevelId ?: 0,
@@ -1143,10 +1238,11 @@ class MeshRepository(val sessionManager: SessionManager) {
                         middleName = child.middleName ?: "",
                         className = child.className ?: "",
                         schoolName = child.school?.shortName ?: child.school?.name ?: "",
-                        gpa = _studentProfile.value.gpa
+                        gpa = if (changedChild) 0.0 else _studentProfile.value.gpa
                     )
                     _studentProfile.value = profileObj
                     sessionManager.cachedProfile = profileObj
+                    requestedVerified = requestedChildId == child.id
                 } else if (prof != null) {
                     val fallbackId = prof.id ?: dynamicProfileId
                     val shouldUpdateCollegeStudent = RegionRegistry.currentRegion.isCollege &&
@@ -1171,6 +1267,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             }
         } catch (_: Exception) {}
 
+        if (requestedChildId != null && !requestedVerified) return@withContext
         val activeGuid = _studentProfile.value.contingentGuid
         val activeClassUid = _studentProfile.value.classUid
 
@@ -1203,12 +1300,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                             else -> "Кабинет"
                         }
 
-                        val teacherObj = ev.teacher ?: ev.author
-                        val teacherFormatted = if (teacherObj != null) {
-                            val f = teacherObj.firstName?.firstOrNull()?.let { "$it." } ?: ""
-                            val m = teacherObj.middleName?.firstOrNull()?.let { "$it." } ?: ""
-                            "${teacherObj.lastName ?: ""} $f$m".trim()
-                        } else "Учитель"
+                        val teacherObj = ev.teacher
+                        val teacherFormatted = teacherObj?.fullName().orEmpty()
 
                         val hwDesc = ev.homework?.descriptions?.filter { it.isNotBlank() }?.joinToString("; ")
                         val firstMark = ev.marks?.firstOrNull()
@@ -1233,7 +1326,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                             startTime = startTime,
                             endTime = endTime,
                             room = roomFormatted,
-                            teacherName = if (teacherFormatted.isNotBlank()) teacherFormatted else "Учитель",
+                            teacherName = teacherFormatted,
+                            teacherSpecialty = teacherObj?.explicitSpecialty(),
                             isOngoing = false,
                             isCanceled = ev.cancelled == true || ev.isMissedLesson == true,
                             isReplacement = ev.isReplacement,
@@ -1683,8 +1777,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                             )
                         }
                         val validMarks = marksList.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
-                        val totalWeight = validMarks.sumOf { it.weight }
-                        val weightedSum = validMarks.sumOf { it.effectiveValue * it.weight }
+                        val totalWeight = validMarks.sumOf { safeGradeWeight(it.weight) }
+                        val weightedSum = validMarks.sumOf { it.effectiveValue * safeGradeWeight(it.weight) }
                         val avg = if (totalWeight > 0.0) weightedSum / totalWeight else 0.0
                         SubjectSummary(
                             subject = subjName,
@@ -2257,11 +2351,7 @@ class MeshRepository(val sessionManager: SessionManager) {
 
     private fun mapLessonDtoList(dtoList: List<LessonScheduleItemResponseDTO>): List<LessonScheduleItem> {
         return dtoList.mapIndexed { index, dto ->
-            val teacherFormatted = if (dto.teacher != null) {
-                val f = dto.teacher.firstName?.firstOrNull()?.let { "$it." } ?: ""
-                val m = dto.teacher.middleName?.firstOrNull()?.let { "$it." } ?: ""
-                "${dto.teacher.lastName ?: ""} $f$m".trim()
-            } else ""
+            val teacherFormatted = dto.teacher?.fullName().orEmpty()
 
             val roomFormatted = when {
                 !dto.roomNumber.isNullOrBlank() -> "Каб. ${dto.roomNumber}"
@@ -2281,7 +2371,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                 startTime = dto.beginTime ?: "",
                 endTime = dto.endTime ?: "",
                 room = roomFormatted,
-                teacherName = if (teacherFormatted.isNotBlank()) teacherFormatted else "Учитель",
+                teacherName = teacherFormatted,
+                teacherSpecialty = dto.teacher?.explicitSpecialty(),
                 isOngoing = false,
                 isCanceled = dto.isMissedLesson == true,
                 mark = markVal,
@@ -2323,6 +2414,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                 endTime = lesson.endTime,
                 room = lesson.room,
                 teacherName = lesson.teacherName,
+                teacherSpecialty = lesson.teacherSpecialty,
                 isCanceled = index == 3,
                 isReplacement = index == 0
             )
@@ -3353,7 +3445,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             if (resp.isSuccessful && resp.body() != null) {
                 val b = resp.body()!!
                 val t = b.teacher
-                val teacherName = "${t?.lastName.orEmpty()} ${t?.firstName.orEmpty()} ${t?.middleName.orEmpty()}".trim()
+                val teacherName = t?.fullName().orEmpty()
                 val roomStr = listOfNotNull(b.roomNumber?.takeIf { it.isNotBlank() }?.let { "Каб. $it" }, b.roomName).joinToString(" • ")
                 val hw = b.lessonHomeworks?.firstOrNull()?.homework
                 val firstMark = b.marks?.firstOrNull()
@@ -3570,7 +3662,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                     startTime = "",
                     endTime = "",
                     room = roomStr,
-                    teacherName = teacherName.ifBlank { "Учитель" },
+                    teacherName = teacherName,
+                    teacherSpecialty = t?.explicitSpecialty(),
                     mark = markVal,
                     rawMark = rawMarkStr,
                     isPoint = isPt,
@@ -4500,12 +4593,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                         else -> "Кабинет"
                     }
 
-                    val teacherObj = ev.teacher ?: ev.author
-                    val teacherFormatted = if (teacherObj != null) {
-                        val f = teacherObj.firstName?.firstOrNull()?.let { "$it." } ?: ""
-                        val m = teacherObj.middleName?.firstOrNull()?.let { "$it." } ?: ""
-                        "${teacherObj.lastName ?: ""} $f$m".trim()
-                    } else "Учитель"
+                    val teacherObj = ev.teacher
+                    val teacherFormatted = teacherObj?.fullName().orEmpty()
 
                     val hwDesc = ev.homework?.descriptions?.filter { it.isNotBlank() }?.joinToString("; ")
                     val firstMark = ev.marks?.firstOrNull()
@@ -4530,7 +4619,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                         startTime = startTime,
                         endTime = endTime,
                         room = roomFormatted,
-                        teacherName = if (teacherFormatted.isNotBlank()) teacherFormatted else "Учитель",
+                        teacherName = teacherFormatted,
+                        teacherSpecialty = teacherObj?.explicitSpecialty(),
                         isOngoing = false,
                         isCanceled = ev.cancelled == true || ev.isMissedLesson == true,
                         isReplacement = ev.isReplacement,
@@ -4673,6 +4763,9 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     fun logout() {
+        _linkedChildren.value = emptyList()
+        _verifiedOwnDiary.value = false
+        verifiedParentId = 0L
         sessionManager.logout()
         _corePeriods.value = emptyList()
         _epguRegions.value = emptyList()

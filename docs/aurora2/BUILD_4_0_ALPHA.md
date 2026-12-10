@@ -1,0 +1,15 @@
+# ReMesh 4.0 Aurora — Alpha, checkpoint 01
+
+Base: `ReMesh-Aurora-3.1.1-development.zip`. Android versionName `4.0.0`, local versionCode 52; shared iOS version derived by `scripts/version.py`. This is an alpha source snapshot, not a stable release. Previous ZIPs and APK unchanged.
+
+## Implemented in source
+- Lesson detail hero uses the common Aurora card component. Dedicated full-width teacher block wraps full names and hides missing fields instead of showing placeholders. Existing photo/video wallpaper and customization settings are unchanged.
+- Calendar initial load and week navigation, mobile lesson DTO, detail response, school datamart and college conversion preserve available teacher name and optional specialty. The event author is no longer assumed to be the teacher. Legacy cached initials remain readable; new full names replace them. Teacher changes do not inherit the previous teacher's specialty.
+- Specialty parsing is defensive and accepts explicit candidate fields (`specialty`, `specialty_name`, `specialization`, `specialization_name` inside teacher; `teacher_specialty`, `teacher_specialty_name` in flat datamart lessons), including a named object, not arbitrary text or the lesson subject. These field names are compatibility hypotheses: no live response with specialty is available in the archive. If the API supplies none, the field is absent. No new endpoint, fake data, or scraping.
+- Compact schedule card has minimum 48 dp touch target. Grade weights use exact numeric superscripts, including fractional/zero/nonstandard weights, in mark plaques, lesson details and schedule; removed redundant badges. Mark plaque chooses color contrast from actual app background.
+
+## Testing
+- RED: both new standalone Kotlin test entrypoints failed to compile without new functions. GREEN: 12 teacher and 10 grade-weight cases pass. All five standalone smoke suites pass (shared, Aurora, homework, teacher, weights). Added Android Gson/JUnit tests and KMP common tests, not executed here.
+- Attempted `bash ./gradlew --no-daemon testDebugUnitTest assembleDebug`; wrapper failed with `java.net.UnknownHostException: services.gradle.org` before compiling. Android SDK not installed here; Xcode unavailable. No new APK or IPA. UI/device/API tests still required. No new VPS or GitHub writes. Signing configuration unchanged.
+- Remaining global redesign and feature backlog: `STATUS.md`, section remaining scope, including native CDZ engine, full college marks, QR login and access pass, iOS diary/auth/WidgetKit, final UI Studio and all-screen visual review. Not marked completed; actual contracts and device tests needed.
+- Next build: use existing authorized GitHub Actions `ReMesh Android test APK` (manual, no stable publish) with this exact source snapshot or local JDK17/Android SDK34; do not uninstall existing signed app just to install a debug build. Existing versionCode on device may exceed local 52; use a compatible increasing CI build code and original key. No stable release without user approval.

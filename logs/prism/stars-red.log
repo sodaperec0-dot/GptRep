@@ -1,0 +1,21 @@
+scripts/prism-smoke.kt:28:29: error: unresolved reference: skyStars
+    val stars = AuroraPrism.skyStars()
+                            ^
+scripts/prism-smoke.kt:30:33: error: unresolved reference: skyStars
+    verify(stars == AuroraPrism.skyStars())
+                                ^
+scripts/prism-smoke.kt:32:26: error: unresolved reference: it
+    verify(stars.count { it.twinkle } in 8..24)
+                         ^
+scripts/prism-smoke.kt:37:37: error: unresolved reference: starOpacity
+            val pulse = AuroraPrism.starOpacity(star,phase)
+                                    ^
+scripts/prism-smoke.kt:39:57: error: unresolved reference: starOpacity
+            if(!star.twinkle) verify(pulse==AuroraPrism.starOpacity(star,0f))
+                                                        ^
+scripts/prism-smoke.kt:41:28: error: unresolved reference: starOpacity
+        verify(AuroraPrism.starOpacity(star,0f)==AuroraPrism.starOpacity(star,1f))
+                           ^
+scripts/prism-smoke.kt:41:62: error: unresolved reference: starOpacity
+        verify(AuroraPrism.starOpacity(star,0f)==AuroraPrism.starOpacity(star,1f))
+                                                             ^

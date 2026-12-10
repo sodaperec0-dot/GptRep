@@ -17,3 +17,7 @@ apk/** linguist-vendored -linguist-detectable linguist-detectable=false
 # Prioritize Kotlin
 *.kt linguist-detectable
 *.kts linguist-detectable
+
+# CI shell scripts must retain Unix line endings.
+/gradlew text eol=lf
+*.sh text eol=lf

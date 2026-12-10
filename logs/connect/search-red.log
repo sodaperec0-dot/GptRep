@@ -1,0 +1,33 @@
+scripts/connect-smoke.kt:1:8: error: unresolved reference: ru
+import ru.mesh.expressive.shared.*
+       ^
+scripts/connect-smoke.kt:5:10: error: unresolved reference: matchesDiaryDate
+    case(matchesDiaryDate("2026-12-09", "2026-12-01", "2026-12-10"))
+         ^
+scripts/connect-smoke.kt:6:11: error: unresolved reference: matchesDiaryDate
+    case(!matchesDiaryDate("2026-12-11", "2026-12-01", "2026-12-10"))
+          ^
+scripts/connect-smoke.kt:7:11: error: unresolved reference: matchesDiaryDate
+    case(!matchesDiaryDate("", "2026-12-01", ""))
+          ^
+scripts/connect-smoke.kt:8:10: error: unresolved reference: matchesDiaryDate
+    case(matchesDiaryDate("", "", ""))
+         ^
+scripts/connect-smoke.kt:9:11: error: unresolved reference: matchesDiaryDate
+    case(!matchesDiaryDate("2026-02-30", "2026-02", ""))
+          ^
+scripts/connect-smoke.kt:10:10: error: unresolved reference: matchesDiaryDate
+    case(matchesDiaryDate("2024-02-29", "2024-02", "2024-02"))
+         ^
+scripts/connect-smoke.kt:11:11: error: unresolved reference: matchesDiaryDate
+    case(!matchesDiaryDate("2025-02-29", "2025-02", ""))
+          ^
+scripts/connect-smoke.kt:12:11: error: unresolved reference: matchesDiaryDate
+    case(!matchesDiaryDate("2026-12-09", "2026-12-10", "2026-12-01"))
+          ^
+scripts/connect-smoke.kt:13:11: error: unresolved reference: matchesDiaryDate
+    case(!matchesDiaryDate("2026-12-09", "bad", ""))
+          ^
+scripts/connect-smoke.kt:14:10: error: unresolved reference: matchesDiaryDate
+    case(matchesDiaryDate("2026-12-31", "", "2026-12"))
+         ^

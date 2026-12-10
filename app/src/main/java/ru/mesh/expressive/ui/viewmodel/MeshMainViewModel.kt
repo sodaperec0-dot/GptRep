@@ -14,6 +14,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+import ru.mesh.expressive.shared.SnowConfiguration
+import ru.mesh.expressive.shared.SnowProfile
+import ru.mesh.expressive.shared.SnowPhysics
+import ru.mesh.expressive.shared.SnowParticleShape
+import ru.mesh.expressive.shared.SnowAppearance
 import ru.mesh.expressive.BuildConfig
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.model.*
@@ -24,7 +29,7 @@ import ru.mesh.expressive.data.repository.AutoCompleteResult
 import ru.mesh.expressive.data.repository.MeshRepository
 
 enum class MainTab {
-    DASHBOARD, SCHEDULE, HOMEWORK, MARKS, EXAMS, GIFTS, RATING, CLASSMATES, ATTENDANCE, MEALS, PORTFOLIO, DIARY_TOOLS, TOMORROW, SETTINGS, AUTH
+    DASHBOARD, SCHEDULE, HOMEWORK, MARKS, EXAMS, GIFTS, RATING, CLASSMATES, ATTENDANCE, MEALS, PORTFOLIO, DIARY_TOOLS, GLOBAL_SEARCH, NOTES, TOMORROW, SETTINGS, AUTH
 }
 
 enum class DashboardDay {
@@ -61,6 +66,40 @@ class MeshMainViewModel(
 
     internal val diaryToolPage = MutableStateFlow(0)
     internal val studyNotesRevision = MutableStateFlow(0)
+    internal val linkedChildren = repository.linkedChildren
+    internal val verifiedOwnDiary = repository.verifiedOwnDiary
+    internal val switchingChild = MutableStateFlow(false)
+    internal val familySwitchError = MutableStateFlow("")
+
+    internal fun switchFamilyChild(id: Long) {
+        if (switchingChild.value || id == sessionManager.studentId) return
+        if (_isRefreshing.value || _isTokenRefreshing.value || _isDownloadingFile.value || _isAttachmentUploading.value || _isUploadingWorkPhoto.value || _isAutoCompleting.value) {
+            familySwitchError.value = "Дождитесь завершения загрузки и повторите переключение."
+            return
+        }
+        switchingChild.value = true
+        familySwitchError.value = ""
+        viewModelScope.launch {
+            try {
+                closeLessonDetails(); closeHomeworkDetails(); closeMarkDetails(); closeMarkCalculator(); closeGiftSend(); closeTestExecution()
+                val ok = repository.switchFamilyChild(id)
+                if (ok) {
+                    tabHistory.clear()
+                    _currentTab.value = MainTab.DASHBOARD
+                    updateCanNavigateBack()
+                    _selectedPrepExamDetail.value = null
+                    _selectedTaskMaterials.value = null
+                    _selectedPortfolioDetail.value = null
+                    _selectedRatingSubjectId.value = null
+                    _downloadedFileNames.value = emptySet()
+                    studyNotesRevision.value++
+                } else familySwitchError.value = "Не удалось подтвердить ребёнка или дневник занят. Повторите попытку."
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { familySwitchError.value = "Не удалось обновить дневник ребёнка." }
+            finally { switchingChild.value = false }
+        }
+    }
+    internal val searchStudioSection = MutableStateFlow<ru.mesh.expressive.ui.screens.StudioSection?>(null)
 
     internal fun openDiaryTools(page: Int) {
         diaryToolPage.value = page
@@ -69,6 +108,15 @@ class MeshMainViewModel(
 
     private val _uiCustomization = MutableStateFlow(ru.mesh.expressive.ui.theme.UiCustomization.decode(sessionManager.uiCustomizationSpec))
     internal val uiCustomization = _uiCustomization.asStateFlow()
+    internal val quickGlassPreview = MutableStateFlow<ru.mesh.expressive.ui.theme.QuickGlassPreview?>(null)
+
+    internal fun commitQuickGlass(preview: ru.mesh.expressive.ui.theme.QuickGlassPreview) {
+        setUiCustomization(preview.options)
+        setGlassOpacity(preview.opacity)
+        setMeshAppearance(if (preview.enabled) "GLASS" else if (preview.classicWhenDisabled) "CLASSIC" else "EXPRESSIVE")
+        quickGlassPreview.value = null
+    }
+
 
     internal fun setUiCustomization(options: ru.mesh.expressive.ui.theme.UiCustomization) {
         sessionManager.uiCustomizationSpec = options.encode()
@@ -81,13 +129,16 @@ class MeshMainViewModel(
     internal fun saveAppearancePreset(name: String) {
         val label = name.trim().take(32)
         if (label.isEmpty()) return
-        val preset = ru.mesh.expressive.ui.theme.AppearancePreset(
-            label, _uiCustomization.value.encode(), meshThemeCss.value,
+        val preset = currentAppearance(label)
+        setAppearancePresets(_appearancePresets.value.filterNot { it.name.equals(label, true) } + preset)
+    }
+
+    internal fun currentAppearance(name: String = "") =
+        ru.mesh.expressive.ui.theme.AppearancePreset(
+            name, _uiCustomization.value.encode(), meshThemeCss.value,
             if (glassUiEnabled.value) "GLASS" else if (classicUiEnabled.value) "CLASSIC" else "EXPRESSIVE",
             themeMode.value, isAmoledDark.value, glassOpacity.value
         )
-        setAppearancePresets(_appearancePresets.value.filterNot { it.name.equals(label, true) } + preset)
-    }
 
     internal fun applyAppearancePreset(preset: ru.mesh.expressive.ui.theme.AppearancePreset) {
         setUiCustomization(ru.mesh.expressive.ui.theme.UiCustomization.decode(preset.spec))
@@ -246,25 +297,26 @@ class MeshMainViewModel(
     private val _isSnowEnabled = MutableStateFlow(sessionManager.isSnowEnabled)
     val isSnowEnabled: StateFlow<Boolean> = _isSnowEnabled.asStateFlow()
 
-    private val _snowMode = MutableStateFlow(sessionManager.snowMode)
+    private val initialSnowConfig = sessionManager.loadSnowConfiguration(SnowProfile.fromKey(sessionManager.snowMode), preserveLegacyShape = true)
+    private val _snowMode = MutableStateFlow(SnowProfile.fromKey(sessionManager.snowMode).key)
     val snowMode: StateFlow<String> = _snowMode.asStateFlow()
 
     private val _snowOverCards = MutableStateFlow(sessionManager.snowOverCards)
     val snowOverCards: StateFlow<Boolean> = _snowOverCards.asStateFlow()
 
-    private val _snowShape = MutableStateFlow(sessionManager.snowShape)
+    private val _snowShape = MutableStateFlow(initialSnowConfig.shape.key)
     val snowShape: StateFlow<String> = _snowShape.asStateFlow()
 
-    private val _snowCustomCount = MutableStateFlow(sessionManager.snowCustomCount)
+    private val _snowCustomCount = MutableStateFlow(initialSnowConfig.count)
     val snowCustomCount: StateFlow<Int> = _snowCustomCount.asStateFlow()
 
-    private val _snowCustomSpeed = MutableStateFlow(sessionManager.snowCustomSpeed)
+    private val _snowCustomSpeed = MutableStateFlow(initialSnowConfig.speed)
     val snowCustomSpeed: StateFlow<Float> = _snowCustomSpeed.asStateFlow()
 
-    private val _snowCustomWind = MutableStateFlow(sessionManager.snowCustomWind)
+    private val _snowCustomWind = MutableStateFlow(initialSnowConfig.wind)
     val snowCustomWind: StateFlow<Float> = _snowCustomWind.asStateFlow()
 
-    private val _snowCustomSize = MutableStateFlow(sessionManager.snowCustomSize)
+    private val _snowCustomSize = MutableStateFlow(initialSnowConfig.scale)
     val snowCustomSize: StateFlow<Float> = _snowCustomSize.asStateFlow()
 
     data class MarksNotifyConfig(
@@ -921,14 +973,40 @@ class MeshMainViewModel(
         _studyPeriodMode.value = mode
     }
 
+    private val _snowAppearance = MutableStateFlow(initialSnowConfig.appearance)
+    val snowAppearance: StateFlow<SnowAppearance> = _snowAppearance.asStateFlow()
+
+    fun setSnowAppearance(style: SnowAppearance, persist: Boolean = true) {
+        _snowAppearance.value = style.normalized()
+        if (persist) persistSnowCustomSettings()
+    }
+
     fun toggleSnowEnabled(enabled: Boolean) {
         sessionManager.isSnowEnabled = enabled
         _isSnowEnabled.value = enabled
     }
 
+    private fun applySnowConfiguration(config: SnowConfiguration) {
+        _snowCustomCount.value = config.count
+        _snowCustomSpeed.value = config.speed
+        _snowCustomWind.value = config.wind
+        _snowCustomSize.value = config.scale
+        _snowShape.value = config.shape.key
+        _snowAppearance.value = config.appearance
+    }
+
+    fun resetSnowMode() {
+        applySnowConfiguration(SnowConfiguration.defaults(SnowProfile.fromKey(_snowMode.value)))
+        persistSnowCustomSettings()
+    }
+
     fun setSnowMode(mode: String) {
-        sessionManager.snowMode = mode
-        _snowMode.value = mode
+        val preset = SnowProfile.fromKey(mode)
+        if (_snowMode.value == preset.key) return
+        persistSnowCustomSettings()
+        applySnowConfiguration(sessionManager.loadSnowConfiguration(preset))
+        _snowMode.value = preset.key
+        persistSnowCustomSettings()
     }
 
     fun toggleSnowOverCards(enabled: Boolean) {
@@ -937,35 +1015,33 @@ class MeshMainViewModel(
     }
 
     fun setSnowShape(shape: String) {
-        sessionManager.snowShape = shape
-        _snowShape.value = shape
+        val normalized = SnowParticleShape.fromKey(shape).key
+        _snowShape.value = normalized
+        persistSnowCustomSettings()
     }
 
     fun setSnowCustomCount(count: Int, persist: Boolean = true) {
-        _snowCustomCount.value = count
-        if (persist) sessionManager.snowCustomCount = count
+        _snowCustomCount.value = SnowPhysics.count(count)
+        if (persist) persistSnowCustomSettings()
     }
 
     fun setSnowCustomSpeed(speed: Float, persist: Boolean = true) {
-        _snowCustomSpeed.value = speed
-        if (persist) sessionManager.snowCustomSpeed = speed
+        _snowCustomSpeed.value = SnowPhysics.speed(speed)
+        if (persist) persistSnowCustomSettings()
     }
 
     fun setSnowCustomWind(wind: Float, persist: Boolean = true) {
-        _snowCustomWind.value = wind
-        if (persist) sessionManager.snowCustomWind = wind
+        _snowCustomWind.value = SnowPhysics.wind(wind)
+        if (persist) persistSnowCustomSettings()
     }
 
     fun setSnowCustomSize(size: Float, persist: Boolean = true) {
-        _snowCustomSize.value = size
-        if (persist) sessionManager.snowCustomSize = size
+        _snowCustomSize.value = SnowPhysics.scale(size)
+        if (persist) persistSnowCustomSettings()
     }
 
     fun persistSnowCustomSettings() {
-        sessionManager.snowCustomCount = _snowCustomCount.value
-        sessionManager.snowCustomSpeed = _snowCustomSpeed.value
-        sessionManager.snowCustomWind = _snowCustomWind.value
-        sessionManager.snowCustomSize = _snowCustomSize.value
+        sessionManager.saveSnowConfiguration(SnowProfile.fromKey(_snowMode.value), SnowConfiguration(_snowCustomCount.value, _snowCustomSpeed.value, _snowCustomWind.value, _snowCustomSize.value, SnowParticleShape.fromKey(_snowShape.value), _snowAppearance.value))
     }
 
     fun unlockReward(id: String) {
@@ -1153,9 +1229,14 @@ class MeshMainViewModel(
                 val detailed = repository.fetchLessonDetails(lessonIdLong)
                 coroutineContext.ensureActive()
                 if (detailed != null && _selectedLessonForDetails.value === lesson) {
+                    val teacher = ru.mesh.expressive.shared.mergeLessonTeacher(
+                        ru.mesh.expressive.shared.LessonTeacher(lesson.teacherName, lesson.teacherSpecialty),
+                        ru.mesh.expressive.shared.LessonTeacher(detailed.teacherName, detailed.teacherSpecialty)
+                    )
                     _selectedLessonForDetails.value = lesson.copy(
                         room = if (detailed.room.isNotBlank()) detailed.room else lesson.room,
-                        teacherName = if (detailed.teacherName.isNotBlank() && detailed.teacherName != "Учитель") detailed.teacherName else lesson.teacherName,
+                        teacherName = teacher.visibleName.orEmpty(),
+                        teacherSpecialty = teacher.visibleSpecialty,
                         homework = detailed.homework ?: lesson.homework,
                         topic = detailed.topic ?: lesson.topic,
                         mark = detailed.mark ?: lesson.mark,

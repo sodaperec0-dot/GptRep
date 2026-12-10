@@ -1115,12 +1115,9 @@ object MeshNetworkClient {
         val request = chain.request()
         val response = chain.proceed(request)
         if (!response.isSuccessful && response.code !in 300..399) {
-            val snippet = try {
-                response.peekBody(512).string().replace("\n", " ")
-            } catch (_: Exception) { "" }
             ru.mesh.expressive.util.RegionDiagnosticsLog.log(
                 "MESH_HTTP",
-                "${request.method} ${request.url.encodedPath} -> ${response.code} $snippet"
+                "${request.method} ${request.url.encodedPath} -> ${response.code}"
             )
         }
         if (response.code == 401 && request.tag(SkipUnauthNotifyTag::class.java) == null) {

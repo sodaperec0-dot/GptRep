@@ -13,7 +13,7 @@ class Quotas(unittest.TestCase):
     def status(self): return service.handle(self.req('GET'))[1]
     def reply(self,model,usage={'prompt_tokens':200,'completion_tokens':100}):
         r=io.BytesIO(json.dumps({'choices':[{'message':{'content':'Ответ'}}],'usage':usage}).encode())
-        with patch('service.urllib.request.urlopen',return_value=r) as url:
+        with patch('service.open_provider',return_value=r) as url:
             code,data=service.handle(self.req(data={'question':'Привет','model':model}));self.assertEqual(code,200);self.assertEqual(json.loads(url.call_args.args[0].data)['model'],model);return data['quota']
     def test_balance(self):
         self.issue();self.assertEqual(self.status()['daily_remaining'],28000);self.assertEqual(self.status()['daily_remaining'],28000)
@@ -29,7 +29,7 @@ class Quotas(unittest.TestCase):
         self.issue();results=list(ThreadPoolExecutor(12).map(lambda _:service.reserve(self.token,'deepseek-v4-pro',40000)[0],range(20)));self.assertEqual(results.count(200),2);self.assertEqual(self.status()['daily_remaining'],8000)
     def test_timeout_keeps_reservation(self):
         self.issue();
-        with patch('service.urllib.request.urlopen',side_effect=OSError): self.assertEqual(service.handle(self.req())[0],502)
+        with patch('service.open_provider',side_effect=OSError): self.assertEqual(service.handle(self.req())[0],502)
         self.assertLess(self.status()['daily_remaining'],28000)
     def test_missing_usage_keeps_reservation(self):
         self.issue();self.assertLess(self.reply('deepseek-v4-pro',None)['daily_remaining'],27000)
@@ -55,6 +55,6 @@ class Quotas(unittest.TestCase):
             with service.closing(service.database()) as db: self.assertEqual(db.execute('SELECT total_units FROM passes').fetchone()[0],2*32832)
     def test_history_included(self):
         self.issue();r=io.BytesIO(json.dumps({'choices':[{'message':{'content':'Ответ'}}],'usage':{'prompt_tokens':300,'completion_tokens':50}}).encode())
-        with patch('service.urllib.request.urlopen',return_value=r) as url:
+        with patch('service.open_provider',return_value=r) as url:
             code,data=service.handle(self.req(data={'question':'Продолжи','model':'deepseek-flash','history':[{'role':'user','content':'Вопрос'},{'role':'assistant','content':'Ответ'}]}));self.assertEqual(code,200);self.assertEqual(data['quota']['daily_remaining'],27875);self.assertEqual(json.loads(url.call_args.args[0].data)['messages'][-2]['content'],'Ответ')
 if __name__=='__main__':unittest.main()

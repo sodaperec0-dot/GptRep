@@ -8,13 +8,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import ru.mesh.expressive.shared.ReMeshCredential
 import java.util.concurrent.TimeUnit
-
-internal data class VipMember(val id: String, val role: String, val plan: String, val expires: Long, val dailyLimit: Int, val unit: String = "messages", val dailyRemaining: Int = 0, val periodLimit: Int = 0, val periodRemaining: Int = 0, val bonusTokens: Int = 0, val resetAt: Long = 0, val banned: Boolean = false) {
-    val canAdminister get() = !banned && (role == "owner" || role == "admin")
-    val displayRole get() = when (role) { "owner" -> "Владелец"; "admin" -> "Администратор"; else -> "Участник" }
-    val displayPlan get() = when (plan) { "pro" -> "Про"; "ultra" -> "Ультра"; "beta" -> "Бета"; else -> "Без подписки" }
-}
 
 internal data class VipUsageDay(val date: String, val tokens: Long?)
 internal data class VipOverview(val accounts: Int, val subscriptions: Int, val pending: Int, val days: List<VipUsageDay>)
@@ -22,16 +17,25 @@ internal data class VipTicket(val id: Long, val memberId: String, val message: S
 internal data class VipAudit(val actor: String, val target: String, val action: String, val at: Long)
 
 internal object VipAccounts {
-    const val ORIGIN = "https://diktan.ru"
+    const val ORIGIN = ReMeshCredential.ORIGIN
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).callTimeout(15, TimeUnit.SECONDS).build()
+
 
     private fun token(invite: String): String {
         val url = invite.toHttpUrlOrNull()
         require(url != null && url.isHttps && url.host == "diktan.ru" && url.port == 443 &&
             url.encodedPath == "/" && url.query == null && url.username.isEmpty() && url.password.isEmpty() &&
-            url.fragment.orEmpty().matches(Regex("[A-Za-z0-9_-]{43}"))) { "Нужно приглашение ReMesh с diktan.ru" }
+            ReMeshCredential.isValid(url.fragment.orEmpty())) { "Нужно приглашение ReMesh с diktan.ru" }
         return url.fragment!!
+    }
+
+    fun recoveryCode(invite: String): String = token(invite)
+
+    fun inviteFromRecovery(input: String): String {
+        val code = input.trim()
+        require(code.isNotEmpty()) { "Введи код восстановления." }
+        return ReMeshCredential.invite(if (ReMeshCredential.isValid(code)) code else token(code))
     }
 
     private suspend fun call(path: String, invite: String? = null, data: JSONObject = JSONObject()): JSONObject = withContext(Dispatchers.IO) {

@@ -14,7 +14,7 @@ class AgentTests(unittest.TestCase):
         message={'content':content}
         if calls is not None:message['tool_calls']=calls
         response={'choices':[{'message':message}], 'usage':{'prompt_tokens':300,'completion_tokens':50}}
-        with patch('service.urllib.request.urlopen',return_value=io.BytesIO(json.dumps(response).encode())) as url:
+        with patch('service.open_provider',return_value=io.BytesIO(json.dumps(response).encode())) as url:
             code,data=service.handle(self.q.req(data=request))
             payload=json.loads(url.call_args.args[0].data) if url.called else None
             return code,data,payload

@@ -6,6 +6,10 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import ru.mesh.expressive.ui.screens.ReMeshSocialScreen
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -14,6 +18,11 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import ru.mesh.expressive.ui.components.reMeshPress
+import ru.mesh.expressive.shared.AuroraMotion
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
@@ -31,6 +40,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.luminance
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.border
 import androidx.compose.ui.Alignment
@@ -56,7 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.viewModels
 import kotlinx.coroutines.launch
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.repository.MeshRepository
@@ -78,6 +90,10 @@ import ru.mesh.expressive.ui.viewmodel.MarksViewMode
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
 class MainActivity : ComponentActivity() {
+    private val sessionManager get() = (application as MeshApplication).sessionManager
+    private val mainViewModel by viewModels<MeshMainViewModel> {
+        MeshMainViewModel.Factory(MeshRepository(sessionManager), sessionManager)
+    }
     private var viewModelRef: MeshMainViewModel? = null
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -90,7 +106,7 @@ class MainActivity : ComponentActivity() {
         val vm = viewModelRef ?: return
         if (intent?.getBooleanExtra("mesh_open_study_notes", false) == true) {
             intent.removeExtra("mesh_open_study_notes")
-            vm.openDiaryTools(2)
+            vm.selectTab(MainTab.NOTES)
         }
         if (intent?.getBooleanExtra("mesh_open_tomorrow", false) == true) {
             intent.removeExtra("mesh_open_tomorrow")
@@ -103,7 +119,7 @@ class MainActivity : ComponentActivity() {
             vm.selectTab(MainTab.SETTINGS)
         }
         val uri = intent?.data ?: return
-        if (uri.scheme == "dnevnik-mes" || uri.scheme == "dnevnik-myschool" || uri.scheme == "diary-po" || uri.scheme == "gosuslugi-school") {
+        if (ru.mesh.expressive.data.remote.authCallback(uri) != null) {
             intent.data = null
             vm.handleAuthDeepLink(uri)
         }
@@ -112,38 +128,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val sessionManager = SessionManager(applicationContext)
-        val repository = MeshRepository(sessionManager)
-
-        val imageLoader = coil.ImageLoader.Builder(this)
-            .components {
-                if (android.os.Build.VERSION.SDK_INT >= 28) {
-                    add(coil.decode.ImageDecoderDecoder.Factory())
-                } else {
-                    add(coil.decode.GifDecoder.Factory())
-                }
-            }
-            .memoryCache {
-                coil.memory.MemoryCache.Builder(this)
-                    .maxSizePercent(0.35)
-                    .build()
-            }
-            .diskCache {
-                coil.disk.DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(100L * 1024 * 1024)
-                    .build()
-            }
-            .respectCacheHeaders(false)
-            .crossfade(false)
-            .build()
-        coil.Coil.setImageLoader(imageLoader)
-
         setContent {
             var isMonetEnabled by remember { mutableStateOf(sessionManager.isMonetEnabled) }
-            val mainViewModel: MeshMainViewModel = viewModel(
-                factory = MeshMainViewModel.Factory(repository, sessionManager)
-            )
             viewModelRef = mainViewModel
             LaunchedEffect(Unit) {
                 handleDeepLink(intent)
@@ -165,7 +151,9 @@ class MainActivity : ComponentActivity() {
             val enableSpringPhysics by mainViewModel.enableSpringPhysics.collectAsState()
             val hapticFeedbackEnabled by mainViewModel.hapticFeedbackEnabled.collectAsState()
 
-            val customization by mainViewModel.uiCustomization.collectAsState()
+            val savedCustomization by mainViewModel.uiCustomization.collectAsState()
+            val quickPreview by mainViewModel.quickGlassPreview.collectAsState()
+            val customization = quickPreview?.options ?: savedCustomization
             val hasLaunchDestination = remember {
                 intent?.getBooleanExtra("mesh_open_tomorrow", false) == true ||
                     intent?.getBooleanExtra("mesh_open_study_notes", false) == true
@@ -179,13 +167,23 @@ class MainActivity : ComponentActivity() {
                     darkTheme = useDarkTheme,
                     dynamicColor = isMonetEnabled,
                     amoledDark = isAmoledDark,
-                    classicStyle = classicUiEnabled,
-                    preferredGlassOpacity = glassOpacity,
-                    glassStyle = glassUiEnabled && !(isAmoledDark && useDarkTheme),
+                    classicStyle = quickPreview?.let { it.enabled || it.classicWhenDisabled } ?: classicUiEnabled,
+                    preferredGlassOpacity = quickPreview?.opacity ?: glassOpacity,
+                    glassStyle = (quickPreview?.enabled ?: glassUiEnabled) && !(isAmoledDark && useDarkTheme),
                     customCss = meshThemeCss
                 ) {
+                    val lightBars = MaterialTheme.colorScheme.background.luminance() >= .1791288f
+                    SideEffect {
+                        WindowCompat.getInsetsController(window, window.decorView).apply {
+                            isAppearanceLightStatusBars = lightBars
+                            isAppearanceLightNavigationBars = lightBars
+                        }
+                    }
+                    val focusMode = customization[UiOption.FOCUS_MODE] == 1
+                    val fluidAllowed = ru.mesh.expressive.ui.components.glassAnimationAllowed() && !focusMode
                     CompositionLocalProvider(
-                        ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides enableSpringPhysics,
+                        ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed provides fluidAllowed,
+                        ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides (enableSpringPhysics && !focusMode),
                         ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled
                     ) {
                         Surface(
@@ -218,18 +216,56 @@ fun MeshMainApp(
     useSavedStartTab: Boolean = true
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
+    var socialOpen by remember { mutableStateOf(false) }
+    var familyPicker by remember { mutableStateOf(false) }
+    val linkedChildren by viewModel.linkedChildren.collectAsState()
+    val switchingChild by viewModel.switchingChild.collectAsState()
+    val familyError by viewModel.familySwitchError.collectAsState()
+    val familyContext = LocalContext.current
+    LaunchedEffect(familyError) {
+        if (familyError.isNotBlank()) {
+            android.widget.Toast.makeText(familyContext, familyError, android.widget.Toast.LENGTH_LONG).show()
+            viewModel.familySwitchError.value = ""
+        }
+    }
+    if (switchingChild) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator()
+                Text("Переключаем дневник…")
+            }
+        }
+        return
+    }
+    if (familyPicker) AlertDialog(onDismissRequest = { familyPicker = false }, title = { Text("Дети в МЭШ") }, text = {
+        Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+            Text("Только дети, связанные с родительским аккаунтом МЭШ. Новую связь можно добавить в МЭШ.")
+            linkedChildren.forEach { child ->
+                val selected = child.id == viewModel.sessionManager.studentId
+                TextButton(onClick = { familyPicker = false; if (!selected) viewModel.switchFamilyChild(child.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) { Text(child.name); if (child.className.isNotBlank()) Text(child.className, style = MaterialTheme.typography.bodySmall) }
+                    if (selected) Icon(ReMeshIcons.CheckCircle, "Текущий ребёнок")
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = { familyPicker = false }) { Text("Закрыть") } })
+    if (socialOpen) ReMeshSocialScreen(viewModel.sessionManager, BuildConfig.DEBUG && !viewModel.isLoggedIn, viewModel = viewModel) {
+        socialOpen = false
+    }
     val marksMode by viewModel.marksViewMode.collectAsState()
     val isGiftSendActive by viewModel.isGiftSendActive.collectAsState()
     val calculatorSubject by viewModel.calculatorSubject.collectAsState()
     val isCalculatorActive = calculatorSubject != null
     val hasModalScreen = isCalculatorActive || isGiftSendActive
+    val lessonDetail by viewModel.selectedLessonForDetails.collectAsState()
+    val homeworkDetail by viewModel.selectedHomeworkForDetails.collectAsState()
+    val detailOpen = lessonDetail != null || homeworkDetail != null
     val showOnboardingGuide by viewModel.showOnboardingGuide.collectAsState()
     val isTokenRefreshing by viewModel.isTokenRefreshing.collectAsState()
     val isTokenRefreshOverlayDismissed by viewModel.isTokenRefreshOverlayDismissed.collectAsState()
     val showReAuthDialog by viewModel.showReAuthDialog.collectAsState()
     val isAutoUpdatesAndCounterEnabled by viewModel.isAutoUpdatesAndCounterEnabled.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
-    val autoDownloadUpdates by viewModel.autoDownloadUpdates.collectAsState()
     val updateLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     LaunchedEffect(updateLifecycleOwner, isAutoUpdatesAndCounterEnabled) {
         if (isAutoUpdatesAndCounterEnabled) {
@@ -269,6 +305,41 @@ fun MeshMainApp(
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
+    val globalOptions = LocalUiCustomization.current
+    val menuOptions by viewModel.uiCustomization.collectAsState()
+    val menuStyle = menuOptions[UiOption.MENU_APPEARANCE]
+    var showAuroraMenu by remember { mutableStateOf(false) }
+    var mainMenuSpec by remember { mutableStateOf(viewModel.sessionManager.mainMenuSpec) }
+    var quickAppearance by remember { mutableStateOf(false) }
+    var showMenuActions by remember { mutableStateOf(false) }
+    var showRadial by remember { mutableStateOf(false) }
+    var aboutOpen by remember { mutableStateOf(false) }
+    var studioSection by remember { mutableStateOf<StudioSection?>(null) }
+    val searchStudio by viewModel.searchStudioSection.collectAsState()
+    LaunchedEffect(searchStudio) {
+        searchStudio?.let { studioSection = it; viewModel.searchStudioSection.value = null }
+    }
+    fun openMainMenu() {
+        if (viewModel.uiCustomization.value[UiOption.MENU_APPEARANCE] == 0) coroutineScope.launch { drawerState.open() }
+        else showAuroraMenu = true
+    }
+    LaunchedEffect(menuStyle) { if (menuStyle != 0) drawerState.close() }
+    if (aboutOpen) AuroraAboutPanel { aboutOpen = false }
+    if (quickAppearance) AuroraQuickAppearance(viewModel, {
+        quickAppearance = false
+        studioSection = it
+    }) { quickAppearance = false }
+    studioSection?.let { section ->
+        AuroraUiStudio(viewModel, isMonetEnabled, onToggleMonet, section) { studioSection = null }
+    }
+
+    if (showRadial) ru.mesh.expressive.ui.components.RadialActionsDialog(listOf(
+        ru.mesh.expressive.ui.components.RadialAction("Главная", ReMeshIcons.Home) { studioSection = StudioSection.Home },
+        ru.mesh.expressive.ui.components.RadialAction("Стекло", ReMeshIcons.Palette) { quickAppearance = true },
+        ru.mesh.expressive.ui.components.RadialAction("Навигация", ReMeshIcons.Menu) { studioSection = StudioSection.Navigation },
+        ru.mesh.expressive.ui.components.RadialAction("Движение", ReMeshIcons.TouchApp) { studioSection = StudioSection.Motion }
+    ), close = { showRadial = false }, more = { showMenuActions = true })
+
     val canNavigateBack by viewModel.canNavigateBack.collectAsState()
     val previousTab by viewModel.previousTab.collectAsState()
     val predictiveBackAnim = remember { Animatable(0f) }
@@ -357,6 +428,8 @@ fun MeshMainApp(
         }
     }
     val profile by viewModel.studentProfile.collectAsState()
+    // Keep scroll position across pager eviction, but discard old profile's saved state on sign-out/switch.
+    val dockStateHolder = key(profile.id, currentTab == MainTab.AUTH) { rememberSaveableStateHolder() }
     val reminderContext = LocalContext.current.applicationContext
     val widgetSchedule by viewModel.weekSchedule.collectAsState()
     val widgetOptions by viewModel.uiCustomization.collectAsState()
@@ -420,7 +493,9 @@ fun MeshMainApp(
         shortcuts + listOf(
             DrawerEntry(MainTab.MEALS, "Питание «Москвёнок»", ReMeshIcons.Restaurant),
             DrawerEntry(MainTab.ATTENDANCE, "Посещаемость и ЕМИАС", ReMeshIcons.CheckCircle),
-            DrawerEntry(MainTab.CLASSMATES, "Мой класс", ReMeshIcons.Groups)
+            DrawerEntry(MainTab.CLASSMATES, "Мой класс", ReMeshIcons.Groups),
+            DrawerEntry(MainTab.NOTES, "Заметки", ReMeshIcons.EditNote),
+            DrawerEntry(MainTab.GLOBAL_SEARCH, "Глобальный поиск", ReMeshIcons.Search)
         )
     }
 
@@ -441,6 +516,23 @@ fun MeshMainApp(
 
     val allScrubEntries = remember(schoolServices, achievementServices, systemServices) {
         schoolServices + achievementServices + systemServices
+    }
+
+    if (showAuroraMenu) {
+        val items = remember(allScrubEntries, dockTabs) {
+            (dockTabs.map { AuroraMenuEntry(it, dockLabels.getValue(it), dockIcon(it)) } +
+                schoolServices.map { AuroraMenuEntry(it.tab, it.label, it.icon, "Образование") } +
+                achievementServices.map { AuroraMenuEntry(it.tab, it.label, it.icon, "Достижения") } +
+                systemServices.map { AuroraMenuEntry(it.tab, it.label, it.icon, "Система") }).distinctBy { it.tab }
+        }
+        AuroraNavigationMenu(items, currentTab, menuStyle == 2, mainMenuSpec, {
+            mainMenuSpec = it
+            viewModel.sessionManager.mainMenuSpec = it
+        }, { showAuroraMenu = false }, profileName = listOf(profile.firstName, profile.lastName).filter(String::isNotBlank).joinToString(" "),
+            profileDetail = profile.className, onQuickAppearance = { showAuroraMenu = false; quickAppearance = true }) {
+            viewModel.selectTab(it)
+            showAuroraMenu = false
+        }
     }
 
     var isScrubbing by remember { mutableStateOf(false) }
@@ -593,7 +685,7 @@ fun MeshMainApp(
         Box(modifier = baseLayerModifier) {
         ModalNavigationDrawer(
             drawerState = drawerState,
-            gesturesEnabled = !isScrubbing,
+            gesturesEnabled = !isScrubbing && menuStyle == 0,
             scrimColor = if (isScrubbing) Color.Transparent else DrawerDefaults.scrimColor,
             drawerContent = {
                 ModalDrawerSheet(
@@ -839,7 +931,9 @@ fun MeshMainApp(
                 }
             }
         ) {
-        val isSnowEnabled by viewModel.isSnowEnabled.collectAsState()
+        val snowEnabled by viewModel.isSnowEnabled.collectAsState()
+        val isSnowEnabled = snowEnabled
+        val snowAppearance by viewModel.snowAppearance.collectAsState()
         val snowModeKey by viewModel.snowMode.collectAsState()
         val snowOverCards by viewModel.snowOverCards.collectAsState()
         val snowShapeKey by viewModel.snowShape.collectAsState()
@@ -850,27 +944,31 @@ fun MeshMainApp(
         val snowMode = remember(snowModeKey) { ru.mesh.expressive.ui.components.SnowMode.fromKey(snowModeKey) }
         val snowShape = remember(snowShapeKey) { ru.mesh.expressive.ui.components.SnowShape.fromKey(snowShapeKey) }
 
+        val backdropOptions = LocalUiCustomization.current
+        val backdropGlass = LocalMeshGlass.current
+        val wallpaper = ru.mesh.expressive.ui.screens.AuroraWallpaperStore.read(LocalContext.current, "app")
+        val backdropMotion = !detailOpen && wallpaper.name.isBlank() && wallpaper.preset.isBlank() && backdropGlass && backdropOptions[UiOption.GLASS_MOTION] != 2 && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current && android.animation.ValueAnimator.areAnimatorsEnabled()
+        Box(Modifier.fillMaxSize().blur(if (aboutOpen) 12.dp else 0.dp)) {
+            if (backdropGlass && currentTab != MainTab.AUTH) {
+                Box(Modifier.matchParentSize().blur(if (backdropMotion) 0.dp else backdropOptions.glassBlur.dp).meshGlassBackdrop(backdropMotion, backdropOptions.glassSpeed, backdropOptions.glassStrength))
+            }
+            if (currentTab != MainTab.AUTH) {
+                ru.mesh.expressive.ui.screens.AuroraWallpaper(
+                    wallpaper,
+                    Modifier.matchParentSize(), focused = !socialOpen && !drawerState.isOpen && !showAuroraMenu && !aboutOpen && !showRadial && studioSection == null && !hasModalScreen && !detailOpen, additionalBlur = if (backdropGlass) backdropOptions.glassBlur else 0
+                )
+            }
         Scaffold(
             topBar = {
                 if (currentTab != MainTab.AUTH) {
+                    Column {
                     Surface(
                         shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) globalOptions.glassAlpha(UiOption.GLASS_TOP, LocalMeshGlassOpacity.current) else 1f),
                         shadowElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            if (isSnowEnabled && (snowMode == ru.mesh.expressive.ui.components.SnowMode.HEADER || !snowOverCards)) {
-                                ru.mesh.expressive.ui.components.SnowfallOverlay(
-                                    mode = snowMode,
-                                    shape = snowShape,
-                                    customCount = snowCustomCount,
-                                    customSpeed = snowCustomSpeed,
-                                    customWind = snowCustomWind,
-                                    customSizeScale = snowCustomSize,
-                                    modifier = Modifier.matchParentSize()
-                                )
-                            }
                             TopAppBar(
                             title = {
                                 Text(
@@ -888,22 +986,50 @@ fun MeshMainApp(
                                         MainTab.MEALS -> "Москвёнок"
                                         MainTab.TOMORROW -> "Завтра"
                                         MainTab.DIARY_TOOLS -> "Инструменты"
+                                        MainTab.NOTES -> "Заметки"
+                                        MainTab.GLOBAL_SEARCH -> "Глобальный поиск"
                                         MainTab.SETTINGS -> "Настройки"
                                         MainTab.AUTH -> "Авторизация"
                                     },
                                     fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleLarge
+                                    style = MaterialTheme.typography.titleLarge,
+                                    modifier = Modifier.pointerInput(menuStyle) {
+                                        var drag = 0f
+                                        detectVerticalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
+                                            if (AuroraMotion.opensMenu(drag / this.density)) {
+                                                if (menuStyle == 0) coroutineScope.launch { drawerState.open() } else showAuroraMenu = true
+                                            }
+                                        }) { change, amount -> drag += amount; change.consume() }
+                                    }
                                 )
                             },
                             navigationIcon = {
-                                IconButton(
-                                    onClick = { coroutineScope.launch { drawerState.open() } },
-                                    modifier = Modifier.onGloballyPositioned { menuTargetRect = it.boundsInRoot() }
-                                ) {
-                                    Icon(ReMeshIcons.Menu, contentDescription = "Меню")
+                                Box {
+                                    Box(Modifier.size(48.dp).clip(CircleShape)
+                                        .onGloballyPositioned { menuTargetRect = it.boundsInRoot() }
+                                        .combinedClickable(role = Role.Button, onClickLabel = "Открыть меню", onLongClickLabel = "Настроить меню",
+                                            onClick = ::openMainMenu, onLongClick = { if (menuOptions[UiOption.RADIAL_ACTIONS] == 0) showRadial = true else showMenuActions = true }),
+                                        contentAlignment = Alignment.Center) {
+                                        Icon(ReMeshIcons.Menu, contentDescription = "Меню")
+                                    }
+                                    DropdownMenu(expanded = showMenuActions, onDismissRequest = { showMenuActions = false }) {
+                                        DropdownMenuItem(text = { Text("Редактор главной") }, leadingIcon = { Icon(ReMeshIcons.Home, null) }, onClick = { showMenuActions = false; studioSection = StudioSection.Home })
+                                        DropdownMenuItem(text = { Text("Стекло и размытие") }, leadingIcon = { Icon(ReMeshIcons.Palette, null) }, onClick = { showMenuActions = false; quickAppearance = true })
+                                        DropdownMenuItem(text = { Text("Настройки навигации") }, leadingIcon = { Icon(ReMeshIcons.Menu, null) }, onClick = { showMenuActions = false; studioSection = StudioSection.Navigation })
+                                        DropdownMenuItem(text = { Text("О ReMesh") }, leadingIcon = { Icon(ReMeshIcons.Info, null) }, onClick = { showMenuActions = false; aboutOpen = true })
+                                        HorizontalDivider()
+                                        listOf("Боковое меню", "Меню сверху", "Компактное меню").forEachIndexed { index, label ->
+                                            DropdownMenuItem(text = { Text(label) }, trailingIcon = { if (index == menuStyle) Icon(ReMeshIcons.Check, "Выбрано") }, onClick = {
+                                                viewModel.setUiCustomization(viewModel.uiCustomization.value.update(UiOption.MENU_APPEARANCE, index)); showMenuActions = false
+                                            })
+                                        }
+                                    }
                                 }
                             },
                             actions = {
+                                if (currentTab == MainTab.DASHBOARD) {
+                                    IconButton({ quickAppearance = true }) { Icon(ReMeshIcons.Palette, "Быстрое оформление") }
+                                }
                                 val isOffline by viewModel.isOffline.collectAsState()
                                 if (isOffline) {
                                     Surface(
@@ -931,14 +1057,33 @@ fun MeshMainApp(
                                     }
                                 }
 
-                                if (currentTab != MainTab.DIARY_TOOLS) {
-                                    IconButton(onClick = { viewModel.openDiaryTools(0) }) {
+                                if (currentTab != MainTab.GLOBAL_SEARCH) {
+                                    IconButton(onClick = { viewModel.selectTab(MainTab.GLOBAL_SEARCH) }) {
                                         Icon(ReMeshIcons.Search, contentDescription = "Поиск и учебные инструменты")
                                     }
                                 }
-                                IconButton(
-                                    onClick = { viewModel.selectTab(MainTab.SETTINGS) },
-                                    modifier = Modifier.onGloballyPositioned { profileTargetRect = it.boundsInRoot() }
+                                Box(
+                                    modifier = Modifier.size(48.dp).onGloballyPositioned { profileTargetRect = it.boundsInRoot() }
+                                        .then(if (linkedChildren.size > 1) Modifier.pointerInput(linkedChildren, profile.id) {
+                                            var dx = 0f
+                                            val threshold = 38.dp.toPx()
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { dx = 0f },
+                                                onDragEnd = {
+                                                    val direction = if (dx <= -threshold) 1 else if (dx >= threshold) -1 else 0
+                                                    val next = ru.mesh.expressive.shared.nextFamilyChild(linkedChildren.map { it.id }, viewModel.sessionManager.studentId, direction)
+                                                    if (next != null) viewModel.switchFamilyChild(next) else familyPicker = true
+                                                },
+                                                onDragCancel = { dx = 0f },
+                                                onDrag = { change, amount -> change.consume(); dx += amount.x }
+                                            )
+                                        } else Modifier)
+                                        .clickable(role = Role.Button, onClickLabel = "Мой профиль") { socialOpen = true }
+                                        .semantics {
+                                            contentDescription = "Мой профиль"
+                                            if (linkedChildren.isNotEmpty()) customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Выбрать ребёнка") { familyPicker = true; true })
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -977,23 +1122,36 @@ fun MeshMainApp(
                                 containerColor = Color.Transparent
                             )
                         )
+                            if (isSnowEnabled && (snowMode == ru.mesh.expressive.ui.components.SnowMode.HEADER || !snowOverCards)) {
+                                ru.mesh.expressive.ui.components.SnowfallOverlay(
+                                    mode = snowMode,
+                                    shape = snowShape,
+                                    customCount = snowCustomCount,
+                                    customSpeed = snowCustomSpeed,
+                                    customWind = snowCustomWind,
+                                    customSizeScale = snowCustomSize,
+                                    appearance = snowAppearance,
+                                    headerLayer = true,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                            }
                         }
+                    }
+                    if (globalOptions[UiOption.AURORA_ISLAND] == 0 && !hasModalScreen && !socialOpen && !showAuroraMenu && !drawerState.isOpen) {
+                        ru.mesh.expressive.ui.components.AuroraIsland(viewModel, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                    }
                     }
                 }
             },
-            containerColor = MaterialTheme.colorScheme.background
+            containerColor = if (currentTab != MainTab.AUTH) Color.Transparent else MaterialTheme.colorScheme.background
         ) { paddingValues ->
             val topPad = if (currentTab == MainTab.AUTH) 0.dp else paddingValues.calculateTopPadding()
             val uiOptions = LocalUiCustomization.current
             val glass = LocalMeshGlass.current
             val glassMotion = glass && uiOptions[UiOption.GLASS_MOTION] != 2 && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current &&
                 android.animation.ValueAnimator.areAnimatorsEnabled()
-            val glassBackdrop = if (glass && currentTab != MainTab.AUTH) Modifier.meshGlassBackdrop(glassMotion, uiOptions.glassSpeed, uiOptions.glassStrength) else Modifier
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = topPad)
-                    .then(glassBackdrop)
+                modifier = Modifier.fillMaxSize().padding(top = topPad)
             ) {
                 if (isSnowEnabled && !snowOverCards && snowMode != ru.mesh.expressive.ui.components.SnowMode.HEADER && currentTab != MainTab.AUTH) {
                     ru.mesh.expressive.ui.components.SnowfallOverlay(
@@ -1003,6 +1161,7 @@ fun MeshMainApp(
                         customSpeed = snowCustomSpeed,
                         customWind = snowCustomWind,
                         customSizeScale = snowCustomSize,
+                        appearance = snowAppearance,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1032,7 +1191,10 @@ fun MeshMainApp(
                             key = { dockTabs[it].name },
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
-                            TabScreenContent(dockTabs[page], viewModel, isMonetEnabled, onToggleMonet)
+                            val pageTab = dockTabs[page]
+                            dockStateHolder.SaveableStateProvider(pageTab.name) {
+                                TabScreenContent(pageTab, viewModel, isMonetEnabled, onToggleMonet, active = pageTab == currentTab)
+                            }
                         }
                     } else {
                         TabScreenContent(tab, viewModel, isMonetEnabled, onToggleMonet)
@@ -1045,7 +1207,7 @@ fun MeshMainApp(
                     ExpressiveFloatingDock(
                         currentTab = currentTab,
                         dockTabs = dockTabs,
-                        onOpenMenu = { coroutineScope.launch { drawerState.open() } },
+                        onOpenMenu = ::openMainMenu,
                         onTabSelected = { tab ->
                             if (isHaptic) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.selectTab(tab)
@@ -1058,6 +1220,7 @@ fun MeshMainApp(
                 }
             }
         }
+        }
         if (isSnowEnabled && snowOverCards && snowMode != ru.mesh.expressive.ui.components.SnowMode.HEADER && currentTab != MainTab.AUTH) {
             ru.mesh.expressive.ui.components.SnowfallOverlay(
                 mode = snowMode,
@@ -1066,7 +1229,8 @@ fun MeshMainApp(
                 customSpeed = snowCustomSpeed,
                 customWind = snowCustomWind,
                 customSizeScale = snowCustomSize,
-                alphaMultiplier = 0.45f,
+                appearance = snowAppearance,
+                alphaMultiplier = 0.85f,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1163,7 +1327,6 @@ fun MeshMainApp(
         availableUpdate?.let { release ->
             ru.mesh.expressive.ui.components.UpdateAvailableDialog(
                 releaseInfo = release,
-                autoDownload = autoDownloadUpdates && isAutoUpdatesAndCounterEnabled,
                 onDismiss = { viewModel.dismissUpdateDialog(skipThisVersion = true) },
                 onFallbackOpenBrowser = { targetUrl ->
                     try {
@@ -1207,6 +1370,8 @@ private fun tabTitle(tab: MainTab): String = when (tab) {
     MainTab.MEALS -> "Москвёнок и буфет"
     MainTab.TOMORROW -> "Завтра"
     MainTab.DIARY_TOOLS -> "Инструменты"
+                                        MainTab.NOTES -> "Заметки"
+                                        MainTab.GLOBAL_SEARCH -> "Глобальный поиск"
     MainTab.SETTINGS -> "Настройки"
     MainTab.AUTH -> "Авторизация"
 }
@@ -1216,14 +1381,15 @@ private fun TabScreenContent(
     tab: MainTab,
     viewModel: MeshMainViewModel,
     isMonetEnabled: Boolean,
-    onToggleMonet: (Boolean) -> Unit
+    onToggleMonet: (Boolean) -> Unit,
+    active: Boolean = true
 ) {
     when (tab) {
         MainTab.DASHBOARD -> DashboardScreen(
             viewModel = viewModel,
             onNavigate = { viewModel.selectTab(it) }
         )
-        MainTab.SCHEDULE -> ScheduleScreen(viewModel = viewModel)
+        MainTab.SCHEDULE -> ScheduleScreen(viewModel = viewModel, active = active)
         MainTab.HOMEWORK -> HomeworkScreen(viewModel = viewModel)
         MainTab.MARKS -> MarksScreen(viewModel = viewModel)
         MainTab.EXAMS -> PortfolioScreen(viewModel = viewModel, initialTabIndex = 3)
@@ -1239,6 +1405,8 @@ private fun TabScreenContent(
         )
         MainTab.TOMORROW -> TomorrowBrief(viewModel)
         MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
+        MainTab.NOTES -> ru.mesh.expressive.ui.components.PersonalNotesList(viewModel)
+        MainTab.GLOBAL_SEARCH -> DiarySearch(viewModel)
         MainTab.SETTINGS -> SettingsScreen(
             viewModel = viewModel,
             isMonetEnabled = isMonetEnabled,
@@ -1290,7 +1458,8 @@ private fun dockIcon(tab: MainTab): ImageVector = when (tab) {
     MainTab.TOMORROW -> ReMeshIcons.EventAvailable
     MainTab.HOMEWORK -> ReMeshIcons.EditNote
     MainTab.MARKS -> ReMeshIcons.Grade
-    MainTab.DIARY_TOOLS -> ReMeshIcons.Search
+    MainTab.DIARY_TOOLS, MainTab.GLOBAL_SEARCH -> ReMeshIcons.Search
+    MainTab.NOTES -> ReMeshIcons.EditNote
     MainTab.ATTENDANCE -> ReMeshIcons.CheckCircle
     MainTab.PORTFOLIO -> ReMeshIcons.MilitaryTech
     MainTab.MEALS -> ReMeshIcons.Restaurant
@@ -1309,24 +1478,43 @@ fun ExpressiveFloatingDock(
     val tabs = remember(dockTabs) { dockTabs.map { Triple(it, dockIcon(it), dockLabels.getValue(it)) } }
     val uiOptions = LocalUiCustomization.current
     val panelStyle = uiOptions[UiOption.DOCK_APPEARANCE]
-    val dockShape = if (panelStyle == 1) MaterialTheme.shapes.medium else MaterialTheme.shapes.extraLarge
-    val labels = uiOptions[UiOption.DOCK_LABELS]
+    val dockShape = when (panelStyle) {
+        1 -> androidx.compose.ui.graphics.RectangleShape
+        2 -> uiOptions.radius?.let { RoundedCornerShape(it.dp) } ?: MaterialTheme.shapes.extraLarge
+        3 -> RoundedCornerShape(36.dp)
+        else -> MaterialTheme.shapes.extraLarge
+    }
+    val labels = if (panelStyle == 5) 2 else uiOptions[UiOption.DOCK_LABELS]
+    val horizontal = when (panelStyle) { 1 -> 0.dp; 3 -> 28.dp; else -> 10.dp }
+    val minHeight = if (panelStyle == 3 || panelStyle == 5) 50.dp else 58.dp
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp),
         shape = dockShape,
-        color = colors.surface.copy(alpha = if (LocalMeshGlass.current && panelStyle != 2) LocalMeshGlassOpacity.current else 1f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
+        color = (if (LocalMeshGlass.current) colors.background else colors.surface).copy(alpha = if (LocalMeshGlass.current || panelStyle == 4) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = if (LocalMeshGlass.current) .40f else 1f))
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 58.dp).selectableGroup().padding(horizontal = 5.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEach { (tab, image, label) ->
-                ReMeshDockItem(currentTab == tab, image, label, labels, Modifier.weight(1f)) { onTabSelected(tab) }
-            }
-            if (onOpenMenu != null) {
-                ReMeshDockItem(tabs.none { it.first == currentTab }, ReMeshIcons.MoreHoriz, "Ещё", labels, Modifier.weight(1f), onOpenMenu)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp)) {
+            val available = maxWidth.value
+            val count = tabs.size + if (onOpenMenu != null) 1 else 0
+            val fontScale = LocalDensity.current.fontScale
+            val effectiveLabels = if (labels == 3 && (available < count * 56f || fontScale > 1.3f)) 2 else labels
+            val motion = reMeshMotionEnabled()
+            Row(Modifier.fillMaxWidth().heightIn(min = minHeight).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEach { (tab, image, label) ->
+                    key(tab) {
+                        val selected = currentTab == tab
+                        val weight by animateFloatAsState(if (effectiveLabels == 3) AuroraMotion.dockWeight(selected, available, count, fontScale) else 1f,
+                            animationSpec = reMeshTween(240, motion), label = "dockWeight")
+                        ReMeshDockItem(selected, image, label, effectiveLabels, Modifier.weight(weight)) { onTabSelected(tab) }
+                    }
+                }
+                if (onOpenMenu != null) {
+                    val selected = tabs.none { it.first == currentTab }
+                    val weight by animateFloatAsState(if (effectiveLabels == 3) AuroraMotion.dockWeight(selected, available, count, fontScale) else 1f,
+                        animationSpec = reMeshTween(240, motion), label = "moreWeight")
+                    ReMeshDockItem(selected, ReMeshIcons.MoreHoriz, "Ещё", effectiveLabels, Modifier.weight(weight), onOpenMenu)
+                }
             }
         }
     }
@@ -1342,8 +1530,26 @@ private fun ReMeshDockItem(selected: Boolean, image: ImageVector, label: String,
         if (selected) colors.primaryContainer else Color.Transparent,
         animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIndicator"
     )
+    val press = remember { MutableInteractionSource() }
+    val interactive = modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
+        .selectable(selected = selected, interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Tab, onClick = onClick)
+        .reMeshPress(press, .94f)
+    if (labels == 3) {
+        Row(interactive.padding(2.dp).background(indicator, CircleShape).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(image, label, Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
+            AnimatedVisibility(visible = selected, enter = if (reMeshMotionEnabled()) fadeIn(reMeshTween(180)) + expandHorizontally(reMeshTween(220)) else EnterTransition.None,
+                exit = if (reMeshMotionEnabled()) fadeOut(reMeshTween(100)) + shrinkHorizontally(reMeshTween(180)) else ExitTransition.None) {
+                Text(label, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelSmall,
+                    color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
     Column(
-        modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium).selectable(selected, role = Role.Tab, onClick = onClick),
+        interactive,
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.widthIn(min = 42.dp).height(29.dp).background(indicator, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {

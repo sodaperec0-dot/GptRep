@@ -20,6 +20,7 @@ class StudyReminderJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         if (!MarksNotificationManager.hasNotificationPermission(this)) return false
         val session = SessionManager(this)
+        val noteScope = session.vipHistoryScope
         val notes = session.studyNotes
         val now = System.currentTimeMillis()
         val due = notes.filter { !it.notified && it.remindAt != null && it.remindAt <= now }
@@ -39,7 +40,7 @@ class StudyReminderJob : JobService() {
                     .setAutoCancel(true)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .build())
-                session.studyNotes = notes.map { if (it in due) it.copy(notified = true) else it }
+                session.updateStudyNotesForScope(noteScope, notes.map { if (it in due) it.copy(notified = true) else it })
             }
         }
         val next = session.studyNotes.filter { !it.notified && (it.remindAt ?: 0) > now }.mapNotNull { it.remindAt }.minOrNull()
@@ -62,6 +63,7 @@ class StudyReminderJob : JobService() {
             val now = java.time.Instant.now()
             val zone = java.time.ZoneId.systemDefault()
             val lessons = scheduleByDay.values.flatten()
+            val noteScope = session.vipHistoryScope
             val original = session.studyNotes
             val updated = original.map { note ->
                 val previous = note.remindAt
@@ -77,7 +79,7 @@ class StudyReminderJob : JobService() {
                 }
             }
             if (updated == original) return false
-            session.studyNotes = updated
+            if (!session.updateStudyNotesForScope(noteScope, updated)) return false
             schedule(context, session)
             return true
         }

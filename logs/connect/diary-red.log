@@ -1,0 +1,40 @@
+======================================================================
+ERROR: test_invalid_payloads_and_no_implicit_sharing (test_diary_share.DiaryShareTest.test_invalid_payloads_and_no_implicit_sharing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/remesh08/ReMesh-4.0-Aurora-Alpha-07-Snow/server/vip/test_diary_share.py", line 44, in test_invalid_payloads_and_no_implicit_sharing
+    self.assertEqual({},self.call(member=self.a,action='diary_get',id=self.a['id'])[1]['sections'])
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+KeyError: 'sections'
+
+======================================================================
+ERROR: test_share_opt_in_and_category_revocation (test_diary_share.DiaryShareTest.test_share_opt_in_and_category_revocation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/remesh08/ReMesh-4.0-Aurora-Alpha-07-Snow/server/vip/test_diary_share.py", line 21, in test_share_opt_in_and_category_revocation
+    self.assertEqual({}, self.call(member=self.b, action='diary_get', id=self.a['id'])[1]['sections'])
+                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+KeyError: 'sections'
+
+======================================================================
+FAIL: test_pending_friend_cannot_read (test_diary_share.DiaryShareTest.test_pending_friend_cannot_read)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/remesh08/ReMesh-4.0-Aurora-Alpha-07-Snow/server/vip/test_diary_share.py", line 52, in test_pending_friend_cannot_read
+    self.assertEqual(200,self.call(member=self.a,action='diary_save',sections={'diary':{'homework':4,'completed':1}})[0])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 200 != 400
+
+======================================================================
+FAIL: test_public_profile_does_not_make_diary_public (test_diary_share.DiaryShareTest.test_public_profile_does_not_make_diary_public)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/remesh08/ReMesh-4.0-Aurora-Alpha-07-Snow/server/vip/test_diary_share.py", line 34, in test_public_profile_does_not_make_diary_public
+    self.assertEqual(200,self.call(member=self.a,action='diary_save',sections={'clubs':['Шахматы']})[0])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 200 != 400
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.525s
+
+FAILED (failures=2, errors=2)

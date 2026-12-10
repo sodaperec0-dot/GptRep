@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.widget.RemoteViews
 import ru.mesh.expressive.MainActivity
 import ru.mesh.expressive.R
@@ -17,9 +18,16 @@ import ru.mesh.expressive.util.upcomingLesson
 import java.time.LocalDateTime
 
 class NextLessonWidget : AppWidgetProvider() {
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
+        render(context, manager, intArrayOf(id))
+
+    override fun onDeleted(context: Context, ids: IntArray) = WidgetAppearanceStore.remove(context, "lesson", ids)
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
-        render(context, manager, appWidgetIds)
+        refresh(context)
     }
+
+    override fun onDisabled(context: Context) = BreakWidget.refresh(context)
 
     companion object {
         internal fun refresh(context: Context) {
@@ -42,14 +50,18 @@ class NextLessonWidget : AppWidgetProvider() {
             val text = if (next != null) listOfNotNull(next.lesson.startTime, room).filter(String::isNotBlank).joinToString(" · ")
                 else if (week.containsKey(day.toString()) && week.containsKey(day.plusDays(1).toString())) "Сегодня и завтра"
                 else "Откройте ReMesh, чтобы обновить расписание"
-            val view = RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
+            for (id in ids) {
+            val view = sizedWidgetViews(manager, id) { width, height ->
+                RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
                 setTextViewText(R.id.widget_label, next?.label ?: "Следующий урок")
                 setTextViewText(R.id.widget_title, next?.lesson?.subject ?: if (week.isEmpty()) "Нет расписания" else "Ближайших уроков нет")
                 setTextViewText(R.id.widget_detail, text)
-                styleWidget(options)
+                applyStudio(context, "lesson", id, options, width, height)
                 setOnClickPendingIntent(R.id.widget_root, open)
             }
-            manager.updateAppWidget(ids, view)
+            }
+            manager.updateAppWidget(id, view)
+            }
         }
     }
 }

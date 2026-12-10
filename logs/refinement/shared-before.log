@@ -1,0 +1,24 @@
+scripts/refinement-shared.kt:7:165: error: unresolved reference: WallpaperPolicy
+    for (name in listOf("../a.jpg","/tmp/a.mp4","x.jpg","$id.png","$id.jpg/evil","$id.MP4","-".repeat(36)+".jpg")) case("reject wallpaper filename $name") { check(!WallpaperPolicy.validName(name)); check(WallpaperStyle(name=name).sanitized().name=="") }
+                                                                                                                                                                    ^
+scripts/refinement-shared.kt:7:205: error: unresolved reference: WallpaperStyle
+    for (name in listOf("../a.jpg","/tmp/a.mp4","x.jpg","$id.png","$id.jpg/evil","$id.MP4","-".repeat(36)+".jpg")) case("reject wallpaper filename $name") { check(!WallpaperPolicy.validName(name)); check(WallpaperStyle(name=name).sanitized().name=="") }
+                                                                                                                                                                                                            ^
+scripts/refinement-shared.kt:8:82: error: unresolved reference: WallpaperPolicy
+    for(name in listOf("$id.jpg","$id.mp4")) case("valid filename $name") {check(WallpaperPolicy.validName(name));check(WallpaperStyle(name=name).sanitized().name==name)}
+                                                                                 ^
+scripts/refinement-shared.kt:8:121: error: unresolved reference: WallpaperStyle
+    for(name in listOf("$id.jpg","$id.mp4")) case("valid filename $name") {check(WallpaperPolicy.validName(name));check(WallpaperStyle(name=name).sanitized().name==name)}
+                                                                                                                        ^
+scripts/refinement-shared.kt:10:15: error: unresolved reference: WallpaperStyle
+        val v=WallpaperStyle("$id.jpg",dim=n,blur=n,zoom=n,x=n,y=n).sanitized()
+              ^
+scripts/refinement-shared.kt:14:57: error: unresolved reference: WallpaperStyle
+    case("valid customized wallpaper preserved") {val v=WallpaperStyle("$id.mp4",.25f,8f,1.5f,.3f,-.2f,false);check(v==v.sanitized())}
+                                                        ^
+scripts/refinement-shared.kt:18:35: error: unresolved reference: useDarkText
+        val chosen=if(AuroraGlass.useDarkText(luminance)) black else white
+                                  ^
+scripts/refinement-shared.kt:21:131: error: unresolved reference: useDarkText
+    for(n in listOf(Float.NaN,Float.NEGATIVE_INFINITY,Float.POSITIVE_INFINITY,-1f,2f)) case("invalid luminance $n") { AuroraGlass.useDarkText(n) }
+                                                                                                                                  ^

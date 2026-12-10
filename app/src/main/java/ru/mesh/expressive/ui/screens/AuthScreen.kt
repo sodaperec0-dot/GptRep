@@ -1106,8 +1106,9 @@ private fun InAppAuthWebView(
                                 databaseEnabled = true
                                 useWideViewPort = true
                                 loadWithOverviewMode = true
-                                javaScriptCanOpenWindowsAutomatically = true
-                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 userAgentString = userAgentString.replace("; wv", "")
                             }
                             val cookieManager = CookieManager.getInstance()
@@ -1127,21 +1128,11 @@ private fun InAppAuthWebView(
                                         onOpenExternalBrowser()
                                         return true
                                     }
-                                    if (reqUri.scheme == "dnevnik-mes" || reqUri.scheme == "diary-po" || reqUri.scheme == "gosuslugi-school") {
+                                    if (request.isForMainFrame && ru.mesh.expressive.data.remote.authCallback(reqUri) != null) {
                                         onDeepLinkCaptured(reqUri)
                                         return true
                                     }
-                                    if (reqUri.scheme != "http" && reqUri.scheme != "https") {
-                                        try {
-                                            val intent = Intent(Intent.ACTION_VIEW, reqUri).apply {
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            context.startActivity(intent)
-                                        } catch (_: Exception) {
-                                        }
-                                        return true
-                                    }
-                                    return false
+                                    return reqUri.scheme != "https"
                                 }
 
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -1180,7 +1171,7 @@ private fun InAppAuthWebView(
                                             ))
                                     if (isMainFrameSslError) {
                                         isPageLoading = false
-                                        webViewError = "Ошибка SSL сертификата (${error?.primaryError}): $failedUrl"
+                                        webViewError = "Ошибка сертификата сервера (${error?.primaryError})"
                                     }
                                 }
                             }

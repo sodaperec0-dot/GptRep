@@ -142,6 +142,8 @@ data class EpguLessonDto(
     @SerializedName("lastname") val lastName: String? = null,
     @SerializedName("patronymic") val patronymic: String? = null,
     @SerializedName("teacher_id") val teacherId: String? = null,
+    @SerializedName("teacher_specialty") val teacherSpecialty: com.google.gson.JsonElement? = null,
+    @SerializedName("teacher_specialty_name") val teacherSpecialtyName: com.google.gson.JsonElement? = null,
     @SerializedName("lesson_type") val lessonType: Int? = null,
     @SerializedName("skipping_id") val skippingId: String? = null,
     @SerializedName("skip_date") val skipDate: String? = null,
@@ -262,6 +264,8 @@ data class EpguCollegeLessonDto(
     @SerializedName("firstname") val firstName: String? = null,
     @SerializedName("lastname") val lastName: String? = null,
     @SerializedName("patronymic") val patronymic: String? = null,
+    @SerializedName("teacher_specialty") val teacherSpecialty: com.google.gson.JsonElement? = null,
+    @SerializedName("teacher_specialty_name") val teacherSpecialtyName: com.google.gson.JsonElement? = null,
     @SerializedName("lesson_type") val lessonType: Int? = null,
     @SerializedName("skipping_id") val skippingId: String? = null,
     @SerializedName("skip_date") val skipDate: String? = null,
@@ -926,12 +930,9 @@ object GosuslugiApiClient {
                     }
                 }
                 if (!resp.isSuccessful) {
-                    val snippet = try {
-                        resp.peekBody(512).string().replace("\n", " ")
-                    } catch (_: Exception) { "" }
                     ru.mesh.expressive.util.RegionDiagnosticsLog.log(
                         "EPGU_HTTP",
-                        "${req.method} ${req.url.encodedPath} -> ${resp.code} $snippet"
+                        "${req.method} ${req.url.encodedPath} -> ${resp.code}"
                     )
                 }
                 resp

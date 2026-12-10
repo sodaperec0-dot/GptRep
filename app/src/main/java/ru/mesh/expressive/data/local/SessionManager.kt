@@ -22,6 +22,8 @@ class SessionManager(context: Context) {
 
         @Volatile
         private var cachedPrefs: SharedPreferences? = null
+        private val oauthLock = Any()
+        private val familyIdentityLock = Any()
 
         private fun getOrCreateEncryptedPrefs(appContext: Context): SharedPreferences {
             cachedPrefs?.let { return it }
@@ -36,19 +38,16 @@ class SessionManager(context: Context) {
         private fun createEncryptedPrefsWithMigration(appContext: Context): SharedPreferences {
             val securePrefs = try {
                 openEncryptedPrefs(appContext)
-            } catch (e: Exception) {
-                Log.w("SessionManager", "Keystore error opening EncryptedSharedPreferences, recreating", e)
-                runCatching { appContext.deleteSharedPreferences(SECURE_PREFS_NAME) }
-                try {
-                    openEncryptedPrefs(appContext)
-                } catch (fallbackError: Exception) {
-                    Log.e("SessionManager", "Fallback to plain SharedPreferences", fallbackError)
-                    appContext.getSharedPreferences(PLAIN_PREFS_NAME, Context.MODE_PRIVATE)
-                }
+            } catch (_: Exception) {
+                Log.w("SessionManager", "Android Keystore unavailable. Session is in memory for this process.")
+                return VolatileSessionPreferences()
             }
 
             if (!securePrefs.getBoolean(MIGRATED_KEY, false)) {
                 migrateFromPlainPrefs(appContext, securePrefs)
+            } else {
+                // Retry removal if a previous transfer committed but the old file could not be deleted.
+                appContext.deleteSharedPreferences(PLAIN_PREFS_NAME)
             }
             return securePrefs
         }
@@ -74,6 +73,7 @@ class SessionManager(context: Context) {
                 val editor = securePrefs.edit()
                 if (allEntries.isNotEmpty()) {
                     for ((key, value) in allEntries) {
+                        if (key == MIGRATED_KEY || securePrefs.contains(key)) continue
                         when (value) {
                             is String -> editor.putString(key, value)
                             is Int -> editor.putInt(key, value)
@@ -85,12 +85,11 @@ class SessionManager(context: Context) {
                     }
                 }
                 editor.putBoolean(MIGRATED_KEY, true)
-                editor.apply()
-                if (allEntries.isNotEmpty()) {
+                if (editor.commit() && allEntries.isNotEmpty()) {
                     appContext.deleteSharedPreferences(PLAIN_PREFS_NAME)
                 }
-            } catch (e: Exception) {
-                Log.w("SessionManager", "Migration from plain prefs failed", e)
+            } catch (_: Exception) {
+                Log.w("SessionManager", "Encrypted session migration failed")
             }
         }
     }
@@ -152,7 +151,21 @@ class SessionManager(context: Context) {
 
     var oauthState: String?
         get() = prefs.getString("oauth_state", null)
-        set(value) = prefs.edit().putString("oauth_state", value).apply()
+        set(value) = synchronized(oauthLock) {
+            prefs.edit().putString("oauth_state", value)
+                .putLong("oauth_state_started", if (value == null) 0L else System.currentTimeMillis()).apply()
+        }
+
+    internal fun consumeOAuthState(returned: String?): Boolean = synchronized(oauthLock) {
+        val expected = oauthState
+        val started = prefs.getLong("oauth_state_started", 0L)
+        val age = System.currentTimeMillis() - started
+        if (expected.isNullOrBlank() || returned != expected || started == 0L || age !in 0..1_800_000L) {
+            return@synchronized false
+        }
+        // Keep the last ESIA state marker available to its established refresh protocol.
+        prefs.edit().remove("oauth_state_started").commit()
+    }
 
     var mosAccessToken: String?
         get() = prefs.getString("mos_access_token", null)
@@ -233,6 +246,17 @@ class SessionManager(context: Context) {
     var classUnitId: Long
         get() = prefs.getLong("class_unit_id", 0L)
         set(value) = prefs.edit().putLong("class_unit_id", value).apply()
+
+    internal fun setFamilyIdentity(parent: Long, student: Long, person: Long, classUid: String, classUnit: Long) {
+        synchronized(familyIdentityLock) {
+            prefs.edit().putString("profile_id", parent.toString()).putLong("student_id", student)
+                .putLong("person_id", person).putString("class_uid", classUid).putLong("class_unit_id", classUnit).apply()
+        }
+    }
+
+    internal fun updateStudyNotesForScope(expected: String?, notes: List<PersonalStudyNote>): Boolean = synchronized(familyIdentityLock) {
+        if (expected == null || expected != studyNotesKey) false else { studyNotes = notes; true }
+    }
 
     var collegeRoleId: String
         get() = prefs.getString("college_role_id", "32") ?: "32"
@@ -383,6 +407,10 @@ class SessionManager(context: Context) {
         }.getOrDefault(emptyList())
         set(value) = prefs.edit().putString("appearance_presets", gson.toJson(value)).apply()
 
+    var mainMenuSpec: String
+        get() = prefs.getString("main_menu_layout", "").orEmpty()
+        set(value) = prefs.edit().putString("main_menu_layout", value).apply()
+
     var dockLayoutSpec: String
         get() = prefs.getString("dock_layout_v1", "").orEmpty()
         set(value) = prefs.edit().putString("dock_layout_v1", value).apply()
@@ -396,8 +424,8 @@ class SessionManager(context: Context) {
         set(value) = prefs.edit().putBoolean("full_screen_details", value).apply()
 
     var glassOpacity: Float
-        get() = prefs.getFloat("glass_opacity", 0.88f).coerceIn(0.75f, 1f)
-        set(value) = prefs.edit().putFloat("glass_opacity", value.coerceIn(0.75f, 1f)).apply()
+        get() = ru.mesh.expressive.shared.AuroraGlass.opacity(prefs.getFloat("glass_opacity", ru.mesh.expressive.shared.AuroraGlass.defaultOpacity))
+        set(value) = prefs.edit().putFloat("glass_opacity", ru.mesh.expressive.shared.AuroraGlass.opacity(value)).apply()
 
     var dashboardLayoutSpec: String
         get() = prefs.getString("dashboard_layout_v1", "") ?: ""
@@ -440,28 +468,25 @@ class SessionManager(context: Context) {
         set(value) = prefs.edit().putString("snow_mode", value).apply()
 
     var snowOverCards: Boolean
-        get() = prefs.getBoolean("snow_over_cards", false)
+        get() = prefs.getBoolean("snow_over_cards", true)
         set(value) = prefs.edit().putBoolean("snow_over_cards", value).apply()
 
     var snowShape: String
         get() = prefs.getString("snow_shape", "CIRCLE") ?: "CIRCLE"
         set(value) = prefs.edit().putString("snow_shape", value).apply()
 
-    var snowCustomCount: Int
-        get() = prefs.getInt("snow_custom_count", 60)
-        set(value) = prefs.edit().putInt("snow_custom_count", value).apply()
+    fun loadSnowConfiguration(mode: ru.mesh.expressive.shared.SnowProfile, preserveLegacyShape: Boolean = false): ru.mesh.expressive.shared.SnowConfiguration {
+        val config = ru.mesh.expressive.shared.SnowConfiguration
+        config.decode(prefs.getString("snow_profile_v2_${mode.key}", "") ?: "")?.let { return it }
+        if (mode == ru.mesh.expressive.shared.SnowProfile.CUSTOM) {
+            return config.fromLegacy(prefs.getInt("snow_custom_count", 60), prefs.getFloat("snow_custom_speed", 65f), prefs.getFloat("snow_custom_wind", 25f), prefs.getFloat("snow_custom_size", 1f), snowShape)
+        }
+        return config.defaults(mode).let { if (preserveLegacyShape && prefs.contains("snow_shape")) it.copy(shape = ru.mesh.expressive.shared.SnowParticleShape.fromKey(snowShape)) else it }
+    }
 
-    var snowCustomSpeed: Float
-        get() = prefs.getFloat("snow_custom_speed", 65f)
-        set(value) = prefs.edit().putFloat("snow_custom_speed", value).apply()
-
-    var snowCustomWind: Float
-        get() = prefs.getFloat("snow_custom_wind", 25f)
-        set(value) = prefs.edit().putFloat("snow_custom_wind", value).apply()
-
-    var snowCustomSize: Float
-        get() = prefs.getFloat("snow_custom_size", 1.0f)
-        set(value) = prefs.edit().putFloat("snow_custom_size", value).apply()
+    fun saveSnowConfiguration(mode: ru.mesh.expressive.shared.SnowProfile, config: ru.mesh.expressive.shared.SnowConfiguration) {
+        prefs.edit().putString("snow_mode", mode.key).putString("snow_profile_v2_${mode.key}", config.encode()).apply()
+    }
 
     // ======================== Cache Storage ========================
 
@@ -548,9 +573,48 @@ class SessionManager(context: Context) {
     internal val vipHistoryScope: String?
         get() = studyNotesKey
 
+    internal var localSocialCredential: String
+        get() = prefs.getString("local_social_credential", "").orEmpty()
+        set(value) {
+            if (!prefs.edit().putString("local_social_credential", value).commit()) {
+                throw java.io.IOException("Could not save local session")
+            }
+        }
+
+    @Synchronized
+    internal fun socialOperation(actor: String, operationKey: String): String {
+        val key = "social_operation_$actor/$operationKey"
+        prefs.getString(key, null)?.let { return it }
+        val operation = java.util.UUID.randomUUID().toString()
+        if (!prefs.edit().putString(key, operation).commit()) throw java.io.IOException("Could not save operation")
+        return operation
+    }
+
+    @Synchronized
+    internal fun finishSocialOperation(actor: String, operationKey: String, operation: String) {
+        val key = "social_operation_$actor/$operationKey"
+        if (prefs.getString(key, null) == operation) prefs.edit().remove(key).commit()
+    }
+
+    internal var teacherIntroSeen: Boolean
+        get() = prefs.getBoolean("teacher_preview_intro", false)
+        set(value) { prefs.edit().putBoolean("teacher_preview_intro", value).apply() }
+
+    internal var teacherLocalPlans: Map<String, String>
+        get() = studyNotesKey?.let { getJson<Map<String, String>>("${it}_teacher_plans") }.orEmpty()
+        set(value) { studyNotesKey?.let { saveJson("${it}_teacher_plans", value) } }
+
     internal var vipInvite: String
         get() = studyNotesKey?.let { prefs.getString("${it}_vip", "") }.orEmpty()
         set(value) { studyNotesKey?.let { prefs.edit().putString("${it}_vip", value).apply() } }
+
+    @Synchronized
+    internal fun restoreVipInvite(expectedScope: String?, expectedInvite: String, value: String): Boolean {
+        val scope = studyNotesKey ?: return false
+        if (scope != expectedScope || vipInvite != expectedInvite) return false
+        if (!prefs.edit().putString("${scope}_vip", value).commit()) throw java.io.IOException("Could not save restored account")
+        return true
+    }
 
     internal var studyReviews: List<StudyReview>
         get() = studyNotesKey?.let { getJson<List<StudyReview>>("${it}_reviews") }.orEmpty()

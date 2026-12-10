@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -30,16 +31,8 @@ import ru.mesh.expressive.ui.theme.*
 /**
  * Конвертер веса оценки в суперскрипт (например: вес 2 -> "²", вес 3 -> "³").
  */
-fun formatWeightSuperscript(weight: Double): String {
-    return when (weight) {
-        2.0 -> "²"
-        3.0 -> "³"
-        4.0 -> "⁴"
-        5.0 -> "⁵"
-        1.5 -> "¹˙⁵"
-        else -> if (weight > 1.0) "⁺" else ""
-    }
-}
+fun formatWeightSuperscript(weight: Double): String =
+    ru.mesh.expressive.shared.gradeWeightSuperscript(weight)
 
 /**
  * Миниплашка оценки по спецификации Material 3 Expressive:
@@ -65,7 +58,7 @@ fun ExpressiveMarkPlaque(
         onClick()
     }
 
-    val isDark = isSystemInDarkTheme()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val isPt = mark.isPoint || !mark.pointDate.isNullOrBlank() || mark.rawValue.endsWith(".") || mark.rawValue == "."
     val isExpired = mark.isPointExpired
     val effVal = mark.effectiveValue
@@ -142,7 +135,7 @@ fun ExpressiveMarkPlaque(
     else if (displayVal.length > 1) (fontSize.value * 0.85f).sp
     else fontSize
 
-    val weightSuper = if (mark.weight > 1.0) formatWeightSuperscript(mark.weight) else ""
+    val weightSuper = formatWeightSuperscript(mark.weight)
 
     val isCorrected = mark.isPointCorrected || mark.hasCorrection || mark.rawValue.contains("*")
 

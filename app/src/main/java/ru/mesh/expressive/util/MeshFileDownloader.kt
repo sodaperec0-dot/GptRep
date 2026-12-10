@@ -1,22 +1,23 @@
 package ru.mesh.expressive.util
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import ru.mesh.expressive.data.local.SessionManager
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 sealed class DownloadResult {
     data class Success(val uri: Uri, val fileName: String, val mimeType: String) : DownloadResult()
@@ -25,7 +26,21 @@ sealed class DownloadResult {
 
 object MeshFileDownloader {
 
-    private val transfer = FileTransfer()
+    private val transfer = FileTransfer(OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val origin = request.tag(HttpUrl::class.java)
+            val destination = request.url
+            val forwarded = if (origin != null &&
+                (destination.host != origin.host || destination.port != origin.port || destination.scheme != origin.scheme)) {
+                request.newBuilder().removeHeader("Authorization").removeHeader("Profile-Id")
+                    .removeHeader("x-mes-subsystem").removeHeader("client-type").build()
+            } else request
+            chain.proceed(forwarded)
+        }.build())
 
     fun getMimeType(fileName: String): String {
         val extension = fileName.substringAfterLast('.', "").lowercase()
@@ -48,27 +63,28 @@ object MeshFileDownloader {
         }
     }
 
-    private fun getStorageDir(context: Context): File {
-        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "mesh_attachments")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+    private fun attachmentScope(context: Context, provided: SessionManager? = null): String {
+        val session = provided ?: SessionManager(context)
+        val identity = if (!session.isLoggedIn) "demo" else "${session.selectedRegionId}|${session.customRegionUrl.orEmpty()}|${session.profileId}|${session.studentId}"
+        return java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
-    fun getAttachmentFile(context: Context, fileName: String): File {
-        val safeName = fileName.replace(Regex("[/\\\\:?*\"<>|]"), "_")
-        return File(getStorageDir(context), safeName)
+    private fun getStorageDir(context: Context, scope: String): File = File(context.filesDir, "mesh_attachments_scoped/$scope").apply { mkdirs() }
+
+    private fun scopedAttachmentFile(context: Context, fileName: String, scope: String): File {
+        val safeName = fileName.replace(Regex("[/\\\\:?*\"<>|]"), "_").take(180).takeUnless { it.isBlank() || it in setOf(".", "..", ".pending") } ?: "mesh_file"
+        return File(getStorageDir(context, scope), safeName)
     }
+
+    fun getAttachmentFile(context: Context, fileName: String): File = scopedAttachmentFile(context, fileName, attachmentScope(context))
 
     fun isDownloaded(context: Context, fileName: String): Boolean {
         val file = getAttachmentFile(context, fileName)
-        return file.exists() && file.length() > 0
+        return file.isFile && file.length() > 0
     }
 
-    fun getDownloadedFileNames(context: Context): Set<String> {
-        val dir = getStorageDir(context)
-        if (!dir.exists()) return emptySet()
-        return dir.listFiles()?.filter { it.isFile && it.length() > 0 }?.map { it.name }?.toSet().orEmpty()
-    }
+    fun getDownloadedFileNames(context: Context): Set<String> = getStorageDir(context, attachmentScope(context)).listFiles().orEmpty()
+        .filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") }.map { it.name }.toSet()
 
     fun getFileUri(context: Context, file: File): Uri {
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -84,6 +100,7 @@ object MeshFileDownloader {
             return@withContext DownloadResult.Error("Ссылка на файл пуста")
         }
 
+        val scope = attachmentScope(context, sessionManager)
         try {
             val baseSchoolUrl = (sessionManager?.getActiveRegion()?.apiSchoolUrl
                 ?: ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.apiSchoolUrl).trimEnd('/')
@@ -94,11 +111,13 @@ object MeshFileDownloader {
                 else -> "$baseSchoolUrl/$url"
             }
 
-            val requestBuilder = Request.Builder().url(fullUrl)
-
-            val parsedHost = Uri.parse(fullUrl).host ?: ""
-            // Если запрос к экосистеме МЭШ / Моя школа, подставим авторизационные токены
-            if (ru.mesh.expressive.data.remote.RegionRegistry.isKnownSchoolHost(parsedHost) && sessionManager != null) {
+            val target = fullUrl.toHttpUrlOrNull()
+            if (target == null || !target.isHttps || target.username.isNotEmpty() || target.password.isNotEmpty()) {
+                return@withContext DownloadResult.Error("Для вложения нужна безопасная ссылка HTTPS")
+            }
+            val requestBuilder = Request.Builder().url(target).tag(HttpUrl::class.java, target)
+            if (sessionManager != null && ru.mesh.expressive.data.remote.RegionRegistry
+                    .canSendDiaryCredentials(target, sessionManager.getActiveRegion())) {
                 val token = sessionManager.authToken
                 if (!token.isNullOrBlank()) {
                     val bearer = if (token.startsWith("Bearer ", ignoreCase = true)) token else "Bearer $token"
@@ -138,67 +157,15 @@ object MeshFileDownloader {
                     resolvedName = "mesh_file_${System.currentTimeMillis()}"
                 }
 
-                getAttachmentFile(context, resolvedName.takeUnless { it == "." || it == ".." || it == ".pending" } ?: "mesh_file")
+                scopedAttachmentFile(context, resolvedName, scope)
             })
             val resolvedName = localFile.name
             val mimeType = getMimeType(resolvedName)
-
-            // 2. Также дублируем в системные Загрузки (MediaStore / Public Downloads)
-            try {
-                copyToPublicDownloads(context, localFile, resolvedName, mimeType)
-            } catch (_: Exception) {}
 
             val savedUri = getFileUri(context, localFile)
             DownloadResult.Success(savedUri, resolvedName, mimeType)
         } catch (e: Exception) {
             DownloadResult.Error(e.localizedMessage ?: "Ошибка скачивания файла")
-        }
-    }
-
-    private fun copyToPublicDownloads(
-        context: Context,
-        sourceFile: File,
-        fileName: String,
-        mimeType: String
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val contentValues = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-
-            val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues) ?: return
-
-            resolver.openOutputStream(uri)?.use { output ->
-                FileInputStream(sourceFile).use { input ->
-                    input.copyTo(output)
-                }
-            }
-
-            contentValues.clear()
-            contentValues.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, contentValues, null, null)
-        } else {
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            if (!downloadsDir.exists()) downloadsDir.mkdirs()
-
-            var dest = File(downloadsDir, fileName)
-            var counter = 1
-            val base = fileName.substringBeforeLast('.')
-            val ext = fileName.substringAfterLast('.', "")
-            while (dest.exists()) {
-                val newName = if (ext.isNotBlank()) "${base}_$counter.$ext" else "${base}_$counter"
-                dest = File(downloadsDir, newName)
-                counter++
-            }
-
-            FileInputStream(sourceFile).use { input ->
-                FileOutputStream(dest).use { output ->
-                    input.copyTo(output)
-                }
-            }
         }
     }
 

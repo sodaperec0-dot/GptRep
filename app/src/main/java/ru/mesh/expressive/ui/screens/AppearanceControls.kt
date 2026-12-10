@@ -1,6 +1,16 @@
 package ru.mesh.expressive.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import ru.mesh.expressive.ui.components.meshGlassBackdrop
+import ru.mesh.expressive.ui.theme.LocalMeshGlass
+import ru.mesh.expressive.ui.theme.LocalMeshGlassOpacity
+import ru.mesh.expressive.ui.theme.LocalUiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -30,27 +40,48 @@ import kotlin.math.sin
 @Composable
 internal fun AppearancePreview() {
     val colors = MaterialTheme.colorScheme
-    MeshCard(Modifier.fillMaxWidth(), containerColor = colors.primaryContainer) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Предпросмотр", style = MaterialTheme.typography.labelMedium)
-            Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
-                Column(Modifier.padding(10.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("09:30 · Физика", style = MaterialTheme.typography.titleSmall)
-                    LessonStatusBadges(LessonScheduleItem(isReplacement = true))
+    val glass = LocalMeshGlass.current
+    val options = LocalUiCustomization.current
+    val context = LocalContext.current
+    Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(colors.background)) {
+        if (glass) Box(Modifier.matchParentSize().meshGlassBackdrop(false, options.glassSpeed, options.glassStrength))
+        // Static poster for video in preview: never start a second decoder.
+        AuroraWallpaper(AuroraWallpaperStore.read(context, "app"), Modifier.matchParentSize(), focused = false)
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Предпросмотр · пример данных", style = MaterialTheme.typography.labelMedium, color = colors.onBackground)
+            Text("Вторник, 8 декабря", style = MaterialTheme.typography.bodySmall, color = colors.onBackground)
+            Text("Привет!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.onBackground)
+            MeshCard(Modifier.fillMaxWidth(), level = ru.mesh.expressive.ui.components.MeshCardLevel.FEATURED) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Следующий урок · 10:20", style = MaterialTheme.typography.labelMedium)
+                    Text("Математика", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Кабинет 304 · 45 минут", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh) {
-                Row(Modifier.padding(10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Сдать сегодня", style = MaterialTheme.typography.bodySmall)
-                    Text("5", style = MaterialTheme.typography.titleMedium, color = colors.primary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Средний балл" to "4,65", "Задания" to "3").forEach { (label, value) ->
+                    MeshCard(Modifier.weight(1f)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Surface(shape = MaterialTheme.shapes.small, color = colors.primary) {
-                    Icon(ReMeshIcons.Home, "Главная", Modifier.padding(7.dp).size(20.dp))
+            Text("Последние оценки", style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
+            MeshCard(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Алгебра"); Text("5", fontWeight = FontWeight.Bold)
                 }
-                Icon(ReMeshIcons.Schedule, "Уроки", Modifier.padding(7.dp).size(20.dp))
-                Icon(ReMeshIcons.Grade, "Оценки", Modifier.padding(7.dp).size(20.dp))
+            }
+            Surface(shape = MaterialTheme.shapes.extraLarge,
+                color = colors.background.copy(alpha = if(glass) options.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f),
+                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .4f))) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    listOf(ReMeshIcons.Home, ReMeshIcons.Schedule, ReMeshIcons.Grade, ReMeshIcons.MoreHoriz).forEachIndexed { index, icon ->
+                        Icon(icon, null, Modifier.size(22.dp), tint = if(index == 0) colors.primary else colors.onBackground)
+                    }
+                }
             }
         }
     }

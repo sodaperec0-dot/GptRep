@@ -1,0 +1,9 @@
+PASS app/src/main/java/ru/mesh/expressive/MainActivity.kt
+PASS app/src/main/java/ru/mesh/expressive/data/local/SessionManager.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/viewmodel/MeshMainViewModel.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/components/SnowfallOverlay.kt
+PASS app/src/main/java/ru/mesh/expressive/ui/screens/SettingsScreen.kt
+PASS shared/src/commonMain/kotlin/ru/mesh/expressive/shared/SnowPhysics.kt
+PASS scripts/snow-smoke.kt
+PASS app/build.gradle.kts
+Syntax 8/8

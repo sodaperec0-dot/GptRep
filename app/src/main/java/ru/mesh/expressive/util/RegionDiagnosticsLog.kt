@@ -42,16 +42,7 @@ object RegionDiagnosticsLog {
         }
         sb.appendLine("Region: rgn=${region.rgn}, name=$regionLabel")
         sb.appendLine("Endpoints: school=${region.apiSchoolUrl}, base=${region.apiBaseUrl}, epgu=${region.isGosuslugiProvider}")
-        sb.appendLine(
-            "Session: isLoggedIn=${sessionManager.isLoggedIn}, " +
-                "authTokenLen=${sessionManager.authToken?.length ?: 0}, " +
-                "profileId=${sessionManager.profileId}, " +
-                "studentId=${sessionManager.studentId}, " +
-                "epguSessionLen=${sessionManager.epguSessionId?.length ?: 0}, " +
-                "epguAccessLen=${sessionManager.epguAccessToken?.length ?: 0}, " +
-                "epguUserId=${sessionManager.epguUserId ?: "null"}, " +
-                "epguStudentId=${sessionManager.epguStudentId ?: "null"}"
-        )
+        sb.appendLine("Session: isLoggedIn=${sessionManager.isLoggedIn}")
         sb.appendLine("--- Logs (${entries.size}) ---")
         if (entries.isEmpty()) {
             sb.appendLine("(no errors recorded yet)")

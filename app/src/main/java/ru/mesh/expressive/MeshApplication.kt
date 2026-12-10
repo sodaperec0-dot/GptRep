@@ -11,11 +11,32 @@ import android.os.Looper
 import android.util.Log
 import ru.mesh.expressive.data.local.SessionManager
 
-class MeshApplication : Application() {
+class MeshApplication : Application(), coil.ImageLoaderFactory {
+    internal val sessionManager by lazy { SessionManager(this) }
+
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .components {
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                add(coil.decode.ImageDecoderDecoder.Factory())
+            } else {
+                add(coil.decode.GifDecoder.Factory())
+            }
+        }
+        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.35).build() }
+        .diskCache {
+            coil.disk.DiskCache.Builder()
+                .directory(cacheDir.resolve("image_cache"))
+                .maxSizeBytes(100L * 1024 * 1024)
+                .build()
+        }
+        .respectCacheHeaders(true)
+        .crossfade(false)
+        .build()
+
     override fun onCreate() {
         super.onCreate()
         appContext = applicationContext
-        if (SessionManager(this).bypassVpnForNetwork) bindPhysicalNetwork(this)
+        if (sessionManager.bypassVpnForNetwork) bindPhysicalNetwork(this)
     }
 
     companion object {

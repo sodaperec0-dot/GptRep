@@ -1,6 +1,15 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.ui.components.reMeshEntrance
+import ru.mesh.expressive.ui.components.reMeshMotionEnabled
+import ru.mesh.expressive.ui.components.reMeshTween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 
 import ru.mesh.expressive.data.model.LessonScheduleItem
 import ru.mesh.expressive.ui.icons.ReMeshIcons
@@ -153,12 +162,15 @@ internal fun MeshDailyHero(
     val color = MaterialTheme.colorScheme
     val view = LocalView.current
     var origin by remember(upcoming?.lesson?.id) { mutableStateOf<Offset?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge, color = color.onBackground)
+        Text(if (name.isBlank()) "Учебный день" else "Привет, $name", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = color.onBackground)
+    }
     MeshCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, level = MeshCardLevel.FEATURED) {
         Column(modifier = Modifier.padding(listOf(13.dp, 20.dp, 25.dp)[size]), verticalArrangement = Arrangement.spacedBy(listOf(6.dp, 10.dp, 13.dp)[size])) {
-            Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge)
             val lesson = upcoming?.lesson
             if (lesson == null) {
-                Text(if (name.isBlank()) "Учебный день" else "Привет, $name!", style = MaterialTheme.typography.headlineSmall)
                 Text("Ближайших уроков в расписании нет", style = MaterialTheme.typography.bodyMedium)
             } else {
                 Text(if (evening) "Подготовка к завтрашнему дню" else upcoming.label, style = MaterialTheme.typography.labelLarge)
@@ -176,6 +188,7 @@ internal fun MeshDailyHero(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -184,16 +197,22 @@ internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon:
     Surface(
         onClick = onClick,
         modifier = modifier,
-        color = colors.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f),
+        color = colors.surface.copy(alpha = if (LocalMeshGlass.current) LocalUiCustomization.current.glassAlpha(UiOption.GLASS_CARD, LocalMeshGlassOpacity.current) else 1f),
         shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = if (LocalMeshGlass.current) 0.7f else 0.55f))
     ) {
         Column(Modifier.padding(if (compact) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+            if (!LocalMeshGlass.current) Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
             }
             Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, minLines = if (compact) 1 else 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val motion = reMeshMotionEnabled()
+            AnimatedContent(targetState = value, transitionSpec = {
+                if (motion) fadeIn(reMeshTween(180)) togetherWith fadeOut(reMeshTween(110))
+                else EnterTransition.None togetherWith ExitTransition.None
+            }, label = "quickStatValue") { current ->
+                Text(current, style = (if (LocalMeshGlass.current) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge).copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (!compact) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
         }
     }
@@ -202,12 +221,14 @@ internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon:
 @Composable
 internal fun MeshProgressHero(title: String, value: String, subtitle: String, progress: Float) {
     val colors = MaterialTheme.colorScheme
+    val fraction by animateFloatAsState(if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f,
+        animationSpec = reMeshTween(300, reMeshMotionEnabled()), label = "progressHero")
     Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
             Text(value, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.onPrimaryContainer.copy(alpha = 0.18f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f).background(colors.onPrimaryContainer))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(colors.onPrimaryContainer))
             }
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
         }

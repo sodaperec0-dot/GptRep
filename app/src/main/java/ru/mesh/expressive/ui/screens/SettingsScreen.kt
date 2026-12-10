@@ -1,5 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.ui.components.MeshScrollableTabs
+
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.data.remote.bundledReleaseNotes
 import ru.mesh.expressive.data.remote.isMajorRelease
@@ -66,6 +68,8 @@ fun SettingsScreen(
     val vipSession = viewModel.sessionManager
     val vipCredential = vipSession.vipInvite
     val vipProfile = vipSession.vipHistoryScope
+    var showRecovery by remember(vipProfile) { mutableStateOf(false) }
+    if (showRecovery) ReMeshRecoveryDialog(vipSession, { accessRefresh++ }) { showRecovery = false }
     var identity by remember(vipCredential, vipProfile) { mutableStateOf<VipMember?>(null) }
     val adminIdentity = identity?.takeIf { it.canAdminister }
     val openAdminInbox by SupportNotifications.openInbox.collectAsState()
@@ -95,16 +99,15 @@ fun SettingsScreen(
         }
     }
     if (showSupport) UserSupportDialog(vipSession, { accessRefresh++ }) { showSupport = false }
+    var teacherPreview by remember { mutableStateOf(false) }
+    if (teacherPreview) TeacherPreview(viewModel.sessionManager) { teacherPreview = false }
     var showVip by remember { mutableStateOf(false) }
     if (showVip) SubscriptionsDialog(viewModel.sessionManager, viewModel) { showVip = false; accessRefresh++ }
-    var showCustomization by remember { mutableStateOf(false) }
-    if (showCustomization) UiCustomizationDialog(viewModel) { showCustomization = false }
-    val dockLayoutSpec by viewModel.dockLayoutSpec.collectAsState()
+    var showStudio by rememberSaveable { mutableStateOf(false) }
+    var studioInitial by rememberSaveable { mutableStateOf<StudioSection?>(null) }
+    if (showStudio) AuroraUiStudio(viewModel, isMonetEnabled, onToggleMonet, initial = studioInitial) { showStudio = false; studioInitial = null }
     val scheduleTimeline by viewModel.scheduleTimeline.collectAsState()
     val fullScreenDetails by viewModel.fullScreenDetails.collectAsState()
-    val glassOpacity by viewModel.glassOpacity.collectAsState()
-    var showDockEditor by remember { mutableStateOf(false) }
-    if (showDockEditor) DockLayoutEditor(dockLayoutSpec, viewModel::setDockLayout) { showDockEditor = false }
     val isCompactSchedule by viewModel.isCompactSchedule.collectAsState()
     val showWeightedGpa by viewModel.showWeightedGpa.collectAsState()
     val hideCompletedQuests by viewModel.hideCompletedQuests.collectAsState()
@@ -115,17 +118,8 @@ fun SettingsScreen(
     val autoRefreshMinutes by viewModel.autoRefreshMinutes.collectAsState()
     val gamification by viewModel.gamificationProfile.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
-    val glassUiEnabled by viewModel.glassUiEnabled.collectAsState()
-    val meshThemeCss by viewModel.meshThemeCss.collectAsState()
-    val dashboardLayoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
-    var showDashboardEditor by remember { mutableStateOf(false) }
-    if (showDashboardEditor) DashboardLayoutEditor(dashboardLayoutSpec, viewModel::setDashboardLayoutSpec) { showDashboardEditor = false }
     val classicUiEnabled by viewModel.classicUiEnabled.collectAsState()
-    val themeMode by viewModel.themeMode.collectAsState()
-    val isAmoledDark by viewModel.isAmoledDark.collectAsState()
     val studyPeriodMode by viewModel.studyPeriodMode.collectAsState()
-    val startTab by viewModel.startTab.collectAsState()
-    val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
     val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
     val bypassVpnForNetwork by viewModel.bypassVpnForNetwork.collectAsState()
     val hasUnseenRelease by viewModel.hasUnseenRelease.collectAsState()
@@ -187,15 +181,36 @@ fun SettingsScreen(
     var showInstalledNotes by rememberSaveable { mutableStateOf(false) }
     val selectedSettingsTab = settingsTabs.firstOrNull { it.first == selectedTabKey } ?: settingsTabs.first()
 
+    var settingsQuery by rememberSaveable { mutableStateOf("") }
+    val query = settingsQuery.trim()
+    val tabMatches = settingsTabs.filter { it.second.contains(query, ignoreCase = true) }
+    val studioMatches = StudioSection.entries.filter { item ->
+        (listOf(item.title, item.detail) + item.options.map { it.title }).any { it.contains(query, ignoreCase = true) }
+    }
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
+        OutlinedTextField(settingsQuery, { settingsQuery = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            singleLine = true, label = { Text("Поиск разделов настроек") }, leadingIcon = { Icon(ReMeshIcons.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton({ settingsQuery = "" }) { Icon(ReMeshIcons.Close, "Очистить") } })
+        if (query.isNotEmpty()) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tabMatches.forEach { (key, name) -> item(key = "tab_$key") {
+                    SettingsActionRow(icon = ReMeshIcons.Settings, title = name, subtitle = "Раздел настроек", onClick = { selectedTabKey = key; settingsQuery = "" })
+                } }
+                studioMatches.forEach { section -> item(key = "studio_${section.name}") {
+                    SettingsActionRow(icon = section.icon, title = section.title, subtitle = section.detail, onClick = { studioInitial = section; showStudio = true; settingsQuery = "" })
+                } }
+                if (tabMatches.isEmpty() && studioMatches.isEmpty()) item { Text("Разделы не найдены") }
+            }
+            return@Column
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            ScrollableTabRow(selectedTabIndex = settingsTabs.indexOf(selectedSettingsTab).coerceAtLeast(0), edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.surface) {
+            MeshScrollableTabs(settingsTabs.indexOf(selectedSettingsTab).coerceAtLeast(0)) {
                 settingsTabs.forEach { tab ->
                     Tab(selected = selectedSettingsTab == tab, onClick = { selectedTabKey = tab.first }, text = { Text(tab.second, maxLines = 1) })
                 }
@@ -217,6 +232,10 @@ fun SettingsScreen(
             contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)
         ) {
         if (selectedSettingsTab.first == "GENERAL") {
+        if (ru.mesh.expressive.BuildConfig.TEACHER_DIAGNOSTICS) item(key = "teacher_diagnostic") {
+            SettingsActionRow(icon = ReMeshIcons.MenuBook, title = "ReMesh Teacher · диагностика",
+                subtitle = "Проверка профилей и демо журнала", onClick = { teacherPreview = true })
+        }
         if (hasUnseenRelease) {
             item(key = "whats_new_shortcut") {
                 ExpressiveSegmentedCard(index = 0, count = 1) {
@@ -235,7 +254,7 @@ fun SettingsScreen(
             }
         }
         item(key = "appearance_shortcut") {
-            MeshAppearanceShortcut(onClick = { selectedTabKey = "APPEARANCE" })
+            MeshAppearanceShortcut(onClick = { showStudio = true })
         }
         // 1. Account & Profile Card (M3 Expressive Segmented Hero)
         item {
@@ -412,36 +431,23 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "remesh_id") {
+        if (vipCredential.isNotBlank()) item(key = "remesh_id") {
             SettingsActionRow(icon = ReMeshIcons.AccountCircle, title = "ID ReMesh",
-                subtitle = identity?.let { if (it.banned) "${it.id} · заблокирован" else "${it.id} · нажмите, чтобы скопировать" }
-                    ?: if (registering) "Создаём профиль…" else if (vipCredential.isBlank()) "Создать ID ReMesh" else "Обновить ID ReMesh",
+                subtitle = identity?.let { if (it.banned) "${it.id} · заблокирован" else "${it.id} · нажмите, чтобы скопировать" } ?: "Обновить ID ReMesh",
                 onClick = {
                     val current = identity
                     if (current != null) {
                         clipboardManager.setText(AnnotatedString(current.id))
                         Toast.makeText(context, "ID ReMesh скопирован", Toast.LENGTH_SHORT).show()
-                    } else if (vipCredential.isNotBlank()) {
-                        accessRefresh++
-                    } else if (!registering && vipProfile != null) {
-                        registering = true
-                        settingsScope.launch {
-                            try {
-                                val invite = VipAccounts.register()
-                                if (vipSession.vipHistoryScope == vipProfile && vipSession.vipInvite.isBlank()) {
-                                    vipSession.vipInvite = invite
-                                    accessRefresh++
-                                }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Toast.makeText(context, e.localizedMessage ?: "Не удалось создать профиль", Toast.LENGTH_SHORT).show()
-                            } finally {
-                                registering = false
-                            }
-                        }
-                    }
+                    } else accessRefresh++
                 })
+        }
+
+        item(key = "remesh_recovery") {
+            SettingsActionRow(icon = ReMeshIcons.Key, title = "Восстановление ReMesh ID",
+                subtitle = if (vipCredential.isBlank()) "Подключить прежний аккаунт по коду"
+                    else "Сохранить код на случай переустановки",
+                onClick = { if (!registering && vipProfile != null) showRecovery = true })
         }
 
         item(key = "remesh_support") {
@@ -452,158 +458,12 @@ fun SettingsScreen(
         } // end GENERAL top
 
         if (selectedSettingsTab.first == "APPEARANCE") {
-        // 3. Section: Внешний вид и интерфейс
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsSectionHeader("Внешний вид и интерфейс")
-                SettingsActionRow(icon = ReMeshIcons.Palette, title = "Кастомизация",
-                    subtitle = "Цвет, текст, карточки, панель, движение и виджет", onClick = { showCustomization = true })
-                SettingsActionRow(icon = ReMeshIcons.Home, title = "Настроить главную", subtitle = "Порядок и видимость блоков", onClick = { showDashboardEditor = true })
-                listOf(
-                    "Следующий урок" to ru.mesh.expressive.service.NextLessonWidget::class.java,
-                    "Таймер урока и перемены" to ru.mesh.expressive.service.BreakWidget::class.java
-                ).forEach { (label, widget) ->
-                    SettingsActionRow(
-                        icon = ReMeshIcons.Widgets, title = "Виджет «$label»",
-                        subtitle = "Добавить на главный экран Android",
-                        onClick = {
-                            val manager = android.appwidget.AppWidgetManager.getInstance(context)
-                            val provider = android.content.ComponentName(context, widget)
-                            if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
-                                android.widget.Toast.makeText(context, "Выберите ReMesh в меню виджетов лаунчера", android.widget.Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    )
-                }
-                SettingsActionRow(icon = ReMeshIcons.Menu, title = "Настроить нижнюю панель", subtitle = "Порядок и выбор вкладок", onClick = { showDockEditor = true })
-                SettingsToggleRow(
-                    icon = ReMeshIcons.OpenInFull,
-                    title = "Детали на весь экран",
-                    subtitle = "Открывать уроки, задания и оценки отдельным экраном",
-                    isChecked = fullScreenDetails,
-                    onCheckedChange = viewModel::setFullScreenDetails
-                )
-                MeshAppearancePicker(
-                    selected = if (glassUiEnabled) "GLASS" else if (classicUiEnabled) "CLASSIC" else "EXPRESSIVE",
-                    onSelected = { viewModel.setMeshAppearance(it) },
-                    css = meshThemeCss,
-                    onCssChanged = { viewModel.setMeshThemeCss(it) }
-                )
-                if (glassUiEnabled) {
-                    var opacity by remember(glassOpacity) { mutableFloatStateOf(glassOpacity) }
-                    Text("Плотность стекла ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
-                    Slider(
-                        value = opacity,
-                        onValueChange = { opacity = it },
-                        onValueChangeFinished = { viewModel.setGlassOpacity(opacity) },
-                        valueRange = 0.75f..1f
-                    )
-                    if ("--glass-opacity" in meshThemeCss) {
-                        Text("Сейчас плотность задана в CSS", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                ExpressiveSegmentedCard(index = 1, count = 7) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingsIconBadge(icon = ReMeshIcons.DarkMode)
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text("Тема оформления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Светлый, тёмный или системный режим", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    val themeOptions = remember {
-                        listOf("SYSTEM" to "Системная", "DARK" to "Тёмная", "LIGHT" to "Светлая")
-                    }
-                    val selectedThemeOption = themeOptions.find { it.first == themeMode } ?: themeOptions.first()
-                    ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
-                        items = themeOptions,
-                        selectedItem = selectedThemeOption,
-                        onItemSelected = { viewModel.setThemeMode(it.first) },
-                        label = { it.second },
-                        showCheckmark = true,
-                        scrollable = false
-                    )
-                }
-                ExpressiveSegmentedCard(index = 2, count = 7) {
-                    SettingsToggleRow(
-                        icon = ReMeshIcons.Contrast,
-                        title = "AMOLED чёрный",
-                        subtitle = "Чистый чёрный фон (#000000) для OLED-экранов в тёмной теме",
-                        isChecked = isAmoledDark,
-                        onCheckedChange = { viewModel.toggleAmoledDark(it) }
-                    )
-                }
-                ExpressiveSegmentedCard(index = 3, count = 7) {
-                    SettingsToggleRow(
-                        icon = ReMeshIcons.Palette,
-                        title = "Monet Dynamic Color",
-                        subtitle = if (classicUiEnabled) "Применяется в режиме Material Expressive" else "Цвета под обои устройства (Material You)",
-                        isChecked = isMonetEnabled,
-                        accentIcon = true,
-                        onCheckedChange = onToggleMonet
-                    )
-                }
-                ExpressiveSegmentedCard(index = 4, count = 7) {
-                    SettingsToggleRow(
-                        icon = ReMeshIcons.TouchApp,
-                        title = "Плавные анимации",
-                        subtitle = "Переходы, раскрытие карточек и отклик на нажатие",
-                        isChecked = enableSpringPhysics,
-                        onCheckedChange = { viewModel.toggleEnableSpringPhysics(it) }
-                    )
-                }
-                ExpressiveSegmentedCard(index = 5, count = 7) {
-                    SettingsToggleRow(
-                        icon = ReMeshIcons.Vibration,
-                        title = "Тактильный отклик (Вибрация)",
-                        subtitle = "Мягкий виброотклик при переключении экранов и действий",
-                        isChecked = hapticFeedbackEnabled,
-                        onCheckedChange = { viewModel.toggleHapticFeedback(it) }
-                    )
-                }
-                SnowSettingsCard(
-                    viewModel = viewModel,
-                    index = 6,
-                    count = 7
-                )
+            item {
+                SettingsActionRow(icon = ReMeshIcons.Palette, title = "ReMesh UI Studio",
+                    subtitle = "Темы, навигация, фоны и виджеты",
+                    onClick = { showStudio = true })
             }
         }
-
-        // Section: Навигация и стартовый экран
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsSectionHeader("Навигация и экран запуска")
-                ExpressiveSegmentedCard(index = 0, count = 1) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingsIconBadge(icon = ReMeshIcons.Home)
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text("Стартовый экран", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Какой раздел открывать первым при входе в приложение", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    val startTabOptions = remember {
-                        listOf(
-                            "DASHBOARD" to "Главная",
-                            "SCHEDULE" to "Расписание",
-                            "HOMEWORK" to "Задания",
-                            "MARKS" to "Оценки"
-                        )
-                    }
-                    val selectedStartTabOption = startTabOptions.find { it.first == startTab } ?: startTabOptions.first()
-                    ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
-                        items = startTabOptions,
-                        selectedItem = selectedStartTabOption,
-                        onItemSelected = { viewModel.setStartTab(it.first) },
-                        label = { it.second },
-                        showCheckmark = true,
-                        scrollable = true
-                    )
-                }
-            }
-        }
-
-        } // end APPEARANCE
 
         if (selectedSettingsTab.first == "STUDY") {
         // Section: Расписание и Домашние задания
@@ -1490,12 +1350,13 @@ private fun SnowSettingsCard(
     val snowCustomSpeed by viewModel.snowCustomSpeed.collectAsState()
     val snowCustomWind by viewModel.snowCustomWind.collectAsState()
     val snowCustomSize by viewModel.snowCustomSize.collectAsState()
+    val snowAppearance by viewModel.snowAppearance.collectAsState()
 
     ExpressiveSegmentedCard(index = index, count = count) {
         SettingsToggleRow(
             icon = ReMeshIcons.AcUnit,
             title = "Снегопад",
-            subtitle = "Атмосферный снег в оформлении интерфейса",
+            subtitle = "Снег, звёздная пыль и светящиеся частицы",
             isChecked = isSnowEnabled,
             accentIcon = true,
             onCheckedChange = { viewModel.toggleSnowEnabled(it) }
@@ -1506,14 +1367,20 @@ private fun SnowSettingsCard(
             exit = fadeOut() + shrinkVertically()
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val snowOptions = remember {
-                    listOf(
-                        "HEADER" to "Лёгкий в шапке",
-                        "BACKGROUND" to "Снегопад на фоне",
-                        "BLIZZARD" to "Метель на фоне",
-                        "CUSTOM" to "Свой режим"
+                // Preview remains visible even when the main screen uses opaque cards.
+                Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    ru.mesh.expressive.ui.components.SnowfallOverlay(
+                        mode = ru.mesh.expressive.shared.SnowProfile.fromKey(snowMode),
+                        shape = ru.mesh.expressive.shared.SnowParticleShape.fromKey(snowShape),
+                        customCount = snowCustomCount, customSpeed = snowCustomSpeed,
+                        customWind = snowCustomWind, customSizeScale = snowCustomSize,
+                        appearance = snowAppearance, preview = true,
+                        modifier = Modifier.matchParentSize()
                     )
+                    Text("Живой предпросмотр", Modifier.align(Alignment.BottomCenter).padding(10.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Text("До 500 частиц на основном экране, до 160 в шапке и до 150 в предпросмотре. В режиме фокуса, энергосбережения и при отключённых анимациях — статично, до 64 частиц.", style = MaterialTheme.typography.bodySmall)
+                val snowOptions = remember { ru.mesh.expressive.shared.SnowProfile.entries.map { it.key to it.title } }
                 val selectedSnowOption = snowOptions.find { it.first == snowMode } ?: snowOptions.first()
                 ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
                     items = snowOptions,
@@ -1524,12 +1391,7 @@ private fun SnowSettingsCard(
                     scrollable = false,
                     vertical = true
                 )
-                val shapeOptions = remember {
-                    listOf(
-                        "CIRCLE" to "Кругляшок",
-                        "SNOWFLAKE" to "Снежинка"
-                    )
-                }
+                val shapeOptions = remember { ru.mesh.expressive.shared.SnowParticleShape.entries.map { it.key to it.title } }
                 val selectedShapeOption = shapeOptions.find { it.first == snowShape } ?: shapeOptions.first()
                 ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
                     items = shapeOptions,
@@ -1538,28 +1400,25 @@ private fun SnowSettingsCard(
                     label = { it.second },
                     icon = { if (it.first == "SNOWFLAKE") ReMeshIcons.AcUnit else ReMeshIcons.Circle },
                     showCheckmark = true,
-                    scrollable = false
+                    scrollable = false,
+                    vertical = true
                 )
-                AnimatedVisibility(
-                    visible = snowMode == "CUSTOM",
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Точная настройка выбранного режима", style = MaterialTheme.typography.titleSmall)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SnowSliderRow(
-                            title = "Количество",
+                            title = "Количество (до 500)",
                             valueText = "$snowCustomCount",
                             value = snowCustomCount.toFloat(),
-                            valueRange = 10f..150f,
+                            valueRange = 10f..500f,
                             valueLabel = { "${it.roundToInt()}" },
                             onValueChange = { viewModel.setSnowCustomCount(it.roundToInt(), persist = false) },
                             onValueChangeFinished = { viewModel.persistSnowCustomSettings() }
                         )
                         SnowSliderRow(
-                            title = "Скорость падения",
+                            title = "Скорость (минус — вверх)",
                             valueText = "${snowCustomSpeed.roundToInt()}",
                             value = snowCustomSpeed,
-                            valueRange = 15f..180f,
+                            valueRange = -260f..260f,
                             valueLabel = { "${it.roundToInt()}" },
                             onValueChange = { viewModel.setSnowCustomSpeed(it, persist = false) },
                             onValueChangeFinished = { viewModel.persistSnowCustomSettings() }
@@ -1568,7 +1427,7 @@ private fun SnowSettingsCard(
                             title = "Ветер",
                             valueText = "${snowCustomWind.roundToInt()}",
                             value = snowCustomWind,
-                            valueRange = -100f..100f,
+                            valueRange = -200f..200f,
                             valueLabel = { "${it.roundToInt()}" },
                             onValueChange = { viewModel.setSnowCustomWind(it, persist = false) },
                             onValueChangeFinished = { viewModel.persistSnowCustomSettings() }
@@ -1577,13 +1436,23 @@ private fun SnowSettingsCard(
                             title = "Размер частиц",
                             valueText = String.format(java.util.Locale.US, "%.1fx", snowCustomSize),
                             value = snowCustomSize,
-                            valueRange = 0.5f..2.0f,
+                            valueRange = 0.3f..3.0f,
                             valueLabel = { String.format(java.util.Locale.US, "%.1fx", it) },
                             onValueChange = { viewModel.setSnowCustomSize((it * 10f).roundToInt() / 10f, persist = false) },
                             onValueChangeFinished = { viewModel.persistSnowCustomSettings() }
                         )
-                    }
+                        SnowSliderRow("Прозрачность", "${(snowAppearance.opacity * 100).roundToInt()}%", snowAppearance.opacity * 100, 10f..100f, { "${it.roundToInt()}%" }, { viewModel.setSnowAppearance(snowAppearance.copy(opacity = it / 100), false) }, viewModel::persistSnowCustomSettings)
+                        SnowSliderRow("Покачивание", "${snowAppearance.sway.roundToInt()} dp", snowAppearance.sway, 0f..60f, { "${it.roundToInt()} dp" }, { viewModel.setSnowAppearance(snowAppearance.copy(sway = it), false) }, viewModel::persistSnowCustomSettings)
+                        SnowSliderRow("Вращение", "${(snowAppearance.spin * 100).roundToInt()}%", snowAppearance.spin * 100, 0f..300f, { "${it.roundToInt()}%" }, { viewModel.setSnowAppearance(snowAppearance.copy(spin = it / 100), false) }, viewModel::persistSnowCustomSettings)
                 }
+                val palettes = remember { listOf("AUTO" to "По теме", "WHITE" to "Белый", "ICE" to "Лёд", "AURORA" to "Aurora", "GOLD" to "Золото") }
+                ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                    items = palettes, selectedItem = palettes.first { it.first == snowAppearance.palette },
+                    onItemSelected = { viewModel.setSnowAppearance(snowAppearance.copy(palette = it.first)) },
+                    label = { it.second }, showCheckmark = true, scrollable = false, vertical = true
+                )
+                SettingsToggleRow(icon = ReMeshIcons.AcUnit, title = "Свечение частиц", subtitle = "Мягкий свет вокруг частиц", isChecked = snowAppearance.glow, onCheckedChange = { viewModel.setSnowAppearance(snowAppearance.copy(glow = it)) })
+                TextButton(onClick = { viewModel.resetSnowMode() }) { Text("Сбросить параметры режима") }
                 AnimatedVisibility(
                     visible = snowMode != "HEADER",
                     enter = fadeIn() + expandVertically(),
@@ -1592,7 +1461,7 @@ private fun SnowSettingsCard(
                     SettingsToggleRow(
                         icon = ReMeshIcons.Layers,
                         title = "Перекрывать карточки",
-                        subtitle = "Деликатный полупрозрачный слой поверх интерфейса",
+                        subtitle = "Показывать частицы поверх карточек, даже непрозрачных",
                         isChecked = snowOverCards,
                         onCheckedChange = { viewModel.toggleSnowOverCards(it) }
                     )
@@ -1701,6 +1570,7 @@ private fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp),
@@ -1973,5 +1843,147 @@ fun SettingsRedesignGreenMonetPreview() {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+internal fun StudioSystemOptions(section: StudioSection, viewModel: MeshMainViewModel, isMonetEnabled: Boolean, onToggleMonet: (Boolean) -> Unit, change: (() -> Unit) -> Unit) {
+    val context = LocalContext.current
+    val glassUiEnabled by viewModel.glassUiEnabled.collectAsState()
+    val classicUiEnabled by viewModel.classicUiEnabled.collectAsState()
+    val meshThemeCss by viewModel.meshThemeCss.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
+    val isAmoledDark by viewModel.isAmoledDark.collectAsState()
+    val enableSpringPhysics by viewModel.enableSpringPhysics.collectAsState()
+    val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
+    val fullScreenDetails by viewModel.fullScreenDetails.collectAsState()
+    val startTab by viewModel.startTab.collectAsState()
+    when (section) {
+        StudioSection.Theme -> {
+    MeshAppearancePicker(
+        selected = if (glassUiEnabled) "GLASS" else if (classicUiEnabled) "CLASSIC" else "EXPRESSIVE",
+        onSelected = { selection -> change { viewModel.setMeshAppearance(selection) } },
+        css = meshThemeCss,
+        onCssChanged = { css -> change { viewModel.setMeshThemeCss(css) } }
+    )
+    ExpressiveSegmentedCard(index = 1, count = 7) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingsIconBadge(icon = ReMeshIcons.DarkMode)
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text("Тема оформления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Светлый, тёмный или системный режим", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val themeOptions = remember {
+            listOf("SYSTEM" to "Системная", "DARK" to "Тёмная", "LIGHT" to "Светлая")
+        }
+        val selectedThemeOption = themeOptions.find { it.first == themeMode } ?: themeOptions.first()
+        ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+            items = themeOptions,
+            selectedItem = selectedThemeOption,
+            onItemSelected = { selected -> change { viewModel.setThemeMode(selected.first) } },
+            label = { it.second },
+            showCheckmark = true,
+            scrollable = false
+        )
+    }
+    ExpressiveSegmentedCard(index = 2, count = 7) {
+        SettingsToggleRow(
+            icon = ReMeshIcons.Contrast,
+            title = "AMOLED чёрный",
+            subtitle = "Чистый чёрный фон (#000000) для OLED-экранов в тёмной теме",
+            isChecked = isAmoledDark,
+            onCheckedChange = { enabled -> change { viewModel.toggleAmoledDark(enabled) } }
+        )
+    }
+    ExpressiveSegmentedCard(index = 3, count = 7) {
+        SettingsToggleRow(
+            icon = ReMeshIcons.Palette,
+            title = "Monet Dynamic Color",
+            subtitle = if (classicUiEnabled) "Применяется в режиме Material Expressive" else "Цвета под обои устройства (Material You)",
+            isChecked = isMonetEnabled,
+            accentIcon = true,
+            onCheckedChange = onToggleMonet
+        )
+    }
+        }
+        StudioSection.Motion -> {
+    ExpressiveSegmentedCard(index = 4, count = 7) {
+        SettingsToggleRow(
+            icon = ReMeshIcons.TouchApp,
+            title = "Плавные анимации",
+            subtitle = "Переходы, раскрытие карточек и отклик на нажатие",
+            isChecked = enableSpringPhysics,
+            onCheckedChange = { viewModel.toggleEnableSpringPhysics(it) }
+        )
+    }
+    ExpressiveSegmentedCard(index = 5, count = 7) {
+        SettingsToggleRow(
+            icon = ReMeshIcons.Vibration,
+            title = "Тактильный отклик (Вибрация)",
+            subtitle = "Мягкий виброотклик при переключении экранов и действий",
+            isChecked = hapticFeedbackEnabled,
+            onCheckedChange = { viewModel.toggleHapticFeedback(it) }
+        )
+    }
+            SnowSettingsCard(viewModel, index = 0, count = 1)
+        }
+        StudioSection.Navigation -> {
+    SettingsToggleRow(
+        icon = ReMeshIcons.OpenInFull,
+        title = "Детали на весь экран",
+        subtitle = "Открывать уроки, задания и оценки отдельным экраном",
+        isChecked = fullScreenDetails,
+        onCheckedChange = viewModel::setFullScreenDetails
+    )
+    ExpressiveSegmentedCard(index = 0, count = 1) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingsIconBadge(icon = ReMeshIcons.Home)
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text("Стартовый экран", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Какой раздел открывать первым при входе в приложение", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val startTabOptions = remember {
+            listOf(
+                "DASHBOARD" to "Главная",
+                "SCHEDULE" to "Расписание",
+                "HOMEWORK" to "Задания",
+                "MARKS" to "Оценки"
+            )
+        }
+        val selectedStartTabOption = startTabOptions.find { it.first == startTab } ?: startTabOptions.first()
+        ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+            items = startTabOptions,
+            selectedItem = selectedStartTabOption,
+            onItemSelected = { viewModel.setStartTab(it.first) },
+            label = { it.second },
+            showCheckmark = true,
+            scrollable = true
+        )
+    }
+        }
+        StudioSection.Widgets -> {
+    listOf(
+        "Следующий урок" to ru.mesh.expressive.service.NextLessonWidget::class.java,
+        "Таймер урока и перемены" to ru.mesh.expressive.service.BreakWidget::class.java
+    ).forEach { (label, widget) ->
+        SettingsActionRow(
+            icon = ReMeshIcons.Widgets, title = "Виджет «$label»",
+            subtitle = "Добавить на главный экран Android",
+            onClick = {
+                val manager = android.appwidget.AppWidgetManager.getInstance(context)
+                val provider = android.content.ComponentName(context, widget)
+                if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
+                    android.widget.Toast.makeText(context, "Выберите ReMesh в меню виджетов лаунчера", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        )
+    }
+        }
+        else -> Unit
     }
 }
