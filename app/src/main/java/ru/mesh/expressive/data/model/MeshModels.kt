@@ -71,7 +71,8 @@ data class LessonScheduleItem(
     val isReplacement: Boolean = false,
     val originalSubject: String? = null,
     val originalRoom: String? = null,
-    val teacherSpecialty: String? = null
+    val teacherSpecialty: String? = null,
+    val bellId: Long? = null
 ) {
     val isExtraActivity: Boolean
         get() = source.equals("AE", ignoreCase = true) || source.equals("EC", ignoreCase = true)
@@ -1044,7 +1045,12 @@ data class MissedLessonItem(
     val description: String = "",
     val isExcused: Boolean = true,
     val isNotified: Boolean = false,
-    val isPlanned: Boolean = false
+    val isPlanned: Boolean = false,
+    val scheduleItemId: Long? = null,
+    val scheduleSubjectId: Long? = null,
+    val scheduleStartTime: String? = null,
+    val scheduleBellId: Long? = null,
+    val scheduleAttendance: AttendanceType? = null
 )
 
 data class AttendanceDayRecord(

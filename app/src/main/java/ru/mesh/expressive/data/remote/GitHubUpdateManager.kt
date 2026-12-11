@@ -107,7 +107,7 @@ class GitHubUpdateManager {
                 .associateBy { it.optString("browser_download_url") }
         }.orEmpty()
         val apkUrl = officialUpdateApkUrls(tag).firstOrNull(byUrl::containsKey)
-        val asset = byUrl[apkUrl]
+        val asset = apkUrl?.let(byUrl::get)
         return GitHubReleaseInfo(
             tagName = tag,
             name = json.optString("name").takeIf { !json.isNull("name") && it.isNotBlank() } ?: "ReMesh $tag",

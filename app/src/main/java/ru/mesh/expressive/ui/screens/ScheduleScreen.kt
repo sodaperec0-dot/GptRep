@@ -46,6 +46,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import ru.mesh.expressive.ui.components.onScreenPosition
 import ru.mesh.expressive.util.inProgressAt
+import ru.mesh.expressive.util.applyScheduleAttendance
+import ru.mesh.expressive.util.attendanceFromMark
 import ru.mesh.expressive.util.parseLessonTime
 import ru.mesh.expressive.util.roomLabel
 import androidx.compose.ui.draw.clip
@@ -73,6 +75,8 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
     val scheduleToday by viewModel.scheduleToday.collectAsState()
     val scheduleTomorrow by viewModel.scheduleTomorrow.collectAsState()
     val scheduleTimeline by viewModel.scheduleTimeline.collectAsState()
+    val attendance by viewModel.attendance.collectAsState()
+    val attendanceByDate = remember(attendance.days) { attendance.days.associateBy { it.rawDate } }
     val now by produceState(initialValue = java.time.LocalDateTime.now(), active) {
         while (active) {
             value = java.time.LocalDateTime.now()
@@ -141,6 +145,19 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
             )
             cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
             item
+        }
+    }
+
+    val weekWithAttendance = remember(weekDays, weekSchedule, scheduleToday, scheduleTomorrow, attendanceByDate, todayDateStr) {
+        val tomorrow = java.time.LocalDate.parse(todayDateStr).plusDays(1).toString()
+        weekDays.associate { day ->
+            val date = day.dateStr
+            val lessons = weekSchedule[date] ?: when (date) {
+                todayDateStr -> scheduleToday
+                tomorrow -> scheduleTomorrow
+                else -> emptyList()
+            }
+            date to applyScheduleAttendance(lessons, attendanceByDate[date])
         }
     }
 
@@ -287,11 +304,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
                     FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 2,
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         weekDays.forEach { day ->
-                            val entries = weekSchedule[day.dateStr] ?: when (day.dateStr) {
-                                now.toLocalDate().toString() -> scheduleToday
-                                now.toLocalDate().plusDays(1).toString() -> scheduleTomorrow
-                                else -> emptyList()
-                            }
+                            val entries = weekWithAttendance[day.dateStr].orEmpty()
                             val weekLessons = if (hideExtraActivities) entries.filterNot { it.isExtraActivity } else entries
                             MeshCard(Modifier.fillMaxWidth(.48f), containerColor = if (day.isToday) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -318,16 +331,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
             }
             // Lessons List for Selected Day
             val selectedDateStr = daysDates.getOrNull(selectedDayIndex) ?: ""
-            val rawLessons = weekSchedule[selectedDateStr]
-                ?: if (weekOffset == 0 && !isSunday) {
-                    when (selectedDayIndex) {
-                        todayDayOfWeekIndex -> scheduleToday
-                        todayDayOfWeekIndex + 1 -> scheduleTomorrow
-                        else -> emptyList()
-                    }
-                } else {
-                    emptyList()
-                }
+            val rawLessons = weekWithAttendance[selectedDateStr].orEmpty()
             val visibleLessons = if (hideExtraActivities) rawLessons.filterNot { it.isExtraActivity } else rawLessons
             val lessons = if (scheduleMode == 0) visibleLessons.sortedWith(
                 compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: java.time.LocalTime.MAX }.thenBy { it.lessonNumber }
@@ -471,6 +475,7 @@ fun DetailedLessonCard(
     val lessonClick = if (onClick != null) Modifier.reMeshPress(interaction, .985f).combinedClickable(
         interactionSource=interaction, indication=null, onClick={ onClick(origin) }, onLongClick={ radialOpen=true }) else Modifier
     val location = lesson.roomLabel().takeUnless { lesson.room.isBlank() || lesson.room == "—" }
+    val gradeText = lesson.rawMark?.takeUnless { attendanceFromMark(it) != null }
     val timeAndRoom = listOfNotNull(
         "${lesson.startTime}–${lesson.endTime}".takeIf { showTime && lesson.startTime.isNotBlank() },
         location
@@ -530,11 +535,11 @@ fun DetailedLessonCard(
                         )
                     }
 
-                    val hasMark = lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
+                    val hasMark = lesson.mark != null || lesson.isPoint || !gradeText.isNullOrBlank()
                     if (hasMark) {
                         val isPt = lesson.isPoint || lesson.rawMark?.endsWith(".") == true || lesson.rawMark == "."
                         val markText = when {
-                            !lesson.rawMark.isNullOrBlank() -> lesson.rawMark!!
+                            !gradeText.isNullOrBlank() -> gradeText
                             isPt -> if (lesson.mark != null) "${lesson.mark}." else "•"
                             lesson.mark != null -> "${lesson.mark}"
                             else -> "•"
@@ -610,11 +615,11 @@ fun DetailedLessonCard(
                         )
                     }
 
-                    val hasDetailedMark = lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
+                    val hasDetailedMark = lesson.mark != null || lesson.isPoint || !gradeText.isNullOrBlank()
                     if (hasDetailedMark) {
                         val isPt = lesson.isPoint || lesson.rawMark?.endsWith(".") == true || lesson.rawMark == "."
                         val markText = when {
-                            !lesson.rawMark.isNullOrBlank() -> lesson.rawMark!!
+                            !gradeText.isNullOrBlank() -> gradeText
                             isPt -> if (lesson.mark != null) "${lesson.mark}." else "•"
                             lesson.mark != null -> "${lesson.mark}"
                             else -> "•"

@@ -24,6 +24,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.model.*
 import ru.mesh.expressive.util.replacementOriginal
+import ru.mesh.expressive.util.attendanceFromMark
+import ru.mesh.expressive.util.recordedAbsence
 import ru.mesh.expressive.data.remote.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1329,12 +1331,14 @@ class MeshRepository(val sessionManager: SessionManager) {
                             teacherName = teacherFormatted,
                             teacherSpecialty = teacherObj?.explicitSpecialty(),
                             isOngoing = false,
-                            isCanceled = ev.cancelled == true || ev.isMissedLesson == true,
+                            isCanceled = ev.cancelled == true,
+                            attendanceStatus = attendanceFromMark(rawMarkStr)
+                                ?: if (ev.isMissedLesson == true) recordedAbsence(null) else AttendanceType.PRESENT,
                             isReplacement = ev.isReplacement,
                             originalSubject = original?.subjectName,
                             originalRoom = original?.roomNumber ?: original?.roomName,
                             mark = markVal,
-                            rawMark = rawMarkStr,
+                            rawMark = rawMarkStr?.takeUnless { attendanceFromMark(it) != null },
                             isPoint = isPt,
                             pointDate = firstMark?.pointDate,
                             markId = firstMark?.id,
@@ -1347,7 +1351,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                                 ev.lessonForm?.name?.contains("контрольн", ignoreCase = true) == true,
                             lessonFormName = ev.lessonForm?.name,
                             materialsCount = eventMatCount,
-                            source = ev.source
+                            source = ev.source,
+                            bellId = ev.bellId
                         )
                         currentDayLessons.add(lessonItem)
 
@@ -2374,7 +2379,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                 teacherName = teacherFormatted,
                 teacherSpecialty = dto.teacher?.explicitSpecialty(),
                 isOngoing = false,
-                isCanceled = dto.isMissedLesson == true,
+                attendanceStatus = attendanceFromMark(firstMark?.value)
+                    ?: if (dto.isMissedLesson == true) recordedAbsence(dto.nonattendanceReasonId) else AttendanceType.PRESENT,
                 mark = markVal,
                 markWeight = markW,
                 homework = hwText
@@ -2419,7 +2425,21 @@ class MeshRepository(val sessionManager: SessionManager) {
                 isReplacement = index == 0
             )
         }
-        _weekSchedule.value = mapOf(today.toString() to lessonsToday, tomorrow.toString() to lessonsTomorrow)
+        val previousDay = today.minusDays(1).toString()
+        val previousLessons = lessonsToday.take(2).mapIndexed { index, lesson ->
+            lesson.copy(
+                id = "demo_previous_${lesson.id}",
+                date = previousDay,
+                isOngoing = false,
+                isCanceled = false,
+                attendanceStatus = if (index == 0) AttendanceType.ABSENT_UNEXCUSED else AttendanceType.ABSENT_ILLNESS
+            )
+        }
+        _weekSchedule.value = mapOf(
+            previousDay to previousLessons,
+            today.toString() to lessonsToday,
+            tomorrow.toString() to lessonsTomorrow
+        )
         _scheduleToday.value = lessonsToday
         _scheduleTomorrow.value = lessonsTomorrow
         _homeworkList.value = DemoMockDataProvider.homeworkList.map { item ->
@@ -4622,12 +4642,14 @@ class MeshRepository(val sessionManager: SessionManager) {
                         teacherName = teacherFormatted,
                         teacherSpecialty = teacherObj?.explicitSpecialty(),
                         isOngoing = false,
-                        isCanceled = ev.cancelled == true || ev.isMissedLesson == true,
+                        isCanceled = ev.cancelled == true,
+                        attendanceStatus = attendanceFromMark(rawMarkStr)
+                            ?: if (ev.isMissedLesson == true) recordedAbsence(null) else AttendanceType.PRESENT,
                         isReplacement = ev.isReplacement,
                         originalSubject = original?.subjectName,
                         originalRoom = original?.roomNumber ?: original?.roomName,
                         mark = markVal,
-                        rawMark = rawMarkStr,
+                        rawMark = rawMarkStr?.takeUnless { attendanceFromMark(it) != null },
                         isPoint = isPt,
                         pointDate = firstMark?.pointDate,
                         markId = firstMark?.id,
@@ -4640,7 +4662,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                             ev.lessonForm?.name?.contains("контрольн", ignoreCase = true) == true,
                         lessonFormName = ev.lessonForm?.name,
                         materialsCount = eventMatCount,
-                        source = ev.source
+                        source = ev.source,
+                        bellId = ev.bellId
                     )
                     currentDayLessons.add(lessonItem)
                 }
@@ -4877,7 +4900,12 @@ class MeshRepository(val sessionManager: SessionManager) {
                     description = l.description ?: attDay?.description ?: "",
                     isExcused = isAttendanceExcused(l.reasonId ?: attDay?.reasonId, l.healthStatus, l.notified ?: attDay?.notified),
                     isNotified = l.notified == true || attDay?.notified == true,
-                    isPlanned = isPlan
+                    isPlanned = isPlan,
+                    scheduleItemId = l.scheduleItemId,
+                    scheduleSubjectId = l.subjectId,
+                    scheduleStartTime = l.beginTime,
+                    scheduleBellId = l.bellId,
+                    scheduleAttendance = recordedAbsence(l.reasonId ?: attDay?.reasonId, l.healthStatus, l.notified ?: attDay?.notified)
                 )
             }
 

@@ -16,6 +16,9 @@ import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.MeshCardLevel
 import ru.mesh.expressive.util.roomLabel
+import ru.mesh.expressive.util.absenceLabel
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import ru.mesh.expressive.util.SchoolCountdown
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -50,11 +53,22 @@ import ru.mesh.expressive.ui.theme.*
 @Composable
 internal fun LessonStatusBadges(lesson: LessonScheduleItem, modifier: Modifier = Modifier, showChanges: Boolean = true) {
     val control = lesson.isControlWork || lesson.lessonFormName?.contains("контрольн", ignoreCase = true) == true
-    if (!lesson.isCanceled && !lesson.isReplacement && !control) return
+    val absence = lesson.absenceLabel
+    if (!lesson.isCanceled && !lesson.isReplacement && !control && absence == null) return
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (lesson.isCanceled) {
             LessonStatusBadge("Урок отменён", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
+            if (absence != null) {
+                val colors = MaterialTheme.colorScheme
+                val illness = absence == "Б"
+                LessonStatusBadge(
+                    absence,
+                    if (illness) colors.tertiaryContainer else colors.errorContainer,
+                    if (illness) colors.onTertiaryContainer else colors.onErrorContainer,
+                    if (illness) "Б — пропуск по болезни" else "Н — пропуск урока"
+                )
+            }
             if (lesson.isReplacement) LessonStatusBadge("Замена", Color(0xFF391D09), Color(0xFFFF9A2F))
             if (control) LessonStatusBadge("Контрольная", Color(0xFFD3002D), Color.White)
         }
@@ -73,8 +87,9 @@ internal fun LessonStatusBadges(lesson: LessonScheduleItem, modifier: Modifier =
 }
 
 @Composable
-private fun LessonStatusBadge(label: String, background: Color, foreground: Color) {
-    Surface(shape = MaterialTheme.shapes.small, color = background, contentColor = foreground) {
+private fun LessonStatusBadge(label: String, background: Color, foreground: Color, description: String? = null) {
+    val semantics = description?.let { Modifier.clearAndSetSemantics { contentDescription = it } } ?: Modifier
+    Surface(modifier = semantics, shape = MaterialTheme.shapes.small, color = background, contentColor = foreground) {
         Text(label, Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
     }
