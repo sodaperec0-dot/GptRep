@@ -1,7 +1,7 @@
 name: ReMesh iOS unsigned IPA
 on:
   push:
-    branches: [redesign/ui-v2]
+    branches: [redesign/ui-v2, codex/aurora-glass-ios]
     paths:
       - 'ios/**'
       - 'shared/**'

@@ -25,7 +25,13 @@ import androidx.compose.foundation.BorderStroke
 import ru.mesh.expressive.ui.theme.normalizeHex
 
 @Composable
-internal fun ReMeshApp(store: CredentialStore, client: () -> HttpClient) {
+internal fun ReMeshApp(
+    store: CredentialStore,
+    nativeTab: Int? = null,
+    resetNativeTab: () -> Unit = {},
+    onNavigationChanged: ((Boolean, Boolean, Boolean, Boolean) -> Unit)? = null,
+    client: () -> HttpClient
+) {
     val http = remember { client() }
     DisposableEffect(http) { onDispose { http.close() } }
     val api = remember(http) { ReMeshApi(http) }
@@ -66,9 +72,19 @@ internal fun ReMeshApp(store: CredentialStore, client: () -> HttpClient) {
     }
     fun connect(value: String, account: JsonObject) {
         check(store.write(value)) { "Не удалось сохранить аккаунт в Keychain" }
-        token = value; member = JsonObject(account.filterKeys { it != "credential" }); code = ""; social = null; wallet = null; admin = null; history = emptyList(); question = ""; promo = ""; tab = 0
+        token = value; member = JsonObject(account.filterKeys { it != "credential" }); code = ""; social = null; wallet = null; admin = null; history = emptyList(); question = ""; promo = ""; tab = 0; resetNativeTab()
     }
     LaunchedEffect(Unit) { token?.let { t -> runRequest { member = api.me(t) } } }
+    val connected = token != null && member != null
+    LaunchedEffect(connected, nativeTab, busy, glass, dark) {
+        onNavigationChanged?.invoke(connected, busy, glass, dark)
+    }
+    LaunchedEffect(nativeTab) {
+        if (nativeTab != null && tab != nativeTab) {
+            tab = nativeTab
+            message = ""
+        }
+    }
     val accent = Color(0xFF000000 or applied.toLong())
     val bg = if (dark) Color(AuroraGlass.base) else Color(0xFFECE7FA)
     val onAccent = if(AuroraGlass.useDarkText(accent.luminance())) Color.Black else Color.White
@@ -142,15 +158,15 @@ internal fun ReMeshApp(store: CredentialStore, client: () -> HttpClient) {
                                 Panel("Aurora · оформление",glass){Text("Локальные настройки сохраняются на iPhone");OutlinedTextField(palette,{palette=it},label={Text("HEX акцент")},singleLine=true);Button(onClick={normalizeHex(palette)?.toInt(16)?.let{applied=it}?:run{message="Введите 6 HEX-символов"}}){Text("Применить")};Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Switch(dark,{dark=it});Text("Тёмная тема",Modifier.padding(top=12.dp))};Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Switch(glass,{glass=it});Text("Прозрачные карточки",Modifier.padding(top=12.dp))};Text("Коллекция Aurora · статичные фоны")
                                     listOf(listOf("space" to "Space","flow" to "Flow"),listOf("waves" to "Waves","ambient" to "Ambient")).forEach { pair -> Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) { pair.forEach { (id,label) -> FilterChip(selected=wallpaper==id,onClick={wallpaper=id},label={Text(label)},modifier=Modifier.weight(1f)) } } }
                                     TextButton({wallpaper=""}) { Text("Сбросить фон") }
-                                    Text("Это не системный Liquid Glass. Анимация обоев и полный UI Studio пока не перенесены.")}
-                                Panel("Аккаунт",glass){Text("Выход удаляет только локальный токен, не серверный аккаунт. Сохраните код восстановления в безопасном месте.");OutlinedButton(onClick={showRecovery=true},enabled=!busy){Text("Показать код восстановления")};OutlinedButton(onClick={if(store.clear()){token=null;member=null;social=null;wallet=null;admin=null;history=emptyList();question="";promo="";message="";tab=0}else message="Не удалось очистить Keychain"},enabled=!busy){Text("Выйти")}}
+                                    Text("Карточки используют материал Aurora. На iOS 26 навигация использует системное стекло.")}
+                                Panel("Аккаунт",glass){Text("Выход удаляет только локальный токен, не серверный аккаунт. Сохраните код восстановления в безопасном месте.");OutlinedButton(onClick={showRecovery=true},enabled=!busy){Text("Показать код восстановления")};OutlinedButton(onClick={if(store.clear()){token=null;member=null;social=null;wallet=null;admin=null;history=emptyList();question="";promo="";message="";tab=0;resetNativeTab()}else message="Не удалось очистить Keychain"},enabled=!busy){Text("Выйти")}}
                                 if(showRecovery) AlertDialog(onDismissRequest={showRecovery=false},title={Text("Секретный код восстановления")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Text("Не отправляйте этот код другим людям: он даёт доступ к вашему аккаунту.");Text(t)}},confirmButton={TextButton(onClick={showRecovery=false}){Text("Скрыть")}})
                             }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                if(t!=null && member!=null) NavigationBar(modifier = Modifier.padding(bottom=6.dp).clip(RoundedCornerShape(30.dp)),containerColor=scheme.background.copy(alpha=if(glass).85f else 1f)) {
+                if(connected && nativeTab == null) NavigationBar(modifier = Modifier.padding(bottom=6.dp).clip(RoundedCornerShape(30.dp)),containerColor=scheme.background.copy(alpha=if(glass).85f else 1f)) {
                     listOf("Главная","Social","Монеты","AI","Стиль").forEachIndexed{i,label->NavigationBarItem(selected=tab==i,onClick={if(!busy){tab=i;message=""}},icon={Text(listOf("⌂","◎","R","✦","◈")[i],style=MaterialTheme.typography.titleLarge)},label={Text(label)},alwaysShowLabel=true)}
                 }
             }
