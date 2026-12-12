@@ -67,6 +67,7 @@ internal fun ReleaseUpdatesScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val catalog by viewModel.releaseCatalog.collectAsState()
+    val automatic by viewModel.isAutoUpdatesAndCounterEnabled.collectAsState()
     val hasUnseenRelease by viewModel.hasUnseenRelease.collectAsState()
     val installed = BuildConfig.VERSION_NAME
     val installedTag = "v$installed"
@@ -91,6 +92,21 @@ internal fun ReleaseUpdatesScreen(
     ) {
         item(key = "release_status") {
             ReleaseStatusCard(catalog, installed, viewModel::refreshReleaseCatalog, viewModel::openReleaseInstaller)
+        }
+        item(key = "automatic_updates") {
+            MeshCard {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Автоматически проверять обновления", style = MaterialTheme.typography.titleSmall)
+                        Text("ReMesh напомнит о новой версии при запуске", style = MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.Switch(automatic, viewModel::toggleAutoUpdatesAndCounter)
+                }
+            }
         }
         if (installedRelease != null) {
             item(key = "whats_new") {
@@ -160,7 +176,7 @@ private fun ReleaseStatusCard(
         catalog.latestFailed -> "Не удалось проверить обновления. Попробуйте ещё раз."
         latest == null -> "Проверка ещё не выполнялась"
         installable -> "Доступно обновление"
-        updateAvailable -> "Новая версия опубликована. APK пока недоступен."
+        updateAvailable -> "Для опубликованного релиза пока нет APK Android."
         isNewerRelease(installed, latest.tagName) -> "Установленная сборка новее опубликованной"
         else -> "Установлена актуальная версия"
     }

@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -223,6 +225,9 @@ class MeshMainViewModel(
     val hapticFeedbackEnabled: StateFlow<Boolean> = _hapticFeedbackEnabled.asStateFlow()
 
     private val gitHubUpdateManager = GitHubUpdateManager()
+    private var automaticUpdateCheck: Job? = null
+    private var postponedUpdateTag: String? = null
+    private var postponedUntil = 0L
 
     private val _isAutoUpdatesAndCounterEnabled = MutableStateFlow(sessionManager.isAutoUpdatesAndCounterEnabled)
     val isAutoUpdatesAndCounterEnabled: StateFlow<Boolean> = _isAutoUpdatesAndCounterEnabled.asStateFlow()
@@ -729,15 +734,18 @@ class MeshMainViewModel(
     }
 
     fun triggerBackgroundUpdateAndCounterCheck() {
-        viewModelScope.launch {
-            try {
-                val release = gitHubUpdateManager.checkForUpdates()
-                if (release != null && release.tagName != sessionManager.dismissedUpdateVersion) {
-                    _availableUpdate.value = release
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {}
+        if (!_isAutoUpdatesAndCounterEnabled.value || automaticUpdateCheck?.isActive == true) return
+        automaticUpdateCheck = viewModelScope.launch {
+            val release = try {
+                gitHubUpdateManager.checkForUpdates()
+            } catch (e: java.io.IOException) {
+                delay(20_000)
+                loadReleaseData { gitHubUpdateManager.checkForUpdates() }
+            } ?: return@launch
+            val postponed = release.tagName == postponedUpdateTag && android.os.SystemClock.elapsedRealtime() < postponedUntil
+            if (!postponed && _availableUpdate.value == null && _isAutoUpdatesAndCounterEnabled.value) {
+                _availableUpdate.value = release
+            }
         }
     }
 
@@ -746,6 +754,8 @@ class MeshMainViewModel(
         _isAutoUpdatesAndCounterEnabled.value = enabled
         if (enabled) {
             triggerBackgroundUpdateAndCounterCheck()
+        } else {
+            automaticUpdateCheck?.cancel()
         }
     }
 
@@ -792,11 +802,9 @@ class MeshMainViewModel(
         }
     }
 
-    fun dismissUpdateDialog(skipThisVersion: Boolean = false) {
-        val current = _availableUpdate.value
-        if (skipThisVersion && current != null) {
-            sessionManager.dismissedUpdateVersion = current.tagName
-        }
+    fun dismissUpdateDialog() {
+        postponedUpdateTag = _availableUpdate.value?.tagName
+        postponedUntil = android.os.SystemClock.elapsedRealtime() + 30 * 60 * 1000L
         _availableUpdate.value = null
     }
 

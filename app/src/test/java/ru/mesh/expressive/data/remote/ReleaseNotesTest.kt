@@ -25,6 +25,20 @@ class ReleaseNotesTest {
     }
 
     @Test
+    fun nonAndroidLatestDoesNotHideTheNewestOfficialApk() {
+        fun release(tag: String, apk: String? = null) =
+            GitHubReleaseInfo(tag, "ReMesh", "", "", apk)
+
+        val latest = release("v4.1.0")
+        val v402 = release("v4.0.2", officialUpdateApkUrls("v4.0.2").last())
+        val v404 = release("v4.0.4", officialUpdateApkUrls("v4.0.4").first())
+        val invalid = release("v4.0.5", "https://example.com/ReMesh.apk")
+        assertEquals(v404, latestAndroidRelease(latest, listOf(v402, invalid, v404)))
+        assertEquals(latest, latestAndroidRelease(latest, listOf(invalid)))
+        assertEquals(v404, latestAndroidRelease(v404, listOf(v402)))
+    }
+
+    @Test
     fun bundledBaseNotesBelongToInstalledBuildAndYieldToExactNotes() {
         val markdown = "## 2.9.6\n- Base\n\n## 2.9.6.8\n- First\n\n## 2.9.5.7\n- Older"
         val installed = bundledReleaseNotes(markdown, "2.9.6.8")

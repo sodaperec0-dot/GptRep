@@ -128,6 +128,6 @@ fun UpdateAvailableDialog(
                 })
             }
         },
-        dismissButton = { if (!saved) TextButton(onDismiss, enabled = !busy) { Text("Закрыть") } }
+        dismissButton = { if (!saved) TextButton(onDismiss, enabled = !busy) { Text("Позже") } }
     )
 }

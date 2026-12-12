@@ -370,10 +370,6 @@ class SessionManager(context: Context) {
         get() = prefs.getBoolean("is_auto_updates_counter_enabled", true)
         set(value) = prefs.edit().putBoolean("is_auto_updates_counter_enabled", value).apply()
 
-    var dismissedUpdateVersion: String
-        get() = prefs.getString("dismissed_update_version", "") ?: ""
-        set(value) = prefs.edit().putString("dismissed_update_version", value).apply()
-
     var seenReleaseVersion: String
         get() = prefs.getString("seen_release_version", "").orEmpty()
         set(value) = prefs.edit().putString("seen_release_version", value).apply()

@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONException
 import ru.mesh.expressive.BuildConfig
 import java.net.HttpURLConnection
 import ru.mesh.expressive.util.HttpStatusException
@@ -34,7 +35,19 @@ class GitHubUpdateManager {
 
     suspend fun latestRelease(): GitHubReleaseInfo = withContext(Dispatchers.IO) {
         try {
-            checkNotNull(parseRelease(JSONObject(fetchReleases("/latest")))) { "Invalid latest release" }
+            val latest = parseRelease(JSONObject(fetchReleases("/latest"))) ?: throw IOException("Некорректный релиз")
+            if (latest.apkDownloadUrl != null) latest else {
+                val history = try {
+                    releaseHistory()
+                } catch (_: IOException) {
+                    emptyList()
+                } catch (_: JSONException) {
+                    emptyList()
+                }
+                latestAndroidRelease(latest, history)
+            }
+        } catch (_: JSONException) {
+            latestFromWebsite()
         } catch (failure: IOException) {
             // The unauthenticated API quota is shared by everyone behind the same public IP.
             if (failure is HttpStatusException && failure.status !in setOf(403, 429) && failure.status < 500) throw failure
@@ -130,4 +143,12 @@ internal fun officialUpdateApkUrls(tag: String): List<String> {
     if (tag != tag.trim() || releaseVersionParts(tag) == null) return emptyList()
     val base = "${GitHubUpdateManager.RELEASES_URL}/download/$tag"
     return listOf("$base/ReMesh.apk", "$base/mesh-expressive.apk")
+}
+
+/** Keep the newest release carrying a known Android asset when GitHub's Latest is for another platform. */
+internal fun latestAndroidRelease(latest: GitHubReleaseInfo, history: List<GitHubReleaseInfo>): GitHubReleaseInfo {
+    if (latest.apkDownloadUrl != null) return latest
+    return history.filter { release -> release.apkDownloadUrl?.let { it in officialUpdateApkUrls(release.tagName) } == true }
+        .reduceOrNull { best, candidate -> if (isNewerRelease(candidate.tagName, best.tagName)) candidate else best }
+        ?: latest
 }
