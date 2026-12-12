@@ -3,6 +3,7 @@ package ru.mesh.expressive.ui.theme
 import org.junit.Assert.*
 import org.junit.Test
 import ru.mesh.expressive.ui.layout.DashboardLayout
+import ru.mesh.expressive.ui.components.RadialDestination
 
 class PersonalAppearanceTest {
     @Test
@@ -34,6 +35,25 @@ class PersonalAppearanceTest {
         assertEquals(1, loaded[UiOption.AURORA_ISLAND])
         assertEquals(2, loaded[UiOption.CORNERS])
         assertEquals(0, UiCustomization.decode("ISLAND_WIDTH:99")[UiOption.ISLAND_WIDTH])
+    }
+
+    @Test
+    fun glassAndRadialSettingsSurviveLegacyPresetRoundTrip() {
+        val legacy = UiCustomization.decode("CORNERS:2,GLASS_CARD:2,GLASS_DOCK_PERCENT:78")
+        assertNull(legacy.radialOrder)
+        assertEquals(0, legacy[UiOption.GLASS_MATERIAL])
+        assertEquals(0, legacy[UiOption.GLASS_QUALITY])
+        val order = listOf(RadialDestination.NOTES, RadialDestination.HOMEWORK, RadialDestination.GLASS)
+        val changed = legacy.update(UiOption.GLASS_MATERIAL, 5)
+            .update(UiOption.GLASS_QUALITY, 4)
+            .update(UiOption.RADIAL_LABELS, 1)
+            .withRadialOrder(RadialDestination.encode(order))
+        val restored = UiCustomization.decode(changed.encode())
+        assertEquals(changed, restored)
+        assertEquals(order, RadialDestination.decode(restored.radialOrder))
+        assertEquals(.78f, restored.glassAlpha(UiOption.GLASS_DOCK, .6f))
+        assertEquals(RadialDestination.standard, RadialDestination.decode(restored.withRadialOrder(null).radialOrder))
+        assertEquals(RadialDestination.standard, RadialDestination.decode(Int.MAX_VALUE))
     }
 
     @Test

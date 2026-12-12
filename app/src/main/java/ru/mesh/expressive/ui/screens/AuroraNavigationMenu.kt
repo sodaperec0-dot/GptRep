@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -215,7 +216,23 @@ internal fun AuroraQuickAppearance(viewModel: MeshMainViewModel, open: (StudioSe
                 Text("Полупрозрачные карточки", Modifier.weight(1f))
                 Switch(draft.enabled, { update(draft.copy(enabled = it)) })
             }
-            if (amoled || highContrast) Text("AMOLED в тёмной теме и высокий контраст могут ограничить прозрачность.", style = MaterialTheme.typography.bodySmall)
+            val dark = colors.background.luminance() < .4f
+            val opticalAvailable = ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
+            val mode = when {
+                !draft.enabled -> "Стекло выключено."
+                amoled && dark -> "В тёмном AMOLED стекло выключено."
+                highContrast -> "Высокий контраст делает стекло непрозрачным."
+                draft.options[UiOption.GLASS_QUALITY] == 1 || !opticalAvailable -> "Облегчённое стекло. Преломление фона приостановлено."
+                android.os.Build.VERSION.SDK_INT >= 33 -> "Liquid Glass 3.0 · преломление фона"
+                android.os.Build.VERSION.SDK_INT >= 31 -> "Liquid Glass 3.0 · аппаратное размытие"
+                else -> "Liquid Glass 3.0 · облегчённое стекло для этой версии Android"
+            }
+            Text(mode, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            TextButton({
+                update(draft.copy(enabled = true, opacity = .54f,
+                    options = draft.options.update(UiOption.GLASS_MATERIAL, ru.mesh.expressive.ui.components.GlassMaterial.PRISM.ordinal)
+                        .update(UiOption.GLASS_CARD, 0).withGlassBlurDp(8)))
+            }) { Text("Aurora Prism · включить") }
             Text("Прозрачность интерфейса · ${((cssOpacity ?: draft.opacity) * 100).roundToInt()}%")
             Slider(value = cssOpacity ?: draft.opacity, onValueChange = { update(draft.copy(opacity = it)) }, valueRange = .50f..1f, enabled = draft.enabled && !highContrast && cssOpacity == null)
             if (cssOpacity != null) Text("Прозрачность задана пользовательским CSS.", style = MaterialTheme.typography.bodySmall)
@@ -224,7 +241,7 @@ internal fun AuroraQuickAppearance(viewModel: MeshMainViewModel, open: (StudioSe
             Slider(value = dockAlpha, onValueChange = { update(draft.copy(options = draft.options.withGlassDockPercent((it * 100).roundToInt()))) }, valueRange = .50f..1f, enabled = draft.enabled && !highContrast)
             Text("Размытие оформления · ${draft.options.glassBlur} dp")
             Slider(draft.options.glassBlur.toFloat(), { update(draft.copy(options = draft.options.withGlassBlurDp(it.roundToInt()))) }, valueRange = 0f..20f, steps = 19, enabled = draft.enabled)
-            Text("Размытие фото и статичного фона; видео не размывается этим ползунком.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text("На поддерживаемых устройствах стекло размывает кадры видеофона. При открытом предпросмотре видна обложка.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             TextButton({ update(draft.copy(enabled = true, opacity = .65f, options = draft.options.withGlassDockPercent(78).withGlassBlurDp(12).update(UiOption.DOCK_LABELS, 3).update(UiOption.MENU_APPEARANCE, 1))) }) { Text("Пресет Aurora Motion") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(close, Modifier.weight(1f)) { Text("Отмена") }

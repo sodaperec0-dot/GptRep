@@ -10,6 +10,10 @@ import android.media.MediaMuxer
 import android.net.Uri
 import android.view.View
 import android.widget.VideoView
+import android.graphics.SurfaceTexture
+import android.view.TextureView
+import android.view.Surface as VideoSurface
+import android.media.MediaPlayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -156,7 +160,13 @@ internal fun prepareWallpaper(context: Context, uri: Uri, video: Boolean, start:
 }
 
 @Composable
-internal fun AuroraWallpaper(style: WallpaperStyle, modifier: Modifier = Modifier, focused: Boolean = true, additionalBlur: Int = 0) {
+internal fun AuroraWallpaper(
+    style: WallpaperStyle,
+    modifier: Modifier = Modifier,
+    focused: Boolean = true,
+    additionalBlur: Int = 0,
+    sampleVideo: Boolean = false
+) {
     val safe = style.sanitized()
     if (safe.preset.isNotBlank()) {
         Box(modifier.clipToBounds()) {
@@ -180,7 +190,11 @@ internal fun AuroraWallpaper(style: WallpaperStyle, modifier: Modifier = Modifie
             translationY=size.height*safe.y*(safe.zoom-1)/2
         }) {
             AsyncImage(poster,null,Modifier.fillMaxSize().blur(ru.mesh.expressive.shared.AuroraPrism.wallpaperBlur(safe.blur, additionalBlur).dp), contentScale=ContentScale.Crop)
-            if (play) SilentWallpaperVideo(file, Modifier.fillMaxSize())
+            if (play) {
+                if (sampleVideo) key(file) {
+                    AndroidView(factory = { WallpaperTexture(it, file) }, modifier = Modifier.fillMaxSize())
+                } else SilentWallpaperVideo(file, Modifier.fillMaxSize())
+            }
         }
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=safe.dim)))
     }
@@ -219,6 +233,102 @@ private class WallpaperVideoView(context: Context) : VideoView(context) {
     fun syncPlayback() {
         if (hasWindowFocus() && windowVisibility == View.VISIBLE) start()
         else pause()
+    }
+}
+
+// TextureView exposes its GPU layer to the window compositor. One decoder feeds the backdrop
+// RenderNode, which can be sampled by all lenses. The poster stays mounted on decoder failure.
+private class WallpaperTexture(context: Context, private val file: File) :
+    TextureView(context), TextureView.SurfaceTextureListener {
+    private var player: MediaPlayer? = null
+    private var output: VideoSurface? = null
+    private var prepared = false
+
+    init {
+        isOpaque = false
+        surfaceTextureListener = this
+    }
+
+    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        releasePlayer()
+        val surface = VideoSurface(texture)
+        output = surface
+        val media = MediaPlayer()
+        player = media
+        try {
+            media.setOnErrorListener { failed, _, _ ->
+                if (player === failed) releasePlayer()
+                true
+            }
+            media.setOnPreparedListener { ready ->
+                if (player === ready) {
+                    prepared = true
+                    updateCrop()
+                    updatePlayback()
+                }
+            }
+            media.setOnVideoSizeChangedListener { _, _, _ -> updateCrop() }
+            media.setDataSource(file.path)
+            media.setSurface(surface)
+            media.isLooping = true
+            media.setVolume(0f, 0f)
+            media.prepareAsync()
+        } catch (_: Exception) {
+            releasePlayer()
+        }
+    }
+
+    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = updateCrop()
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        releasePlayer()
+        return true
+    }
+
+    override fun onDetachedFromWindow() {
+        releasePlayer()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        updatePlayback()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        updatePlayback()
+    }
+
+    private fun updatePlayback() {
+        if (!prepared) return
+        val media = player ?: return
+        if (hasWindowFocus() && windowVisibility == VISIBLE) media.start() else media.pause()
+    }
+
+    private fun updateCrop() {
+        if (!prepared || width == 0 || height == 0) return
+        val media = player ?: return
+        if (media.videoWidth == 0 || media.videoHeight == 0) return
+        val sourceAspect = media.videoWidth.toFloat() / media.videoHeight
+        val viewAspect = width.toFloat() / height
+        val matrix = android.graphics.Matrix()
+        matrix.setScale(
+            maxOf(1f, sourceAspect / viewAspect),
+            maxOf(1f, viewAspect / sourceAspect),
+            width * .5f,
+            height * .5f
+        )
+        setTransform(matrix)
+    }
+
+    private fun releasePlayer() {
+        prepared = false
+        val media = player
+        player = null
+        media?.release()
+        output?.release()
+        output = null
     }
 }
 

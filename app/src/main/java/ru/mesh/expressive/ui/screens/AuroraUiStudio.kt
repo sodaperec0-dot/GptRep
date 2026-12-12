@@ -43,6 +43,7 @@ internal enum class StudioSection(val title: String, val detail: String, val ico
     Typography("Типографика", "Текст, интервалы и контуры", ReMeshIcons.EditNote,
         UiOption.TEXT_SCALE, UiOption.DENSITY, UiOption.CORNERS, UiOption.OUTLINE),
     Motion("Motion Studio", "Анимации, отклик и эффекты", ReMeshIcons.TouchApp, UiOption.REACTIVE_GLASS, UiOption.AURORA_ISLAND, UiOption.RADIAL_ACTIONS, UiOption.MOTION_MORPH, UiOption.FOCUS_MODE),
+    Radial("Radial Glass Studio", "Порядок действий, форма и подписи", ReMeshIcons.Layers),
     Presets("Пресеты", "Сохранение и обмен оформлением", ReMeshIcons.Layers),
     Diary("Дневник", "Расписание, оценки и задания", ReMeshIcons.CalendarMonth,
         UiOption.SCHEDULE_VIEW, UiOption.WEEKLY_MARK_STYLE, UiOption.HOMEWORK_START)
@@ -125,7 +126,7 @@ internal fun AuroraUiStudio(
                                     .update(UiOption.GLASS_DOCK, 0).update(UiOption.GLASS_TOP, 0)
                                     .update(UiOption.DOCK_APPEARANCE, 0).update(UiOption.BOOK_STYLE, 0))
                             }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Aurora Glass 2.0 · применить") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Aurora Glass 3.0 · применить") }
                     }
                     if(matching.isEmpty()) Text("Ничего не найдено")
                 }
@@ -154,7 +155,7 @@ internal fun AuroraUiStudio(
         }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppearancePreview()
+                if (active != StudioSection.Glass) AppearancePreview()
                 StudioSystemOptions(active, viewModel, monet, toggleMonet, ::change)
                 if (active == StudioSection.Motion) {
                     MotionStudioControls(viewModel, ::change)
@@ -162,6 +163,14 @@ internal fun AuroraUiStudio(
                     active.options.forEach { StudioOption(viewModel, it, ::change) }
                 }
                 if (active == StudioSection.Glass) AuroraGlassControls(viewModel, ::change)
+                if (active == StudioSection.Radial) {
+                    val spec by viewModel.uiCustomization.collectAsState()
+                    listOf(UiOption.RADIAL_ACTIONS, UiOption.RADIAL_SHAPE, UiOption.RADIAL_LABELS, UiOption.RADIAL_SPACING)
+                        .forEach { StudioOption(viewModel, it, ::change) }
+                    ru.mesh.expressive.ui.components.RadialGlassStudio(spec.radialOrder) { order ->
+                        change { viewModel.setUiCustomization(spec.withRadialOrder(order)) }
+                    }
+                }
                 if (active == StudioSection.Navigation) {
                     TextButton({ nested = true }) { Text("Выбрать разделы нижней панели") }
                     StudioOption(viewModel, UiOption.MENU_APPEARANCE, ::change)
@@ -218,17 +227,21 @@ internal fun AuroraGlassControls(viewModel: MeshMainViewModel, change: (() -> Un
     val opacity by viewModel.glassOpacity.collectAsState()
     var draft by remember(opacity) { mutableFloatStateOf(opacity) }
     Column {
+        CompositionLocalProvider(
+            ru.mesh.expressive.ui.theme.LocalMeshGlass provides true,
+            ru.mesh.expressive.ui.theme.LocalMeshGlassOpacity provides draft
+        ) { AppearancePreview() }
         Text("Пресеты", style = MaterialTheme.typography.titleMedium)
         val spec by viewModel.uiCustomization.collectAsState()
-        listOf("Clear Glass", "Frosted Glass", "Dark Glass", "Aurora Glass").forEachIndexed { index, label ->
+        val materials = ru.mesh.expressive.ui.components.GlassMaterial.entries
+        materials.forEachIndexed { index, material ->
             TextButton({
                 change {
                     viewModel.setMeshAppearance("GLASS")
-                    viewModel.setGlassOpacity(listOf(.50f, .78f, .95f, .65f)[index])
-                    viewModel.setUiCustomization(spec.update(UiOption.GLASS_BLUR, listOf(1, 3, 2, 2)[index])
-                        .update(UiOption.GLASS_STRENGTH, if (index == 3) 2 else if (index == 2) 1 else 0))
+                    viewModel.setGlassOpacity(listOf(.65f, .50f, .78f, .76f, .67f, .54f, .63f)[index])
+                    viewModel.setUiCustomization(spec.update(UiOption.GLASS_MATERIAL, index))
                 }
-            }) { Text(label) }
+            }) { Text(material.label) }
         }
         TextButton({ change {
             viewModel.setMeshAppearance("GLASS")
@@ -236,16 +249,13 @@ internal fun AuroraGlassControls(viewModel: MeshMainViewModel, change: (() -> Un
             viewModel.setUiCustomization(spec.withGlassDockPercent(78).withGlassBlurDp(12)
                 .update(UiOption.MENU_APPEARANCE, 1).update(UiOption.DOCK_LABELS, 3))
         } }) { Text("Aurora Motion · меню и динамическая капсула") }
-        CompositionLocalProvider(
-            ru.mesh.expressive.ui.theme.LocalMeshGlass provides true,
-            ru.mesh.expressive.ui.theme.LocalMeshGlassOpacity provides draft
-        ) { AppearancePreview() }
         Text("Своя прозрачность · ${(draft * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
         Slider(draft, { draft = it }, valueRange = .50f..1f, onValueChangeFinished = {
             change { viewModel.setMeshAppearance("GLASS"); viewModel.setGlassOpacity(draft) }
         })
         listOf(UiOption.GLASS_BLUR, UiOption.GLASS_CARD, UiOption.GLASS_TOP, UiOption.GLASS_DOCK,
-            UiOption.GLASS_STRENGTH, UiOption.GLASS_MOTION, UiOption.OUTLINE, UiOption.CORNERS).forEach {
+            UiOption.GLASS_STRENGTH, UiOption.GLASS_MOTION, UiOption.GLASS_QUALITY, UiOption.GLASS_BEND, UiOption.GLASS_AUTO_CONTRAST,
+            UiOption.REACTIVE_GLASS, UiOption.HIGH_CONTRAST, UiOption.OUTLINE, UiOption.CORNERS).forEach {
             StudioOption(viewModel, it, change)
         }
     }

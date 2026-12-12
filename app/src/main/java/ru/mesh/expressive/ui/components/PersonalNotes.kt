@@ -103,7 +103,7 @@ internal fun PersonalNotesList(viewModel: MeshMainViewModel) {
 }
 
 @Composable
-private fun PersonalNoteEditor(
+internal fun PersonalNoteEditor(
     viewModel: MeshMainViewModel,
     target: PersonalNoteTarget,
     existing: PersonalStudyNote?,
