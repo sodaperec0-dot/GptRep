@@ -201,7 +201,7 @@ private fun ReleaseStatusCard(
             )
             if (catalog.checking) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (installable && !catalog.checking) {
-                MeshButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) { Text("Скачать обновление") }
+                MeshButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) { Text("Обновить") }
             }
             MeshFilledTonalButton(
                 onClick = onCheck,

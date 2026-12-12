@@ -1,13 +1,9 @@
 package ru.mesh.expressive.data.remote
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
-import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
@@ -17,76 +13,32 @@ import ru.mesh.expressive.util.FileTransfer
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
 private const val MaxApkBytes = 64L * 1024 * 1024
 
 internal class ReleaseApkDownload(private val context: Context) {
-    suspend fun download(release: GitHubReleaseInfo, onProgress: (Int) -> Unit): String =
+    suspend fun download(release: GitHubReleaseInfo, onProgress: (Int) -> Unit): File =
         runInterruptible(Dispatchers.IO) {
             val url = officialUpdateApk(release, BuildConfig.VERSION_NAME)
                 ?: throw InvalidReleaseApk("Ссылка на APK не соответствует официальному релизу.")
-            val name = "ReMesh-${release.tagName.removePrefix("v")}.apk"
-            val temporary = File.createTempFile("remesh-update-", ".apk", context.cacheDir)
+            val directory = File(context.cacheDir, "updates")
+            directory.mkdirs()
+            val file = File.createTempFile("remesh-", ".apk", directory)
             try {
                 val request = Request.Builder().url(url).header("User-Agent", "ReMesh-Android").build()
-                transfer.download(request, { temporary }, maxBytes = MaxApkBytes,
+                transfer.download(request, { file }, maxBytes = MaxApkBytes,
                     progress = { onProgress((it * 100).toInt()) })
-                verify(release, temporary)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    publishToDownloads(temporary, name)
-                } else {
-                    publishToAppDownloads(temporary, name)
-                }
-            } finally {
-                temporary.delete()
+                verify(release, file)
+                file
+            } catch (failure: Exception) {
+                file.delete()
+                throw failure
             }
         }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun publishToDownloads(file: File, name: String): String {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("Не удалось создать файл в загрузках.")
-        try {
-            val output = resolver.openOutputStream(destination) ?: throw IOException("Не удалось открыть файл в загрузках.")
-            output.use { file.inputStream().use { input -> input.copyTo(it) } }
-            val completed = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-            if (resolver.update(destination, completed, null, null) != 1) {
-                throw IOException("Не удалось завершить сохранение APK.")
-            }
-        } catch (failure: Exception) {
-            runCatching { resolver.delete(destination, null, null) }
-            throw failure
-        }
-        // The system resolves file-name collisions only when the pending entry is published.
-        return runCatching {
-            resolver.query(destination, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
-                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        }.getOrNull().orEmpty()
-    }
-
-    private fun publishToAppDownloads(file: File, name: String): String {
-        val directory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?: throw IOException("Хранилище загрузок недоступно.")
-        val destination = File(directory, name)
-        val pending = File.createTempFile(".remesh-update-", ".part", directory)
-        try {
-            file.copyTo(pending, overwrite = true)
-            Files.move(pending.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            return name
-        } finally {
-            pending.delete()
-        }
-    }
+    suspend fun verifyForInstall(release: GitHubReleaseInfo, file: File) =
+        runInterruptible(Dispatchers.IO) { verify(release, file) }
 
     @Suppress("DEPRECATION")
     private fun verify(release: GitHubReleaseInfo, file: File) {
