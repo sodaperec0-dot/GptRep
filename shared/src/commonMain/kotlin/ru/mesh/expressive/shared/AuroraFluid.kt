@@ -8,7 +8,7 @@ enum class IslandMode { HIDDEN, OFFLINE, SYNC, MARK, TIMER }
 object AuroraFluid {
     fun radialAvailable(width: Float, fontScale: Float): Boolean = width.isFinite() && width >= 320f && fontScale.isFinite() && fontScale in 0.5f..1.3f
     fun radialPoint(index: Int, count: Int = 4): Pair<Float, Float> {
-        require(count in 2..4 && index in 0 until count)
+        require(count in 2..6 && index in 0 until count)
         val angle = -PI / 2 + index * 2 * PI / count
         return cos(angle).toFloat() to sin(angle).toFloat()
     }

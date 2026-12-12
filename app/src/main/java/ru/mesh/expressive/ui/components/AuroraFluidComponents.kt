@@ -112,12 +112,11 @@ internal fun RadialActionsDialog(
     val options = LocalUiCustomization.current
     val speed = options.motionSpeed
     val forceList = options[UiOption.RADIAL_ACTIONS] == 1
-    val layout = if (configurable) options[UiOption.RADIAL_SHAPE] else 0
+    val requestedLayout = if (configurable) options[UiOption.RADIAL_SHAPE] else 0
+    // A six-action semicircle would place touch targets too close together.
+    val layout = if (actions.size >= 6 && requestedLayout in listOf(1, 3)) 0 else requestedLayout
     val showLabels = !configurable || options[UiOption.RADIAL_LABELS] == 0
     val spacing = if (configurable) options[UiOption.RADIAL_SPACING] else 0
-    var page by remember(layout, actions.size) { mutableIntStateOf(0) }
-    val pageSize = if (layout == 2) 6 else if (layout == 1 || layout == 3) 3 else 4
-    val visible = actions.drop(page * pageSize).take(pageSize)
     val phase = remember { Animatable(if (animate) 0f else 1f) }
     LaunchedEffect(animate) { if (animate) phase.animateTo(1f, tween(AuroraFluid.duration(240,speed))) else phase.snapTo(1f) }
     var actionTaken by remember { mutableStateOf(false) }
@@ -137,24 +136,30 @@ internal fun RadialActionsDialog(
         BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
             val font = LocalDensity.current.fontScale
             val radialSize = AuroraPrism.radialExtent(maxWidth.value,maxHeight.value)
-            if (!forceList && actions.isNotEmpty() && AuroraFluid.radialAvailable(maxWidth.value,font) && radialSize != null) {
+            if (!forceList && actions.size in 1..6 && AuroraFluid.radialAvailable(maxWidth.value, font) && radialSize != null) {
                 val extent = radialSize.dp
-                val radius = extent * when (spacing) { 1 -> .278f; 2 -> .346f; else -> .316f }
-                val buttonWidth = if (layout == 2) 66.dp else 82.dp
-                val buttonHeight = if (layout == 2) 56.dp else 68.dp
-                val points = remember(visible.size, layout) {
-                    List(visible.size) { radialPlacement(it, visible.size, layout) }
+                val compactArc = actions.size >= 4 && (layout == 1 || layout == 3)
+                val baseRadius = when (spacing) { 1 -> .278f; 2 -> .346f; else -> .316f }
+                val radius = extent * if (compactArc) baseRadius.coerceAtLeast(.342f) else baseRadius
+                val buttonWidth = when {
+                    compactArc || layout == 2 -> 64.dp
+                    actions.size == 6 -> 72.dp
+                    else -> 82.dp
                 }
-                var hovered by remember(page, layout) { mutableIntStateOf(-1) }
+                val buttonHeight = if (compactArc || layout == 2) 54.dp else 68.dp
+                val points = remember(actions.size, layout) {
+                    List(actions.size) { radialPlacement(it, actions.size, layout) }
+                }
+                var hovered by remember(actions.size, layout) { mutableIntStateOf(-1) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(extent), contentAlignment = Alignment.Center) {
                     val color = MaterialTheme.colorScheme.primary
                     Canvas(Modifier.matchParentSize()) {
                         drawCircle(color.copy(alpha=.09f), radius = size.minDimension*.38f)
-                        drawCircle(color.copy(alpha=.35f), radius = size.minDimension*.29f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                        drawCircle(color.copy(alpha=.35f), radius = radius.toPx(), style = Stroke(1.dp.toPx()))
                         drawCircle(Brush.radialGradient(listOf(color.copy(alpha=.25f),color.copy(alpha=.05f),Color.Transparent)),radius=size.minDimension*.44f)
                     }
-                    visible.forEachIndexed { index, action ->
+                    actions.forEachIndexed { index, action ->
                         val (x, y) = points[index]
                         val emphasis by animateFloatAsState(
                             if (hovered == index) 1.13f else 1f,
@@ -185,7 +190,7 @@ internal fun RadialActionsDialog(
                             }
                         }
                     }
-                    FilledTonalIconButton(close, Modifier.size(56.dp).pointerInput(visible, radius, animate, feedback) {
+                    FilledTonalIconButton(close, Modifier.size(56.dp).pointerInput(actions, radius, layout, animate, feedback) {
                         var finger = Offset.Zero
                         val radiusPx = radius.toPx()
                         val halfWidth = buttonWidth.toPx() / 2f
@@ -206,17 +211,13 @@ internal fun RadialActionsDialog(
                             },
                             onDragCancel = { hovered = -1 },
                             onDragEnd = {
-                                val chosen = visible.getOrNull(hovered)
+                                val chosen = actions.getOrNull(hovered)
                                 hovered = -1
                                 if (chosen != null) select(chosen)
                                 else close()
                             }
                         )
                     }) { Icon(ReMeshIcons.Close, "Закрыть") }
-                }
-                if (actions.size > pageSize) Row {
-                    TextButton({ page-- }, enabled = page > 0) { Text("Назад") }
-                    TextButton({ page++ }, enabled = (page + 1) * pageSize < actions.size) { Text("Далее") }
                 }
                 if (more != null) FilledTonalButton(::openMore, enabled = !actionTaken) { Text("Ещё действия") }
                 }
@@ -248,7 +249,7 @@ private fun radialPlacement(index: Int, count: Int, layout: Int): Pair<Float, Fl
         2 -> 2 * PI * index / count - PI / 2
         else -> -PI / 2
     }
-    val radius = if (layout == 2 && index % 2 == 1) .8f else 1f
+    val radius = if (layout == 2 && index % 2 == 1) .88f else 1f
     return cos(angle).toFloat() * radius to sin(angle).toFloat() * radius
 }
 

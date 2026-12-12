@@ -57,6 +57,18 @@ class PersonalAppearanceTest {
     }
 
     @Test
+    fun circlePlacesEveryDefaultAndCustomAction() {
+        val standard = RadialDestination.standard
+        assertEquals(5, standard.size)
+        assertEquals(RadialDestination.NAVIGATION, standard.last())
+        for (count in 5..6) {
+            val points = List(count) { ru.mesh.expressive.shared.AuroraFluid.radialPoint(it, count) }
+            assertEquals(count, points.distinct().size)
+            points.forEach { (x, y) -> assertEquals(1f, x * x + y * y, .0001f) }
+        }
+    }
+
+    @Test
     fun blockSizesPreserveOrderAndVisibilityOnExistingLayouts() {
         val old = DashboardLayout.decode("SUMMARY,DAY|SUMMARY")
         val saved = DashboardLayout.decode(old.resize("SUMMARY").resize("DAY").resize("DAY").encode())

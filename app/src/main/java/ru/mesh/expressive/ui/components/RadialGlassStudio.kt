@@ -13,7 +13,7 @@ import ru.mesh.expressive.ui.icons.ReMeshIcons
 import kotlin.math.roundToInt
 
 internal enum class RadialDestination(val code: Int, val title: String, val icon: ImageVector) {
-    HOME_STUDIO(1, "Главная · оформление", ReMeshIcons.Home),
+    HOME_STUDIO(1, "Главная", ReMeshIcons.Home),
     GLASS(2, "Стекло", ReMeshIcons.Palette),
     NOTES(3, "Заметки", ReMeshIcons.EditNote),
     MOTION(4, "Движение", ReMeshIcons.TouchApp),
