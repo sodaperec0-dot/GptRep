@@ -59,18 +59,19 @@ internal class ReleaseApkDownload(private val context: Context) {
         try {
             val output = resolver.openOutputStream(destination) ?: throw IOException("Не удалось открыть файл в загрузках.")
             output.use { file.inputStream().use { input -> input.copyTo(it) } }
-            // MediaStore may choose another name when a file with this name already exists.
-            val savedName = resolver.query(destination, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
-                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: name
             val completed = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             if (resolver.update(destination, completed, null, null) != 1) {
                 throw IOException("Не удалось завершить сохранение APK.")
             }
-            return savedName
         } catch (failure: Exception) {
             runCatching { resolver.delete(destination, null, null) }
             throw failure
         }
+        // The system resolves file-name collisions only when the pending entry is published.
+        return runCatching {
+            resolver.query(destination, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull().orEmpty()
     }
 
     private fun publishToAppDownloads(file: File, name: String): String {

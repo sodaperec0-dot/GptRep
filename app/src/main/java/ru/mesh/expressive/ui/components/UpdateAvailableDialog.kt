@@ -89,7 +89,10 @@ fun UpdateAvailableDialog(
                         Text(if (progress < 100) "Скачивание APK" else "Проверка и сохранение APK")
                         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
                     }
-                    savedName != null && sharedDownloads -> Text("Файл сохранён в «Загрузки»: $savedName")
+                    savedName != null && sharedDownloads -> {
+                        val destination = savedName?.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
+                        Text("Файл сохранён в «Загрузки»$destination")
+                    }
                     savedName != null -> Text("Файл сохранён: Android/data/${context.packageName}/files/Download/$savedName")
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
