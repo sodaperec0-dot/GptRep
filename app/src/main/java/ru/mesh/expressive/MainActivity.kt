@@ -1324,9 +1324,10 @@ fun MeshMainApp(
             )
         }
 
-        availableUpdate?.let { release ->
+        availableUpdate?.let { update ->
             ru.mesh.expressive.ui.components.UpdateAvailableDialog(
-                releaseInfo = release,
+                releaseInfo = update.release,
+                downloadImmediately = update.downloadImmediately,
                 onDismiss = viewModel::dismissUpdateDialog,
                 onFallbackOpenBrowser = { targetUrl ->
                     try {

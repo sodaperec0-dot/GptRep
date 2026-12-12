@@ -48,6 +48,8 @@ enum class RatingPeriodMode(val title: String) {
     MONTH("За месяц")
 }
 
+internal data class UpdatePrompt(val release: GitHubReleaseInfo, val downloadImmediately: Boolean = false)
+
 internal data class ReleaseCatalogState(
     val latest: GitHubReleaseInfo? = null,
     val history: List<GitHubReleaseInfo> = emptyList(),
@@ -235,8 +237,8 @@ class MeshMainViewModel(
     private val _bypassVpnForNetwork = MutableStateFlow(sessionManager.bypassVpnForNetwork)
     val bypassVpnForNetwork: StateFlow<Boolean> = _bypassVpnForNetwork.asStateFlow()
 
-    private val _availableUpdate = MutableStateFlow<GitHubReleaseInfo?>(null)
-    val availableUpdate: StateFlow<GitHubReleaseInfo?> = _availableUpdate.asStateFlow()
+    private val _availableUpdate = MutableStateFlow<UpdatePrompt?>(null)
+    internal val availableUpdate: StateFlow<UpdatePrompt?> = _availableUpdate.asStateFlow()
 
     private val _releaseCatalog = MutableStateFlow(ReleaseCatalogState())
     internal val releaseCatalog = _releaseCatalog.asStateFlow()
@@ -744,7 +746,7 @@ class MeshMainViewModel(
             } ?: return@launch
             val postponed = release.tagName == postponedUpdateTag && android.os.SystemClock.elapsedRealtime() < postponedUntil
             if (!postponed && _availableUpdate.value == null && _isAutoUpdatesAndCounterEnabled.value) {
-                _availableUpdate.value = release
+                _availableUpdate.value = UpdatePrompt(release)
             }
         }
     }
@@ -795,15 +797,15 @@ class MeshMainViewModel(
         null
     }
 
-    internal fun openReleaseInstaller() {
+    internal fun downloadLatestRelease() {
         val release = _releaseCatalog.value.latest ?: return
         if (release.apkDownloadUrl != null && isNewerRelease(release.tagName, BuildConfig.VERSION_NAME)) {
-            _availableUpdate.value = release
+            _availableUpdate.value = UpdatePrompt(release, downloadImmediately = true)
         }
     }
 
     fun dismissUpdateDialog() {
-        postponedUpdateTag = _availableUpdate.value?.tagName
+        postponedUpdateTag = _availableUpdate.value?.release?.tagName
         postponedUntil = android.os.SystemClock.elapsedRealtime() + 30 * 60 * 1000L
         _availableUpdate.value = null
     }

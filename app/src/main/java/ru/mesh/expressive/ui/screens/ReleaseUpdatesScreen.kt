@@ -91,7 +91,7 @@ internal fun ReleaseUpdatesScreen(
         contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)
     ) {
         item(key = "release_status") {
-            ReleaseStatusCard(catalog, installed, viewModel::refreshReleaseCatalog, viewModel::openReleaseInstaller)
+            ReleaseStatusCard(catalog, installed, viewModel::refreshReleaseCatalog, viewModel::downloadLatestRelease)
         }
         item(key = "automatic_updates") {
             MeshCard {
@@ -166,7 +166,7 @@ private fun ReleaseStatusCard(
     catalog: ReleaseCatalogState,
     installed: String,
     onCheck: () -> Unit,
-    onInstall: () -> Unit
+    onDownload: () -> Unit
 ) {
     val latest = catalog.latest
     val updateAvailable = latest != null && isNewerRelease(latest.tagName, installed)
@@ -201,7 +201,7 @@ private fun ReleaseStatusCard(
             )
             if (catalog.checking) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (installable && !catalog.checking) {
-                MeshButton(onClick = onInstall, modifier = Modifier.fillMaxWidth()) { Text("Скачать обновление") }
+                MeshButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) { Text("Скачать обновление") }
             }
             MeshFilledTonalButton(
                 onClick = onCheck,

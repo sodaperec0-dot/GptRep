@@ -1,13 +1,15 @@
 package ru.mesh.expressive.data.remote
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import ru.mesh.expressive.BuildConfig
@@ -15,38 +17,78 @@ import ru.mesh.expressive.util.FileTransfer
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
 private const val MaxApkBytes = 64L * 1024 * 1024
 
 internal class ReleaseApkDownload(private val context: Context) {
-    private val file = File(context.cacheDir, "verified-remesh-update.apk")
+    suspend fun download(release: GitHubReleaseInfo, onProgress: (Int) -> Unit): String =
+        runInterruptible(Dispatchers.IO) {
+            val url = officialUpdateApk(release, BuildConfig.VERSION_NAME)
+                ?: throw InvalidReleaseApk("Ссылка на APK не соответствует официальному релизу.")
+            val name = "ReMesh-${release.tagName.removePrefix("v")}.apk"
+            val temporary = File.createTempFile("remesh-update-", ".apk", context.cacheDir)
+            try {
+                val request = Request.Builder().url(url).header("User-Agent", "ReMesh-Android").build()
+                transfer.download(request, { temporary }, maxBytes = MaxApkBytes,
+                    progress = { onProgress((it * 100).toInt()) })
+                verify(release, temporary)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    publishToDownloads(temporary, name)
+                } else {
+                    publishToAppDownloads(temporary, name)
+                }
+            } finally {
+                temporary.delete()
+            }
+        }
 
-    suspend fun download(release: GitHubReleaseInfo, onProgress: (Int) -> Unit) = runInterruptible(Dispatchers.IO) {
-        val apk = officialUpdateApk(release, BuildConfig.VERSION_NAME)
-            ?: throw InvalidReleaseApk("Ссылка на APK не соответствует официальному релизу.")
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun publishToDownloads(file: File, name: String): String {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Не удалось создать файл в загрузках.")
         try {
-            val request = Request.Builder().url(apk).header("User-Agent", "ReMesh-Android").build()
-            transfer.download(request, { file }, maxBytes = MaxApkBytes, progress = { onProgress((it * 100).toInt()) })
-            verify(release)
-        } catch (error: Exception) {
-            file.delete()
-            throw error
+            val output = resolver.openOutputStream(destination) ?: throw IOException("Не удалось открыть файл в загрузках.")
+            output.use { file.inputStream().use { input -> input.copyTo(it) } }
+            // MediaStore may choose another name when a file with this name already exists.
+            val savedName = resolver.query(destination, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: name
+            val completed = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            if (resolver.update(destination, completed, null, null) != 1) {
+                throw IOException("Не удалось завершить сохранение APK.")
+            }
+            return savedName
+        } catch (failure: Exception) {
+            runCatching { resolver.delete(destination, null, null) }
+            throw failure
         }
     }
 
-    suspend fun save(release: GitHubReleaseInfo, destination: Uri) = withContext(Dispatchers.IO) {
-        require(destination.scheme == "content")
-        verify(release)
-        val output = context.contentResolver.openOutputStream(destination)
-            ?: throw IOException("Не удалось открыть файл для записи.")
-        output.use { file.inputStream().use { input -> input.copyTo(it) } }
-        file.delete()
-        Unit
+    private fun publishToAppDownloads(file: File, name: String): String {
+        val directory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: throw IOException("Хранилище загрузок недоступно.")
+        val destination = File(directory, name)
+        val pending = File.createTempFile(".remesh-update-", ".part", directory)
+        try {
+            file.copyTo(pending, overwrite = true)
+            Files.move(pending.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            return name
+        } finally {
+            pending.delete()
+        }
     }
 
     @Suppress("DEPRECATION")
-    private fun verify(release: GitHubReleaseInfo) {
+    private fun verify(release: GitHubReleaseInfo, file: File) {
         if (!file.isFile) throw InvalidReleaseApk("APK не найден. Скачайте его заново.")
         release.apkSha256?.let { expected ->
             val digest = MessageDigest.getInstance("SHA-256")
