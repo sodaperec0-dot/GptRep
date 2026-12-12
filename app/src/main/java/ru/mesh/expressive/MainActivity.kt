@@ -47,6 +47,15 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.border
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import ru.mesh.expressive.ui.components.LocalAuroraContentBackdrop
+import ru.mesh.expressive.ui.components.LocalFloatingDockClearance
+import ru.mesh.expressive.ui.components.RadialAction
+import ru.mesh.expressive.ui.components.RadialActionsDialog
+import ru.mesh.expressive.ui.components.RadialDestination
+import ru.mesh.expressive.ui.components.LocalAuroraBackdrop
+import ru.mesh.expressive.ui.components.auroraBackdropSource
+import ru.mesh.expressive.ui.components.auroraGlass
+import ru.mesh.expressive.ui.components.rememberAuroraBackdrop
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -313,6 +322,10 @@ fun MeshMainApp(
     var quickAppearance by remember { mutableStateOf(false) }
     var showMenuActions by remember { mutableStateOf(false) }
     var showRadial by remember { mutableStateOf(false) }
+    var quickNote by remember { mutableStateOf<ru.mesh.expressive.data.model.PersonalNoteTarget?>(null) }
+    quickNote?.let { target ->
+        ru.mesh.expressive.ui.components.PersonalNoteEditor(viewModel, target, null) { quickNote = null }
+    }
     var aboutOpen by remember { mutableStateOf(false) }
     var studioSection by remember { mutableStateOf<StudioSection?>(null) }
     val searchStudio by viewModel.searchStudioSection.collectAsState()
@@ -333,12 +346,36 @@ fun MeshMainApp(
         AuroraUiStudio(viewModel, isMonetEnabled, onToggleMonet, section) { studioSection = null }
     }
 
-    if (showRadial) ru.mesh.expressive.ui.components.RadialActionsDialog(listOf(
-        ru.mesh.expressive.ui.components.RadialAction("Главная", ReMeshIcons.Home) { studioSection = StudioSection.Home },
-        ru.mesh.expressive.ui.components.RadialAction("Стекло", ReMeshIcons.Palette) { quickAppearance = true },
-        ru.mesh.expressive.ui.components.RadialAction("Навигация", ReMeshIcons.Menu) { studioSection = StudioSection.Navigation },
-        ru.mesh.expressive.ui.components.RadialAction("Движение", ReMeshIcons.TouchApp) { studioSection = StudioSection.Motion }
-    ), close = { showRadial = false }, more = { showMenuActions = true })
+    if (showRadial) {
+        val actions = RadialDestination.decode(menuOptions.radialOrder).map { destination ->
+            val run: () -> Unit = {
+                when (destination) {
+                    RadialDestination.HOME_STUDIO -> studioSection = StudioSection.Home
+                    RadialDestination.GLASS -> quickAppearance = true
+                    RadialDestination.NOTES -> viewModel.selectTab(MainTab.NOTES)
+                    RadialDestination.MOTION -> studioSection = StudioSection.Motion
+                    RadialDestination.NAVIGATION -> studioSection = StudioSection.Navigation
+                    RadialDestination.SCHEDULE -> viewModel.selectTab(MainTab.SCHEDULE)
+                    RadialDestination.MARKS -> viewModel.selectTab(MainTab.MARKS)
+                    RadialDestination.HOMEWORK -> viewModel.selectTab(MainTab.HOMEWORK)
+                    RadialDestination.STUDIO -> studioSection = StudioSection.Radial
+                }
+            }
+            RadialAction(
+                destination.title, destination.icon,
+                onLongPress = if (destination == RadialDestination.NOTES) {
+                    {
+                        val today = java.time.LocalDate.now().toString()
+                        quickNote = ru.mesh.expressive.data.model.PersonalNoteTarget(
+                            "manual:" + java.util.UUID.randomUUID(), "Заметка · $today", 0L, today
+                        )
+                    }
+                } else null,
+                run = run
+            )
+        }
+        RadialActionsDialog(actions, close = { showRadial = false }, more = { showMenuActions = true }, configurable = true)
+    }
 
     val canNavigateBack by viewModel.canNavigateBack.collectAsState()
     val previousTab by viewModel.previousTab.collectAsState()
@@ -948,25 +985,48 @@ fun MeshMainApp(
         val backdropGlass = LocalMeshGlass.current
         val wallpaper = ru.mesh.expressive.ui.screens.AuroraWallpaperStore.read(LocalContext.current, "app")
         val backdropMotion = !detailOpen && wallpaper.name.isBlank() && wallpaper.preset.isBlank() && backdropGlass && backdropOptions[UiOption.GLASS_MOTION] != 2 && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current && android.animation.ValueAnimator.areAnimatorsEnabled()
+        val opticalBackdrop = rememberAuroraBackdrop(
+            backdropGlass && currentTab != MainTab.AUTH && backdropOptions[UiOption.HIGH_CONTRAST] == 0 &&
+                backdropOptions[UiOption.GLASS_QUALITY] != 1 &&
+                ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
+        )
         Box(Modifier.fillMaxSize().blur(if (aboutOpen) 12.dp else 0.dp)) {
-            if (backdropGlass && currentTab != MainTab.AUTH) {
-                Box(Modifier.matchParentSize().blur(if (backdropMotion) 0.dp else backdropOptions.glassBlur.dp).meshGlassBackdrop(backdropMotion, backdropOptions.glassSpeed, backdropOptions.glassStrength))
+            Box(Modifier.matchParentSize().auroraBackdropSource(opticalBackdrop)) {
+                if (backdropGlass && currentTab != MainTab.AUTH) {
+                    val globalBlur = if (backdropMotion || opticalBackdrop != null) 0.dp else backdropOptions.glassBlur.dp
+                    Box(
+                        Modifier.matchParentSize().blur(globalBlur).meshGlassBackdrop(
+                            backdropMotion, backdropOptions.glassSpeed, backdropOptions.glassStrength
+                        )
+                    )
+                }
+                if (currentTab != MainTab.AUTH) {
+                    val wallpaperVisible = !socialOpen && !drawerState.isOpen && !showAuroraMenu &&
+                        !aboutOpen && !showRadial && studioSection == null && !hasModalScreen && !detailOpen
+                    ru.mesh.expressive.ui.screens.AuroraWallpaper(
+                        wallpaper,
+                        Modifier.matchParentSize(),
+                        focused = wallpaperVisible,
+                        additionalBlur = if (backdropGlass && opticalBackdrop == null) backdropOptions.glassBlur else 0,
+                        sampleVideo = opticalBackdrop != null
+                    )
+                    val palette = MaterialTheme.colorScheme
+                    if (backdropGlass && wallpaper.preset.isNotBlank() && palette.background.luminance() >= .4f) {
+                        Box(Modifier.matchParentSize().background(palette.background.copy(alpha = .46f)))
+                    }
+                }
             }
-            if (currentTab != MainTab.AUTH) {
-                ru.mesh.expressive.ui.screens.AuroraWallpaper(
-                    wallpaper,
-                    Modifier.matchParentSize(), focused = !socialOpen && !drawerState.isOpen && !showAuroraMenu && !aboutOpen && !showRadial && studioSection == null && !hasModalScreen && !detailOpen, additionalBlur = if (backdropGlass) backdropOptions.glassBlur else 0
-                )
-            }
+        CompositionLocalProvider(LocalAuroraBackdrop provides opticalBackdrop) {
         Scaffold(
             topBar = {
                 if (currentTab != MainTab.AUTH) {
                     Column {
+                    val glassShape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
                     Surface(
-                        shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
+                        shape = glassShape,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) globalOptions.glassAlpha(UiOption.GLASS_TOP, LocalMeshGlassOpacity.current) else 1f),
                         shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().auroraGlass(glassShape, rim = false)
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             TopAppBar(
@@ -1166,10 +1226,14 @@ fun MeshMainApp(
                     )
                 }
                 var dockHeight by remember { mutableIntStateOf(0) }
+                val floatingDock = currentTab == MainTab.DASHBOARD && opticalBackdrop != null
+                val dockBackdrop = rememberAuroraBackdrop(floatingDock)
+                val clearance = with(density) { dockHeight.toDp() }
+                CompositionLocalProvider(LocalFloatingDockClearance provides if (floatingDock) clearance else 0.dp) {
                 AnimatedContent(
                     targetState = currentTab.takeUnless(dockTabs::contains),
-                    modifier = Modifier.fillMaxSize().padding(bottom = if (currentTab == MainTab.AUTH) 0.dp else
-                        with(density) { dockHeight.toDp() }),
+                    modifier = Modifier.fillMaxSize().padding(bottom = if (currentTab == MainTab.AUTH || floatingDock) 0.dp else
+                        clearance).auroraBackdropSource(dockBackdrop),
                     transitionSpec = {
                         if (appMotion) {
                             val distance = if (glassMotion) 16.dp else 10.dp
@@ -1201,9 +1265,11 @@ fun MeshMainApp(
                     }
                 }
 
+                }
                 if (currentTab != MainTab.AUTH) {
                     val isHaptic = ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled.current
                     val haptic = LocalHapticFeedback.current
+                    CompositionLocalProvider(LocalAuroraContentBackdrop provides dockBackdrop) {
                     ExpressiveFloatingDock(
                         currentTab = currentTab,
                         dockTabs = dockTabs,
@@ -1217,8 +1283,10 @@ fun MeshMainApp(
                             .onSizeChanged { dockHeight = it.height }
                             .onGloballyPositioned { dockTargetRect = it.boundsInRoot() }
                     )
+                    }
                 }
             }
+        }
         }
         }
         if (isSnowEnabled && snowOverCards && snowMode != ru.mesh.expressive.ui.components.SnowMode.HEADER && currentTab != MainTab.AUTH) {
@@ -1489,7 +1557,8 @@ fun ExpressiveFloatingDock(
     val minHeight = if (panelStyle == 3 || panelStyle == 5) 50.dp else 58.dp
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp),
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp)
+            .auroraGlass(dockShape, enabled = LocalMeshGlass.current || panelStyle == 4),
         shape = dockShape,
         color = (if (LocalMeshGlass.current) colors.background else colors.surface).copy(alpha = if (LocalMeshGlass.current || panelStyle == 4) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f),
         border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = if (LocalMeshGlass.current) .40f else 1f))

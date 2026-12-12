@@ -12,6 +12,10 @@ internal enum class UiOption(val title: String, vararg val choices: String) {
     DOCK_SWIPE("Свайп между вкладками", "Включён", "Выключен"),
     DOCK_APPEARANCE("Нижняя панель", "Floating", "Classic", "Custom", "Capsule", "Glass", "Minimal"),
     MENU_APPEARANCE("Основное меню", "Sidebar", "Aurora Menu сверху", "Compact Menu"),
+    GLASS_MATERIAL("Материал", "Adaptive", "Crystal", "Frosted", "Deep Glass", "Pearl Glass", "Aurora Prism", "Custom Glass"),
+    GLASS_QUALITY("Качество стекла", "Auto", "Battery Saver", "Balanced", "High", "Ultra"),
+    GLASS_AUTO_CONTRAST("Автоконтраст стекла", "Адаптивный", "Выключен"),
+    GLASS_BEND("Преломление Custom Glass", "Выключено", "Мягкое", "Среднее", "Сильное"),
     GLASS_BLUR("Размытие", "Обычное", "Слабое", "Среднее", "Сильное", "Выключено"),
     GLASS_CARD("Прозрачность карточек", "Общая", "75%", "88%", "100%", "50%", "65%"),
     GLASS_TOP("Прозрачность верхней панели", "Общая", "75%", "88%", "100%", "50%", "65%"),
@@ -30,6 +34,9 @@ internal enum class UiOption(val title: String, vararg val choices: String) {
     REACTIVE_GLASS("Реакция стекла", "Мягкая", "Выключена", "Яркая"),
     AURORA_ISLAND("Aurora Island", "Показывать", "Скрывать"),
     RADIAL_ACTIONS("Быстрые действия", "Круговое меню", "Список"),
+    RADIAL_SHAPE("Форма меню", "Circle", "Arc", "Orbit", "Fan", "Adaptive"),
+    RADIAL_LABELS("Подписи", "Показывать", "Только значки"),
+    RADIAL_SPACING("Расположение", "По размеру экрана", "Ближе к центру", "Ближе к краю"),
     FOCUS_MODE("Режим фокуса", "Обычный", "Учебный фокус"),
     MOTION_MORPH("Трансформация деталей", "Включена", "Выключена"),
     MOTION_SPEED("Скорость анимаций", "100%", "75%", "125%", "150%", "50%"),
@@ -68,6 +75,10 @@ internal data class UiCustomization(private val choices: Map<String, Int> = empt
         }
         return UiCustomization(if (value == 0) base - option.name else base + (option.name to value))
     }
+
+    val radialOrder: Int? get() = choices["RADIAL_ORDER"]
+    fun withRadialOrder(code: Int?): UiCustomization =
+        UiCustomization(if (code == null) choices - "RADIAL_ORDER" else choices + ("RADIAL_ORDER" to code))
 
     fun withGlassDockPercent(value: Int): UiCustomization = UiCustomization(
         choices - UiOption.GLASS_DOCK.name + ("GLASS_DOCK_PERCENT" to ru.mesh.expressive.shared.AuroraMotion.opacityPercent(value)))
@@ -127,6 +138,7 @@ internal data class UiCustomization(private val choices: Map<String, Int> = empt
                 val option = UiOption.entries.firstOrNull { it.name == key }
                 val isColor = AppColorRole.entries.any { "HEX_${it.name}" == key }
                 if ((option != null && value in 1 until option.choices.size) || (isColor && value in 0..0xFFFFFF) ||
+                    (key == "RADIAL_ORDER" && value in 1..0xFFFFFF) ||
                     (key == "GLASS_DOCK_PERCENT" && value in 50..100) || (key == "GLASS_BLUR_DP" && value in 0..20) ||
                     (key == "MOTION_SPEED_PERCENT" && value in 50..150) ||
                     (key in listOf("MOTION_SPRING_PERCENT","MOTION_DEPTH_PERCENT") && value in 0..100)) key to value

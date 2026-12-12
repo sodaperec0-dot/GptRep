@@ -1,9 +1,9 @@
 # Build and sideload ReMesh on iPhone from Windows
 
-## 1. Build test artifacts, without publishing a release
+## 1. Download ReMesh 4.0.3 iOS Beta
 
-1. Open **Actions → ReMesh iOS unsigned IPA** and select a successful run for `redesign/ui-v2`.
-2. Download `ReMesh-iOS-Beta-unsigned` from the run's **Artifacts** section and extract it. It contains `ReMesh-Aurora-Beta.ipa` and `SHA256SUMS.txt`.
+1. Open [ReMesh 4.0.3 iOS Beta 1](https://github.com/sodaperec0-dot/GptRep/releases/tag/v4.0.3-ios-beta.1). This beta supports iOS 16 and newer.
+2. Download the IPA and SHA256SUMS.txt from Assets. The same build is available in [GitHub Actions](https://github.com/sodaperec0-dot/GptRep/actions/runs/48939177543).
 3. In PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath .\ReMesh-Aurora-Beta.ipa` and compare the hash with `SHA256SUMS.txt`.
 4. Sign the IPA on your own device with AltStore Classic or SideStore. This build contains the app only. WidgetKit, Live Activities and their signing requirements are pending integration and device testing.
 

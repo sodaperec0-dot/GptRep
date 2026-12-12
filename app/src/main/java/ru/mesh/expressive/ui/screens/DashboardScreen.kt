@@ -7,6 +7,7 @@ import ru.mesh.expressive.ui.components.onScreenPosition
 import androidx.compose.ui.platform.LocalView
 import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.components.MeshCard
+import ru.mesh.expressive.ui.components.LocalFloatingDockClearance
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -296,7 +297,7 @@ fun DashboardContent(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 2).dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
+            contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + LocalFloatingDockClearance.current)
         ) {
             if (timerMode != null) {
                 item(key = "school_countdown") {
@@ -476,10 +477,13 @@ fun DashboardContent(
             item(key = "schedule_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MeshSectionTitle("Расписание", "Вся неделя") { onNavigate(MainTab.SCHEDULE) }
-                    TabRow(selectedTabIndex = if (dashboardDay == DashboardDay.TODAY) 0 else 1, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) LocalMeshGlassOpacity.current else 1f)) {
-                        Tab(selected = dashboardDay == DashboardDay.TODAY, onClick = { onSelectDashboardDay(DashboardDay.TODAY) }, text = { Text("Сегодня") })
-                        Tab(selected = dashboardDay == DashboardDay.TOMORROW, onClick = { onSelectDashboardDay(DashboardDay.TOMORROW) }, text = { Text("Завтра") })
-                    }
+                    ExpressiveChipSegmentedToggle(
+                        items = remember { listOf(DashboardDay.TODAY, DashboardDay.TOMORROW) },
+                        selectedItem = dashboardDay,
+                        onItemSelected = onSelectDashboardDay,
+                        modifier = Modifier.align(Alignment.End),
+                        label = { if (it == DashboardDay.TODAY) "Сегодня" else "Завтра" }
+                    )
                 }
              }}
             val currentSchedule = if (dashboardDay == DashboardDay.TODAY) scheduleToday else scheduleTomorrow
@@ -991,9 +995,9 @@ fun HomeworkCard(
     var radialOpen by remember(homework.id) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     if(radialOpen) RadialActionsDialog(buildList {
-        add(RadialAction("Открыть", ReMeshIcons.Assignment, onClick))
+        add(RadialAction("Открыть", ReMeshIcons.Assignment, run = onClick))
         if(homework.description.isNotBlank()) add(RadialAction("Копировать ДЗ", ReMeshIcons.ContentCopy) { clipboard.setText(AnnotatedString(homework.description)) })
-        add(RadialAction(if(homework.isDone) "Не выполнено" else "Выполнено", ReMeshIcons.Check, onToggle))
+        add(RadialAction(if(homework.isDone) "Не выполнено" else "Выполнено", ReMeshIcons.Check, run = onToggle))
         val deadline = homework.dueDate.ifBlank { homework.targetDate }
         if(deadline.isNotBlank()) add(RadialAction("Копировать срок", ReMeshIcons.CalendarMonth) { clipboard.setText(AnnotatedString(deadline)) })
     }, { radialOpen=false })

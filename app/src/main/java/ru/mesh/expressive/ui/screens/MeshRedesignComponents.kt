@@ -33,6 +33,7 @@ import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import ru.mesh.expressive.ui.components.auroraGlass
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
@@ -178,9 +179,20 @@ internal fun MeshDailyHero(
     val view = LocalView.current
     var origin by remember(upcoming?.lesson?.id) { mutableStateOf<Offset?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge, color = color.onBackground)
-        Text(if (name.isBlank()) "Учебный день" else "Привет, $name", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = color.onBackground)
+    val glass = LocalMeshGlass.current
+    val greeting: @Composable () -> Unit = {
+        Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium, color = color.onSurfaceVariant)
+        Text(if (name.isBlank()) "Учебный день" else "Привет, $name", style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold, color = color.onSurface)
+    }
+    if (glass) {
+        MeshCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                greeting()
+            }
+        }
+    } else {
+        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) { greeting() }
     }
     MeshCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, level = MeshCardLevel.FEATURED) {
         Column(modifier = Modifier.padding(listOf(13.dp, 20.dp, 25.dp)[size]), verticalArrangement = Arrangement.spacedBy(listOf(6.dp, 10.dp, 13.dp)[size])) {
@@ -209,18 +221,25 @@ internal fun MeshDailyHero(
 @Composable
 internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon: ImageVector, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.large
+    val customization = LocalUiCustomization.current
+    val glass = LocalMeshGlass.current && customization[UiOption.HIGH_CONTRAST] == 0
     Surface(
         onClick = onClick,
-        modifier = modifier,
-        color = colors.surface.copy(alpha = if (LocalMeshGlass.current) LocalUiCustomization.current.glassAlpha(UiOption.GLASS_CARD, LocalMeshGlassOpacity.current) else 1f),
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = if (LocalMeshGlass.current) 0.7f else 0.55f))
+        modifier = modifier.auroraGlass(shape, enabled = glass),
+        color = colors.surface.copy(alpha = if (glass) customization.glassAlpha(UiOption.GLASS_CARD, LocalMeshGlassOpacity.current) else 1f),
+        shape = shape,
+        border = if (glass) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f))
     ) {
         Column(Modifier.padding(if (compact) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
             if (!LocalMeshGlass.current) Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
             }
-            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, minLines = if (compact) 1 else 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant,
+                    minLines = if (compact) 1 else 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (glass) Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
+            }
             val motion = reMeshMotionEnabled()
             AnimatedContent(targetState = value, transitionSpec = {
                 if (motion) fadeIn(reMeshTween(180)) togetherWith fadeOut(reMeshTween(110))

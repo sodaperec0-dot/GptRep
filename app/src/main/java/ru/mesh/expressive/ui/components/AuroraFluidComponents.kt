@@ -3,7 +3,11 @@ package ru.mesh.expressive.ui.components
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +49,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 internal val LocalFluidEffectsAllowed = staticCompositionLocalOf { true }
 
@@ -83,23 +91,42 @@ internal fun Modifier.reactiveGlass(enabled: Boolean): Modifier {
     }
 }
 
-internal data class RadialAction(val title: String, val icon: ImageVector, val run: () -> Unit)
+internal data class RadialAction(
+    val title: String,
+    val icon: ImageVector,
+    val onLongPress: (() -> Unit)? = null,
+    val run: () -> Unit
+)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun RadialActionsDialog(actions: List<RadialAction>, close: () -> Unit, more: (() -> Unit)? = null) {
+internal fun RadialActionsDialog(
+    actions: List<RadialAction>,
+    close: () -> Unit,
+    more: (() -> Unit)? = null,
+    configurable: Boolean = false
+) {
     val haptic = LocalHapticFeedback.current
     val feedback = LocalHapticFeedbackEnabled.current
     val animate = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current
-    val speed = LocalUiCustomization.current.motionSpeed
-    val forceList = LocalUiCustomization.current[UiOption.RADIAL_ACTIONS] == 1
+    val options = LocalUiCustomization.current
+    val speed = options.motionSpeed
+    val forceList = options[UiOption.RADIAL_ACTIONS] == 1
+    val layout = if (configurable) options[UiOption.RADIAL_SHAPE] else 0
+    val showLabels = !configurable || options[UiOption.RADIAL_LABELS] == 0
+    val spacing = if (configurable) options[UiOption.RADIAL_SPACING] else 0
+    var page by remember(layout, actions.size) { mutableIntStateOf(0) }
+    val pageSize = if (layout == 2) 6 else if (layout == 1 || layout == 3) 3 else 4
+    val visible = actions.drop(page * pageSize).take(pageSize)
     val phase = remember { Animatable(if (animate) 0f else 1f) }
     LaunchedEffect(animate) { if (animate) phase.animateTo(1f, tween(AuroraFluid.duration(240,speed))) else phase.snapTo(1f) }
     var actionTaken by remember { mutableStateOf(false) }
-    fun select(action: RadialAction) {
+    fun select(action: RadialAction, alternate: Boolean = false) {
         if (actionTaken) return
         actionTaken = true
         if (feedback) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        close(); action.run()
+        close()
+        if (alternate) action.onLongPress?.invoke() else action.run()
     }
     fun openMore() {
         if (actionTaken) return
@@ -110,9 +137,15 @@ internal fun RadialActionsDialog(actions: List<RadialAction>, close: () -> Unit,
         BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
             val font = LocalDensity.current.fontScale
             val radialSize = AuroraPrism.radialExtent(maxWidth.value,maxHeight.value)
-            if (!forceList && actions.size in 2..4 && AuroraFluid.radialAvailable(maxWidth.value,font) && radialSize != null) {
+            if (!forceList && actions.isNotEmpty() && AuroraFluid.radialAvailable(maxWidth.value,font) && radialSize != null) {
                 val extent = radialSize.dp
-                val radius = extent * .29f
+                val radius = extent * when (spacing) { 1 -> .278f; 2 -> .346f; else -> .316f }
+                val buttonWidth = if (layout == 2) 66.dp else 82.dp
+                val buttonHeight = if (layout == 2) 56.dp else 68.dp
+                val points = remember(visible.size, layout) {
+                    List(visible.size) { radialPlacement(it, visible.size, layout) }
+                }
+                var hovered by remember(page, layout) { mutableIntStateOf(-1) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(extent), contentAlignment = Alignment.Center) {
                     val color = MaterialTheme.colorScheme.primary
@@ -121,21 +154,69 @@ internal fun RadialActionsDialog(actions: List<RadialAction>, close: () -> Unit,
                         drawCircle(color.copy(alpha=.35f), radius = size.minDimension*.29f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                         drawCircle(Brush.radialGradient(listOf(color.copy(alpha=.25f),color.copy(alpha=.05f),Color.Transparent)),radius=size.minDimension*.44f)
                     }
-                    actions.forEachIndexed { index, action ->
-                        val (x,y) = AuroraFluid.radialPoint(index,actions.size)
-                        Surface(onClick = { select(action) }, enabled = !actionTaken && phase.value >= .95f, modifier = Modifier.offset(radius*x*AuroraPrism.reveal(phase.value),radius*y*AuroraPrism.reveal(phase.value)).size(100.dp,84.dp).graphicsLayer {
+                    visible.forEachIndexed { index, action ->
+                        val (x, y) = points[index]
+                        val emphasis by animateFloatAsState(
+                            if (hovered == index) 1.13f else 1f,
+                            reMeshTween(150, animate), label = "radialFocus"
+                        )
+                        val shape = MaterialTheme.shapes.extraLarge
+                        Surface(modifier = Modifier.offset(radius*x*AuroraPrism.reveal(phase.value),radius*y*AuroraPrism.reveal(phase.value)).size(buttonWidth, buttonHeight).graphicsLayer {
                                 val p = AuroraPrism.reveal(phase.value)
-                                alpha = p; scaleX = .72f + .28f*p; scaleY = scaleX
-                            },
-                            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=if (ru.mesh.expressive.ui.theme.LocalMeshGlass.current && LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 0) .88f else 1f),
+                                alpha = p; scaleX = (.72f + .28f * p) * emphasis; scaleY = scaleX
+                            }.auroraGlass(shape),
+                            shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=if (ru.mesh.expressive.ui.theme.LocalMeshGlass.current && LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 0) .88f else 1f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha=.5f))) {
-                            Column(Modifier.fillMaxSize().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                Icon(action.icon,null,tint=color); Spacer(Modifier.height(4.dp))
-                                Text(action.title, style=MaterialTheme.typography.labelSmall, maxLines=2, overflow=TextOverflow.Ellipsis, textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            Column(Modifier.fillMaxSize()
+                                .reactiveGlass(ru.mesh.expressive.ui.theme.LocalMeshGlass.current)
+                                .combinedClickable(
+                                    enabled = !actionTaken && phase.value >= .95f,
+                                    role = Role.Button,
+                                    onLongClickLabel = if (action.onLongPress != null) "Новая заметка" else null,
+                                    onLongClick = action.onLongPress?.let { { select(action, alternate = true) } },
+                                    onClick = { select(action) }
+                                ).padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Icon(action.icon, if (showLabels) null else action.title, tint = color)
+                                if (showLabels) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(action.title, style = MaterialTheme.typography.labelSmall, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
                             }
                         }
                     }
-                    FilledTonalIconButton(close, Modifier.size(56.dp)) { Icon(ReMeshIcons.Close,"Закрыть") }
+                    FilledTonalIconButton(close, Modifier.size(56.dp).pointerInput(visible, radius, animate, feedback) {
+                        var finger = Offset.Zero
+                        val radiusPx = radius.toPx()
+                        val halfWidth = buttonWidth.toPx() / 2f
+                        val halfHeight = buttonHeight.toPx() / 2f
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { finger = it - Offset(size.width / 2f, size.height / 2f) },
+                            onDrag = { change, delta ->
+                                change.consume()
+                                finger += delta
+                                val highlight = points.indexOfFirst { (x, y) ->
+                                    abs(finger.x - x * radiusPx) <= halfWidth &&
+                                        abs(finger.y - y * radiusPx) <= halfHeight
+                                }
+                                if (highlight != hovered) {
+                                    hovered = highlight
+                                    if (feedback && hovered >= 0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                            onDragCancel = { hovered = -1 },
+                            onDragEnd = {
+                                val chosen = visible.getOrNull(hovered)
+                                hovered = -1
+                                if (chosen != null) select(chosen)
+                                else close()
+                            }
+                        )
+                    }) { Icon(ReMeshIcons.Close, "Закрыть") }
+                }
+                if (actions.size > pageSize) Row {
+                    TextButton({ page-- }, enabled = page > 0) { Text("Назад") }
+                    TextButton({ page++ }, enabled = (page + 1) * pageSize < actions.size) { Text("Далее") }
                 }
                 if (more != null) FilledTonalButton(::openMore, enabled = !actionTaken) { Text("Ещё действия") }
                 }
@@ -143,6 +224,11 @@ internal fun RadialActionsDialog(actions: List<RadialAction>, close: () -> Unit,
                 Surface(Modifier.widthIn(max=400.dp).fillMaxWidth(), shape=MaterialTheme.shapes.extraLarge) {
                     Column(Modifier.heightIn(max=maxHeight * .85f).verticalScroll(rememberScrollState()).padding(12.dp)) {
                         actions.forEach { action -> TextButton({ select(action) }, Modifier.fillMaxWidth().heightIn(min=48.dp), enabled = !actionTaken) { Icon(action.icon,null); Spacer(Modifier.width(10.dp)); Text(action.title) } }
+                        actions.firstOrNull { it.onLongPress != null }?.let { action ->
+                            TextButton({ select(action, alternate = true) }, Modifier.fillMaxWidth(), enabled = !actionTaken) {
+                                Text("Новая заметка")
+                            }
+                        }
                         TextButton(close, Modifier.fillMaxWidth()) { Text("Закрыть") }
                         if (more != null) TextButton(::openMore, Modifier.fillMaxWidth(), enabled = !actionTaken) { Text("Ещё действия") }
                     }
@@ -150,6 +236,20 @@ internal fun RadialActionsDialog(actions: List<RadialAction>, close: () -> Unit,
             }
         }
     }
+}
+
+private fun radialPlacement(index: Int, count: Int, layout: Int): Pair<Float, Float> {
+    if (count == 1) return 0f to -1f
+    if (layout == 0 || (layout == 4 && count > 3)) return AuroraFluid.radialPoint(index, count)
+    val ratio = if (count > 1) index.toDouble() / (count - 1) else .5
+    val angle = when (layout) {
+        1 -> -PI + ratio * PI
+        3, 4 -> -PI * .91 + ratio * PI * .82
+        2 -> 2 * PI * index / count - PI / 2
+        else -> -PI / 2
+    }
+    val radius = if (layout == 2 && index % 2 == 1) .8f else 1f
+    return cos(angle).toFloat() * radius to sin(angle).toFloat() * radius
 }
 
 @Composable

@@ -1,0 +1,312 @@
+package ru.mesh.expressive.ui.components
+
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.dp
+import ru.mesh.expressive.ui.theme.LocalMeshGlass
+import ru.mesh.expressive.ui.theme.LocalUiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+internal enum class GlassMaterial(
+    val label: String,
+    val bend: Float,
+    val bevel: Float,
+    val diffusion: Float,
+    val dispersion: Float,
+    val reflection: Float,
+    val depth: Float
+) {
+    ADAPTIVE("Adaptive", 7f, 16f, 1f, 0.6f, .55f, .65f),
+    CRYSTAL("Crystal", 12f, 18f, .5f, .9f, .72f, .42f),
+    FROSTED("Frosted", 4f, 23f, 1.6f, .2f, .45f, .55f),
+    DEEP("Deep Glass", 9f, 20f, .9f, .5f, .48f, .98f),
+    PEARL("Pearl Glass", 5f, 22f, 1.25f, .65f, .76f, .30f),
+    PRISM("Aurora Prism", 13f, 24f, .78f, 2f, .92f, .68f),
+    CUSTOM("Custom Glass", 10f, 22f, .8f, 1.2f, .72f, .70f)
+}
+
+@Stable
+internal class AuroraBackdrop internal constructor(internal val node: BackdropNode) {
+    var position by mutableStateOf(Offset.Unspecified)
+        internal set
+    var root by mutableStateOf<LayoutCoordinates?>(null, referentialEqualityPolicy())
+        internal set
+}
+
+internal val LocalAuroraContentBackdrop = staticCompositionLocalOf<AuroraBackdrop?> { null }
+internal val LocalFloatingDockClearance = staticCompositionLocalOf { 0.dp }
+internal val LocalAuroraBackdrop = staticCompositionLocalOf<AuroraBackdrop?> { null }
+
+@Composable
+internal fun rememberAuroraBackdrop(enabled: Boolean): AuroraBackdrop? {
+    if (!enabled || Build.VERSION.SDK_INT < 31) return null
+    val backdrop = remember { AuroraBackdrop(BackdropNode()) }
+    DisposableEffect(backdrop) {
+        onDispose { backdrop.node.release() }
+    }
+    return backdrop
+}
+
+internal fun Modifier.auroraBackdropSource(source: AuroraBackdrop?): Modifier {
+    if (source == null) return this
+    return onGloballyPositioned {
+        source.root = it.findRootCoordinates()
+        source.position = it.positionInRoot()
+    }.drawWithCache {
+        onDrawWithContent {
+            val canvas = drawContext.canvas
+            if (canvas.nativeCanvas.isHardwareAccelerated && size.width >= 1 && size.height >= 1) {
+                val recording = source.node.begin(size.width.roundToInt(), size.height.roundToInt())
+                try {
+                    drawContext.canvas = Canvas(recording)
+                    drawContent()
+                } finally {
+                    drawContext.canvas = canvas
+                    source.node.end()
+                }
+                source.node.draw(canvas.nativeCanvas)
+            } else {
+                drawContent()
+            }
+        }
+    }
+}
+
+@RequiresApi(31)
+internal class BackdropNode {
+    private val layer = RenderNode("ReMesh backdrop").apply {
+        // Retain a common GPU layer instead of replaying the wallpaper for each visible lens.
+        setUseCompositingLayer(true, null)
+    }
+
+    fun begin(width: Int, height: Int): android.graphics.Canvas {
+        layer.setPosition(0, 0, width, height)
+        return layer.beginRecording()
+    }
+
+    fun end() = layer.endRecording()
+    fun release() = layer.discardDisplayList()
+
+    fun draw(canvas: android.graphics.Canvas) {
+        if (layer.hasDisplayList()) canvas.drawRenderNode(layer)
+    }
+}
+
+@Composable
+internal fun Modifier.auroraGlass(
+    shape: Shape,
+    enabled: Boolean = LocalMeshGlass.current,
+    rim: Boolean = true
+): Modifier {
+    val spec = LocalUiCustomization.current
+    if (!enabled || spec[UiOption.HIGH_CONTRAST] == 1) return this
+
+    val material = GlassMaterial.entries[spec[UiOption.GLASS_MATERIAL]]
+    val custom = material == GlassMaterial.CUSTOM
+    val bend = if (custom) spec[UiOption.GLASS_BEND] * 5f else material.bend
+    val quality = spec[UiOption.GLASS_QUALITY]
+    val samplingScale = when (quality) { 4 -> 1f; 3 -> .66f; 2 -> .50f; else -> .42f }
+    val source = LocalAuroraBackdrop.current.takeIf { quality != 1 }
+    val contentSource = LocalAuroraContentBackdrop.current.takeIf { quality != 1 }
+    val dark = MaterialTheme.colorScheme.background.luminance() < .4f
+    val accent = MaterialTheme.colorScheme.primary
+    val contrast = if (spec[UiOption.GLASS_AUTO_CONTRAST] == 1) 0f else if (dark) -1f else 1f
+    var position by remember { mutableStateOf(Offset.Unspecified) }
+    var root by remember { mutableStateOf<LayoutCoordinates?>(null, referentialEqualityPolicy()) }
+    val positioned = if (source == null) this else onGloballyPositioned {
+        root = it.findRootCoordinates()
+        position = it.positionInRoot()
+    }
+    return positioned.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val mask = Path().apply { addOutline(outline) }
+        val rounded = (outline as? Outline.Rounded)?.roundRect
+        val radii = if (rounded == null) FloatArray(4) else floatArrayOf(
+            rounded.topLeftCornerRadius.x, rounded.topRightCornerRadius.x,
+            rounded.bottomRightCornerRadius.x, rounded.bottomLeftCornerRadius.x
+        )
+        val blur = spec.glassBlur.dp.toPx() * material.diffusion * .62f
+        val dispersion = if (quality == 4 || (quality >= 3 && material == GlassMaterial.PRISM)) material.dispersion.dp.toPx() else 0f
+        val optics = if (source != null && Build.VERSION.SDK_INT >= 31 && size.minDimension >= 1f) {
+            GlassOptics(
+                size.width.roundToInt(), size.height.roundToInt(), radii, blur,
+                bend.dp.toPx(), material.bevel.dp.toPx(),
+                dispersion, contrast, samplingScale
+            )
+        } else null
+        val highlights = Brush.linearGradient(
+            0f to Color.White.copy(alpha = material.reflection * if (dark) .60f else .86f),
+            .33f to accent.copy(alpha = material.reflection * .17f),
+            .68f to Color.Black.copy(alpha = material.depth * if (dark) .50f else .19f),
+            1f to Color.White.copy(alpha = material.reflection * .52f),
+            end = Offset(size.width * .74f, size.height)
+        )
+        val sheen = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = material.reflection * if (dark) .08f else .14f),
+            .22f to Color.Transparent,
+            .80f to Color.Transparent,
+            1f to accent.copy(alpha = material.reflection * if (dark) .16f else .08f),
+            endY = size.height.coerceAtLeast(1f)
+        )
+        onDrawWithContent {
+            val canvas = drawContext.canvas.nativeCanvas
+            if (source != null && optics != null && Build.VERSION.SDK_INT >= 31 &&
+                canvas.isHardwareAccelerated && root === source.root && position != Offset.Unspecified &&
+                source.position != Offset.Unspecified
+            ) {
+                val extra = contentSource?.takeIf { it.root === root && it.position != Offset.Unspecified }
+                val extraOffset = extra?.let { it.position - position } ?: Offset.Unspecified
+                clipPath(mask) { optics.draw(canvas, source.node, source.position - position, extra?.node, extraOffset) }
+            }
+            if (rim && size.minDimension > 0) clipPath(mask) { drawRect(sheen) }
+            drawContent()
+            if (rim && size.minDimension > 0) clipPath(mask) {
+                drawOutline(outline, highlights, style = Stroke(2.4.dp.toPx()))
+            }
+        }
+    }
+}
+
+@RequiresApi(31)
+private class GlassOptics(
+    width: Int, height: Int, radii: FloatArray, blur: Float, bend: Float, bevel: Float, dispersion: Float,
+    contrast: Float, private val scale: Float
+) {
+    private val margin = ceil((2 * blur + bend + dispersion + 2) * scale).toInt()
+    private val sampleWidth = ceil(width * scale).toInt()
+    private val sampleHeight = ceil(height * scale).toInt()
+    private val sampling = RenderNode("ReMesh glass").apply {
+        setPosition(-margin, -margin, sampleWidth + margin, sampleHeight + margin)
+        val blurRadius = blur * scale
+        val diffusion = if (blurRadius >= .6f) RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP) else null
+        val refraction = if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                glassRefraction(sampleWidth, sampleHeight, margin, FloatArray(4) { radii[it] * scale },
+                    bend * scale, bevel * scale, dispersion * scale, contrast)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        } else null
+        val effect = when {
+            diffusion != null && refraction != null -> RenderEffect.createChainEffect(refraction, diffusion)
+            else -> refraction ?: diffusion
+        }
+        setRenderEffect(effect)
+    }
+    private var recordedOffset = Offset.Unspecified
+    private var recordedContentOffset = Offset.Unspecified
+    private var recordedContent: BackdropNode? = null
+
+    fun draw(
+        canvas: android.graphics.Canvas, backdrop: BackdropNode, offset: Offset,
+        content: BackdropNode?, contentOffset: Offset
+    ) {
+        if (recordedOffset != offset || recordedContent !== content || recordedContentOffset != contentOffset ||
+            !sampling.hasDisplayList()
+        ) {
+            val target = sampling.beginRecording()
+            try {
+                target.translate(margin.toFloat(), margin.toFloat())
+                target.scale(scale, scale)
+                target.save()
+                target.translate(offset.x, offset.y)
+                backdrop.draw(target)
+                target.restore()
+                if (content != null) {
+                    target.translate(contentOffset.x, contentOffset.y)
+                    content.draw(target)
+                }
+            } finally {
+                sampling.endRecording()
+            }
+            recordedOffset = offset
+            recordedContentOffset = contentOffset
+            recordedContent = content
+        }
+        val restore = canvas.save()
+        try {
+            canvas.scale(1f / scale, 1f / scale)
+            canvas.drawRenderNode(sampling)
+        } finally {
+            canvas.restoreToCount(restore)
+        }
+    }
+}
+
+@RequiresApi(33)
+private fun glassRefraction(
+    width: Int, height: Int, margin: Int, radii: FloatArray, bend: Float, bevel: Float, dispersion: Float,
+    contrast: Float
+): RenderEffect {
+    val shader = RuntimeShader(
+        """
+        uniform shader backdrop;
+        uniform float2 halfExtent;
+        uniform float margin;
+        uniform float4 radii;
+        uniform float bend;
+        uniform float bevel;
+        uniform float dispersion;
+        uniform float contrast;
+
+        half4 main(float2 p) {
+            float2 centered = p - halfExtent - margin;
+            float radius = centered.y < 0.0
+                ? (centered.x < 0.0 ? radii.x : radii.y)
+                : (centered.x < 0.0 ? radii.w : radii.z);
+            float corner = min(radius, min(halfExtent.x, halfExtent.y));
+            float2 q = abs(centered) - halfExtent + corner;
+            float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+            float edge = 1.0 - smoothstep(0.0, bevel, max(-distance, 0.0));
+            float2 face = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
+            float2 rounded = max(q, 0.0);
+            float2 normal = sign(centered) * (length(rounded) > 0.001 ? normalize(rounded) : face);
+            float2 bent = p - normal * (edge * edge * bend);
+            half4 color = backdrop.eval(bent);
+            if (dispersion > 0.0) {
+                float2 spread = normal * (edge * dispersion);
+                color.r = min(backdrop.eval(bent + spread).r, color.a);
+                color.b = min(backdrop.eval(bent - spread).b, color.a);
+            }
+            float lighting = dot(normal, float2(-0.56, -0.83));
+            float fresnel = edge * edge;
+            float3 rgb = color.rgb;
+            float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+            rgb += (color.a - rgb) * fresnel * max(lighting, 0.0) * (0.18 + 0.24 * (1.0 - luma));
+            rgb *= 1.0 - fresnel * max(-lighting, 0.0) * 0.28;
+            if (contrast > 0.0) {
+                rgb = mix(rgb, float3(color.a), .42 * (1.0 - smoothstep(.16, .64, luma)));
+            } else if (contrast < 0.0) {
+                rgb *= 1.0 - .41 * smoothstep(.29, .86, luma);
+            }
+            return half4(rgb, color.a);
+        }
+        """.trimIndent()
+    )
+    shader.setFloatUniform("halfExtent", width * .5f, height * .5f)
+    shader.setFloatUniform("margin", margin.toFloat())
+    shader.setFloatUniform("radii", radii[0], radii[1], radii[2], radii[3])
+    shader.setFloatUniform("contrast", contrast)
+    shader.setFloatUniform("bend", bend)
+    shader.setFloatUniform("bevel", bevel)
+    shader.setFloatUniform("dispersion", dispersion)
+    return RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
+}

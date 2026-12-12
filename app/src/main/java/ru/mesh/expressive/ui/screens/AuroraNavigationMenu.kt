@@ -224,7 +224,7 @@ internal fun AuroraQuickAppearance(viewModel: MeshMainViewModel, open: (StudioSe
             Slider(value = dockAlpha, onValueChange = { update(draft.copy(options = draft.options.withGlassDockPercent((it * 100).roundToInt()))) }, valueRange = .50f..1f, enabled = draft.enabled && !highContrast)
             Text("Размытие оформления · ${draft.options.glassBlur} dp")
             Slider(draft.options.glassBlur.toFloat(), { update(draft.copy(options = draft.options.withGlassBlurDp(it.roundToInt()))) }, valueRange = 0f..20f, steps = 19, enabled = draft.enabled)
-            Text("Размытие фото и статичного фона; видео не размывается этим ползунком.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text("На поддерживаемых устройствах стекло размывает кадры видеофона. При открытом предпросмотре видна обложка.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             TextButton({ update(draft.copy(enabled = true, opacity = .65f, options = draft.options.withGlassDockPercent(78).withGlassBlurDp(12).update(UiOption.DOCK_LABELS, 3).update(UiOption.MENU_APPEARANCE, 1))) }) { Text("Пресет Aurora Motion") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(close, Modifier.weight(1f)) { Text("Отмена") }

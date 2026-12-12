@@ -29,6 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import ru.mesh.expressive.ui.theme.LocalMeshGlass
+import ru.mesh.expressive.ui.theme.LocalMeshGlassOpacity
+import ru.mesh.expressive.ui.theme.LocalUiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
 import kotlin.math.roundToInt
 
 @Composable
@@ -86,11 +90,14 @@ fun <T> ExpressiveChipSegmentedToggle(
         }
     }
 
+    val shape = RoundedCornerShape(20.dp)
+    val glass = LocalMeshGlass.current
+    val opacity = LocalUiCustomization.current.glassAlpha(UiOption.GLASS_CARD, LocalMeshGlassOpacity.current)
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (glass) opacity else 1f),
+        modifier = modifier.auroraGlass(shape)
+            .clip(shape)
             .pointerInput(items, selectedIndex) {
                 detectHorizontalDragGestures(
                     onDragStart = { _ ->

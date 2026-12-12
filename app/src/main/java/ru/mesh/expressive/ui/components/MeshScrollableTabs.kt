@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.ui.theme.LocalMeshGlass
 import ru.mesh.expressive.ui.theme.LocalMeshGlassOpacity
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
 
 @Composable
 internal fun MeshScrollableTabs(
@@ -30,12 +31,15 @@ internal fun MeshScrollableTabs(
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     val options = LocalUiCustomization.current
+    val contrast = options[UiOption.HIGH_CONTRAST] == 1
+    val alpha = options.glassAlpha(UiOption.GLASS_TOP, LocalMeshGlassOpacity.current)
+    val lens = glass && !contrast
     Box(
-        modifier.fillMaxWidth().clip(shape)
-            .background(colors.surface.copy(alpha = if (glass) LocalMeshGlassOpacity.current else 1f))
-            .border(1.dp, colors.outlineVariant, shape)
+        modifier.fillMaxWidth().auroraGlass(shape, enabled = lens).clip(shape)
+            .background(colors.surface.copy(alpha = if (lens) alpha else 1f))
+            .then(if (lens) Modifier else Modifier.border(1.dp, colors.outlineVariant, shape))
     ) {
-        if (glass) {
+        if (lens && LocalAuroraBackdrop.current == null) {
             Box(Modifier.matchParentSize().blur(options.glassBlur.dp)
                 .meshGlassBackdrop(animate = false, duration = options.glassSpeed,
                     strength = options.glassStrength, drawBase = false))
