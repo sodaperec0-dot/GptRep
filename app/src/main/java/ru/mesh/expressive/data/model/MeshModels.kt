@@ -500,7 +500,7 @@ data class HomeworkItem(
     val description: String = "",
     val date: String = "",
     val dueDate: String = "",
-    var isDone: Boolean = false,
+    val isDone: Boolean = false,
     val hasDigitalTest: Boolean = false,
     val digitalTestUrl: String? = null,
     val createdAt: String? = null,
@@ -513,8 +513,13 @@ data class HomeworkItem(
     val rawTargetDate: String = "",
     val targetDate: String = "",
     val assignedDate: String = "",
-    val localCompletion: Boolean = false
+    val localCompletion: Boolean = false,
+    // The requested value is retained for an explicit retry, never replayed automatically.
+    val pendingCompletion: Boolean? = null,
+    val completionKnown: Boolean = false
 )
+
+enum class HomeworkSync { SENDING, UNCONFIRMED, CONFIRMED, LOCAL }
 
 /**
  * Оценка

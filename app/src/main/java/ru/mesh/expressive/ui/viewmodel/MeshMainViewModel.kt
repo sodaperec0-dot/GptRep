@@ -897,8 +897,8 @@ class MeshMainViewModel(
     }
 
     val completion = repository.completion
-    fun toggleHomework(id: String) {
-        viewModelScope.launch { repository.toggleHomework(id) }
+    fun toggleHomework(item: HomeworkItem) {
+        if (!switchingChild.value) viewModelScope.launch { repository.toggleHomework(item) }
     }
 
     fun claimDailyGift(onResult: (String) -> Unit = {}) {
@@ -1457,7 +1457,7 @@ class MeshMainViewModel(
                         val firstTestUrl = finalTests.firstOrNull { !it.url.isNullOrBlank() }?.url
                         if (!stillOpen()) return@launch
                         repository.updateHomeworkWithMaterials(
-                            homeworkId = normalizedHomework.id,
+                            task = normalizedHomework,
                             lessonId = lessonId,
                             fileMaterials = finalFiles,
                             testMaterials = finalTests,

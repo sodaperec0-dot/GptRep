@@ -1,6 +1,9 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.data.model.HomeworkSync
+import ru.mesh.expressive.ui.components.label
+import ru.mesh.expressive.ui.components.completionAction
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.horizontalScroll
@@ -187,16 +190,17 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                         ) {
                             // Leading interactive Checkbox
                             ExpressiveIconButton(
-                                tooltipText = if (hw.isDone) "Отметить невыполненным" else "Отметить выполненным",
+                                tooltipText = hw.completionAction(),
+                                enabled = completion[hw.id] != HomeworkSync.SENDING,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.toggleHomework(hw.id)
+                                    viewModel.toggleHomework(hw)
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
                                     imageVector = if (hw.isDone) ReMeshIcons.CheckCircle else ReMeshIcons.RadioButtonUnchecked,
-                                    contentDescription = if (hw.isDone) "Выполнено" else "Отметить",
+                                    contentDescription = hw.completionAction(),
                                     tint = if (hw.isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                     modifier = Modifier.size(24.dp)
                                 )
@@ -212,8 +216,11 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                                     .clickable { viewModel.openHomeworkDetails(hw) }
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
-                                val label = completion[hw.id] ?: if (hw.localCompletion) "Личная отметка" else null
-                                if (label != null) Text(label, style = MaterialTheme.typography.labelMedium)
+                                val sync = completion[hw.id]
+                                if (sync != null) Text(sync.label(), style = MaterialTheme.typography.labelMedium)
+                                if (sync == HomeworkSync.UNCONFIRMED) {
+                                    TextButton({ viewModel.toggleHomework(hw) }) { Text(hw.completionAction()) }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,

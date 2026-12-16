@@ -173,11 +173,14 @@ internal fun vipExecuteDiaryAction(context: Context, vm: MeshMainViewModel, acti
         val done=action.done ?: return "Некорректное действие."
         if(hw.isDone==done) return "Задание уже имеет нужный статус."
         if(hw.isDone!=target.homework?.isDone) return "Статус изменился. Запроси новое действие."
-        vm.toggleHomework(hw.id)
-        // Existing repository optimistically updates cache and syncs asynchronously, without acknowledgement.
-        return if(vm.homeworkList.value.singleOrNull { it.id==hw.id }?.isDone==done)
-            "Отметка изменена в ReMesh. Синхронизация с МЭШ выполняется штатным механизмом; подтверждение сервера ещё не получено."
-        else "Не удалось изменить отметку."
+        if (hw.pendingCompletion != null) return "Предыдущая отметка не подтверждена. Проверь задание в разделе ДЗ."
+        vm.toggleHomework(hw)
+        return when (vm.completion.value[hw.id]) {
+            ru.mesh.expressive.data.model.HomeworkSync.LOCAL -> "Изменена личная отметка на устройстве."
+            ru.mesh.expressive.data.model.HomeworkSync.SENDING -> "Ожидается подтверждение сервера. Статус можно проверить в разделе ДЗ."
+            ru.mesh.expressive.data.model.HomeworkSync.CONFIRMED -> "Сервер подтвердил отметку о выполнении."
+            else -> "Изменение не подтверждено. Проверь задание в разделе ДЗ."
+        }
     }
     val latest=session.studyNotes
     val old=latest.singleOrNull { it.target.key==target.target.key }

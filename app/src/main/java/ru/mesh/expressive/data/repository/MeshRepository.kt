@@ -612,8 +612,11 @@ class MeshRepository(val sessionManager: SessionManager) {
     private val _scheduleTomorrow = MutableStateFlow<List<LessonScheduleItem>>(emptyList())
     val scheduleTomorrow: StateFlow<List<LessonScheduleItem>> = _scheduleTomorrow.asStateFlow()
 
-    private val _homeworkList = MutableStateFlow<List<HomeworkItem>>(emptyList())
-    val homeworkList: StateFlow<List<HomeworkItem>> = _homeworkList.asStateFlow()
+    private val homework = HomeworkLedger { tasks ->
+        if (sessionManager.isLoggedIn) sessionManager.cachedHomeworkList = tasks
+    }
+    val homeworkList = homework.items
+    val completion = homework.completion
 
     private val _subjectSummaries = MutableStateFlow<List<SubjectSummary>>(emptyList())
     val subjectSummaries: StateFlow<List<SubjectSummary>> = _subjectSummaries.asStateFlow()
@@ -774,14 +777,14 @@ class MeshRepository(val sessionManager: SessionManager) {
             }
         }
         sessionManager.cachedHomeworkList?.let { cachedHw ->
-            _homeworkList.value = cachedHw.map { hw ->
+            if (homeworkList.value.isEmpty()) homework.reset(cachedHw.map { hw ->
                 val (nFiles, nTests) = partitionTestAndFileMaterials(hw.teacherFiles, hw.testMaterials)
                 hw.copy(
                     teacherFiles = nFiles,
                     testMaterials = nTests,
                     hasDigitalTest = hw.hasDigitalTest || nTests.isNotEmpty()
                 )
-            }
+            })
         }
         sessionManager.cachedSubjectSummaries?.let { _subjectSummaries.value = it }
         sessionManager.cachedGamificationProfile?.let { cached ->
@@ -828,7 +831,6 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     suspend fun saveAuthToken(token: String) {
-        _completion.value = emptyMap()
         _linkedChildren.value = emptyList()
         _verifiedOwnDiary.value = false
         verifiedParentId = 0L
@@ -840,13 +842,12 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     private fun clearToEmpty() {
-        _completion.value = emptyMap()
         launchUrlCache.clear()
         _studentProfile.value = StudentProfile()
         _weekSchedule.value = emptyMap()
         _scheduleToday.value = emptyList()
         _scheduleTomorrow.value = emptyList()
-        _homeworkList.value = emptyList()
+        homework.reset()
         _subjectSummaries.value = emptyList()
         _gamificationProfile.value = GamificationProfile()
         _starLeaders.value = emptyList()
@@ -1406,6 +1407,7 @@ class MeshRepository(val sessionManager: SessionManager) {
         // 3. Домашние задания (Mobile API + EventCalendar)
         try {
             if (dynamicStudentId > 0) {
+                val read = homework.startRead()
                 val payload = try {
                     MeshNetworkClient.familyMobileApi.getHomeworksShort(
                         currentRawAndBearer().second,
@@ -1441,6 +1443,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                         date = dateAssigned,
                         dueDate = formattedDueDate,
                         isDone = item.isDone == true,
+                    completionKnown = item.isDone != null,
                         hasDigitalTest = parsedHasDigitalTest,
                         createdAt = dateAssigned,
                         attachments = item.attachments.orEmpty().map { a ->
@@ -1470,7 +1473,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                     )
                 }
 
-                val combinedHw = refreshedHomework(_homeworkList.value, primaryHwList, extraHwList)
+                val combinedHw = refreshedHomework(homeworkList.value, primaryHwList, extraHwList)
                     .sortedWith(
                         compareBy<HomeworkItem> { it.isDone }
                             .thenBy { if (it.rawTargetDate.isNotBlank()) it.rawTargetDate else if (it.rawDueDate.isNotBlank()) it.rawDueDate else "9999-99-99" }
@@ -1480,9 +1483,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                 val homeworkLoaded = primaryHwList != null
                 if (homeworkLoaded) sessionManager.recordDiaryCoverage("homework", weekAgoStr, twoWeeksAheadStr)
                 if (homeworkLoaded || extraHwList.isNotEmpty()) {
-                    sessionManager.cachedHomeworkList = combinedHw
-                    if (homeworkLoaded) _completion.value = emptyMap()
-                    _homeworkList.value = combinedHw
+                    homework.refresh(read, combinedHw)
                 }
             }
         } catch (_: Exception) {}
@@ -2448,11 +2449,11 @@ class MeshRepository(val sessionManager: SessionManager) {
         )
         _scheduleToday.value = lessonsToday
         _scheduleTomorrow.value = lessonsTomorrow
-        _homeworkList.value = DemoMockDataProvider.homeworkList.map { item ->
+        homework.reset(DemoMockDataProvider.homeworkList.map { item ->
             val date = tomorrow.toString()
             val display = tomorrow.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")))
             item.copy(date = date, dueDate = display, rawDueDate = date, rawTargetDate = date, targetDate = display)
-        }
+        })
         val markOffsets = listOf(0L, 1L, 2L, 1L, 7L, 0L, 8L, 14L)
         var demoMarkIndex = 0
         _subjectSummaries.value = DemoMockDataProvider.subjectSummaries.map { subject ->
@@ -2758,57 +2759,52 @@ class MeshRepository(val sessionManager: SessionManager) {
         )
     }
 
-    private val _completion = MutableStateFlow<Map<String,String>>(emptyMap())
-    val completion = _completion.asStateFlow()
-
-    internal suspend fun toggleHomework(id: String) = withContext(Dispatchers.Main.immediate) {
-        val item = _homeworkList.value.singleOrNull { it.id == id } ?: return@withContext
+    internal suspend fun toggleHomework(item: HomeworkItem) = withContext(Dispatchers.Main.immediate) {
         val owner = sessionManager.vipHistoryScope ?: return@withContext
         val token = sessionManager.authToken
-        val profileId = sessionManager.profileId.toLongOrNull()
+        val profileId = sessionManager.profileId.toLongOrNull()?.takeIf { it > 0 }
         val epgu = RegionRegistry.currentRegion.isGosuslugiProvider
         val sid = sessionManager.epguStudentId
         val entry = item.homeworkEntryStudentId?.takeIf { it > 0 }
-        val desired = !item.isDone
-        val remote = sessionManager.isLoggedIn && (if (epgu) !sid.isNullOrBlank()
-            else entry != null && profileId != null && profileId > 0 && !token.isNullOrBlank())
-        if (_completion.value[id] == "Синхронизация…") return@withContext
-        fun status(label: String) { _completion.value = _completion.value + (id to label) }
-        if (remote) status("Синхронизация…")
-        val result = try {
-            if (!remote) true
-            else if (epgu) {
-                val date = ru.mesh.expressive.util.homeworkDeadline(item) ?: error("date unavailable")
-                executeGosuslugiWithRefresh {
-                    gosuslugiApi.completeHomework(EpguHomeworkCompleteRequest(
-                        studentId = requireNotNull(sid),
-                        homeworks = listOf(EpguHomeworkCompleteItem(
-                            homeworkId = id, intervalId = GosuslugiIntervalHelper.intervalIdForDate(date),
-                            completed = desired,
-                            completeDatetime = if (desired) java.time.OffsetDateTime.now().toString() else null
-                        ))
-                    ))
-                }.isSuccessful
-            } else {
-                val bearer = requireNotNull(token).let { if (it.startsWith("Bearer ")) it else "Bearer $it" }
-                val api = MeshNetworkClient.familyMobileApi
-                val response = if (desired) api.markHomeworkDone(bearer, profileId!!, "familymp", "diary-mobile", entry!!)
-                    else api.markHomeworkUndone(bearer, profileId!!, "familymp", "diary-mobile", entry!!)
-                response.isSuccessful
-            }
-        } catch (e: CancellationException) { throw e }
-          catch (_: Exception) { false }
-        if (owner != sessionManager.vipHistoryScope || token != sessionManager.authToken) return@withContext
-        if (!result) {
-            status("Нет подтверждения · обновите задания")
+        if (!sessionManager.isLoggedIn || (!epgu && entry == null)) {
+            homework.toggleLocal(item)
             return@withContext
         }
-        val updated = _homeworkList.value.map {
-            if (it.id == id) it.copy(isDone = desired, localCompletion = !remote) else it
+        val write = homework.begin(item) ?: return@withContext
+        var confirmed = false
+        try {
+            val response = if (epgu) {
+                val date = ru.mesh.expressive.util.homeworkDeadline(item) ?: return@withContext
+                if (sid.isNullOrBlank()) return@withContext
+                executeGosuslugiWithRefresh {
+                    gosuslugiApi.completeHomework(EpguHomeworkCompleteRequest(
+                        studentId = sid,
+                        homeworks = listOf(EpguHomeworkCompleteItem(
+                            homeworkId = item.id, intervalId = GosuslugiIntervalHelper.intervalIdForDate(date),
+                            completed = write.desired,
+                            completeDatetime = if (write.desired) java.time.OffsetDateTime.now().toString() else null
+                        ))
+                    ))
+                }
+            } else {
+                if (profileId == null || entry == null || token.isNullOrBlank()) return@withContext
+                val bearer = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
+                val api = MeshNetworkClient.familyMobileApi
+                if (write.desired) api.markHomeworkDone(bearer, profileId, "familymp", "diary-mobile", entry)
+                else api.markHomeworkUndone(bearer, profileId, "familymp", "diary-mobile", entry)
+            }
+            confirmed = completionAcknowledged(response.code())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep the original value and an explicit retry, including after process death.
+        } finally {
+            if (owner == sessionManager.vipHistoryScope) {
+                val sameSession = if (epgu) sid == sessionManager.epguStudentId
+                    else token == sessionManager.authToken && profileId == sessionManager.profileId.toLongOrNull()
+                homework.finish(write, confirmed && sameSession)
+            }
         }
-        sessionManager.cachedHomeworkList = updated
-        _homeworkList.value = updated
-        status(if (remote) "Отметка синхронизирована" else "Личная отметка до обновления")
     }
 
     fun setInfiniteStars(enabled: Boolean) {
@@ -3846,35 +3842,30 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     fun updateHomeworkWithMaterials(
-        homeworkId: String,
+        task: HomeworkItem,
         lessonId: Long?,
         fileMaterials: List<LessonMaterialItem>,
         testMaterials: List<LessonMaterialItem>,
         digitalTestUrl: String?,
         replaceFiles: Boolean = false
     ) {
-        val currentList = _homeworkList.value
-        val updated = currentList.map { hw ->
-            if (hw.id == homeworkId) {
-                val baseFiles = if (replaceFiles) {
-                    fileMaterials
-                } else {
-                    fileMaterials.ifEmpty { hw.teacherFiles }
-                }
-                val baseTests = testMaterials.ifEmpty { hw.testMaterials }
-                val (mergedFiles, mergedTests) = partitionTestAndFileMaterials(baseFiles, baseTests)
-                hw.copy(
-                    lessonId = hw.lessonId ?: lessonId,
-                    teacherFiles = mergedFiles,
-                    testMaterials = mergedTests,
-                    hasDigitalTest = hw.hasDigitalTest || mergedTests.isNotEmpty(),
-                    digitalTestUrl = digitalTestUrl ?: mergedTests.firstOrNull { !it.url.isNullOrBlank() }?.url ?: hw.digitalTestUrl,
-                    materialsCount = maxOf(hw.materialsCount, mergedFiles.size + mergedTests.size)
-                )
-            } else hw
+        homework.updateMaterials(task) { hw ->
+            val baseFiles = if (replaceFiles) {
+                fileMaterials
+            } else {
+                fileMaterials.ifEmpty { hw.teacherFiles }
+            }
+            val baseTests = testMaterials.ifEmpty { hw.testMaterials }
+            val (mergedFiles, mergedTests) = partitionTestAndFileMaterials(baseFiles, baseTests)
+            hw.copy(
+                lessonId = hw.lessonId ?: lessonId,
+                teacherFiles = mergedFiles,
+                testMaterials = mergedTests,
+                hasDigitalTest = hw.hasDigitalTest || mergedTests.isNotEmpty(),
+                digitalTestUrl = digitalTestUrl ?: mergedTests.firstOrNull { !it.url.isNullOrBlank() }?.url ?: hw.digitalTestUrl,
+                materialsCount = maxOf(hw.materialsCount, mergedFiles.size + mergedTests.size)
+            )
         }
-        _homeworkList.value = updated
-        sessionManager.cachedHomeworkList = updated
     }
 
     private fun fetchHomeworkLaunchUrl(
@@ -4287,6 +4278,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             val marksObjType = if (isCollege) "student_marks_college" else "student_marks"
             val eventsObjType = if (isCollege) "student_events_college" else "student_events"
 
+            val homeworkRead = homework.startRead()
             val coreRequests = buildList {
                 add(ru.mesh.expressive.data.remote.EpguDatamartRequest(classesObjType, studentId, yearIntervalId))
                 if (!isCollege) {
@@ -4459,8 +4451,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             if (hasHomeworks || homeworks.isNotEmpty()) {
                 val mappedHw = GosuslugiMapper.mapHomeworks(homeworks)
                 if (hasHomeworks) sessionManager.recordDiaryCoverage("homework", rangeStart.format(isoFmt), rangeEnd.format(isoFmt))
-                sessionManager.cachedHomeworkList = mappedHw
-                _homeworkList.value = mappedHw
+                homework.refresh(homeworkRead, mappedHw)
             }
 
             if (hasMarks || summaries.isNotEmpty()) {
@@ -4782,7 +4773,6 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     fun logout() {
-        _completion.value = emptyMap()
         _linkedChildren.value = emptyList()
         _verifiedOwnDiary.value = false
         verifiedParentId = 0L

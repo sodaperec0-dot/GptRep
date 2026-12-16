@@ -1,6 +1,9 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.data.model.HomeworkSync
+import ru.mesh.expressive.ui.components.label
+import ru.mesh.expressive.ui.components.completionAction
 import ru.mesh.expressive.ui.components.auroraGlass
 import ru.mesh.expressive.ui.components.reactiveGlass
 import androidx.compose.ui.graphics.Brush
@@ -220,14 +223,14 @@ fun DashboardContent(
     onSelectDashboardDay: (DashboardDay) -> Unit,
     onOpenLessonDetails: (LessonScheduleItem, Offset?) -> Unit,
     onOpenHomeworkDetails: (HomeworkItem) -> Unit,
-    onToggleHomework: (String) -> Unit,
+    onToggleHomework: (HomeworkItem) -> Unit,
     layoutSpec: String = "",
     onLayoutChanged: ((String) -> Unit)? = null,
     gradePeriod: String = "Текущий период",
     onSelectGradePeriod: (() -> Unit)? = null,
     recentMarks: List<Pair<String, MarkItem>> = emptyList(),
     week: Map<String,List<LessonScheduleItem>> = emptyMap(),
-    completions: Map<String,String> = emptyMap(),
+    completions: Map<String, HomeworkSync> = emptyMap(),
     adaptive: Boolean = false,
     parent: Boolean = false,
     switchMode: ((Boolean) -> Unit)? = null,
@@ -340,11 +343,11 @@ fun DashboardContent(
                     TextButton({ onNavigate(MainTab.TOMORROW) }) { Text("Подготовка $dayTitle · осталось ${tomorrowHw.size}  ›") }
                 }
             }
-            val notices = completions.filterValues { it != "Отметка синхронизирована" }
+            val notices = completions.filterValues { it == HomeworkSync.SENDING || it == HomeworkSync.UNCONFIRMED }
             if (notices.isNotEmpty()) item(key = "completion") {
                 Column {
                     homeworkList.filter { it.id in notices }.forEach { task ->
-                        TextButton({ onOpenHomeworkDetails(task) }) { Text(task.subject + " · " + notices[task.id]) }
+                        TextButton({ onOpenHomeworkDetails(task) }) { Text(task.subject + " · " + notices[task.id]?.label()) }
                     }
                 }
             }
@@ -559,7 +562,10 @@ fun DashboardContent(
                  }}
             } else {
                 itemsIndexed(items = if (blockSize == 0) displayedHw.take(1) else if (blockSize == 2) (if (hasTomorrowHw) tomorrowHw else homeworkList.filterNot { it.isDone }).take(5) else displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
-                    DashboardBlockLook(dashboardLayout.style(blockId)) { HomeworkCard(homework = hw, onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw.id) }) }
+                    DashboardBlockLook(dashboardLayout.style(blockId)) { HomeworkCard(
+                        homework = hw, sync = completions[hw.id],
+                        onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw) }
+                    ) }
                 }
             }
                     }
@@ -1037,6 +1043,7 @@ fun LessonCard(
 @Composable
 fun HomeworkCard(
     homework: HomeworkItem,
+    sync: HomeworkSync? = null,
     onClick: () -> Unit = {},
     onToggle: () -> Unit
 ) {
@@ -1046,7 +1053,7 @@ fun HomeworkCard(
     if(radialOpen) RadialActionsDialog(buildList {
         add(RadialAction("Открыть", ReMeshIcons.Assignment, run = onClick))
         if(homework.description.isNotBlank()) add(RadialAction("Копировать ДЗ", ReMeshIcons.ContentCopy) { clipboard.setText(AnnotatedString(homework.description)) })
-        add(RadialAction(if(homework.isDone) "Не выполнено" else "Выполнено", ReMeshIcons.Check, run = onToggle))
+        if (sync != HomeworkSync.SENDING) add(RadialAction(homework.completionAction(), ReMeshIcons.Check, run = onToggle))
         val deadline = homework.dueDate.ifBlank { homework.targetDate }
         if(deadline.isNotBlank()) add(RadialAction("Копировать срок", ReMeshIcons.CalendarMonth) { clipboard.setText(AnnotatedString(deadline)) })
     }, { radialOpen=false })
@@ -1067,6 +1074,7 @@ fun HomeworkCard(
         ) {
             Checkbox(
                 checked = homework.isDone,
+                enabled = sync != HomeworkSync.SENDING,
                 onCheckedChange = { onToggle() },
                 colors = CheckboxDefaults.colors(
                     checkedColor = MaterialTheme.colorScheme.primary
@@ -1076,6 +1084,7 @@ fun HomeworkCard(
             Spacer(modifier = Modifier.width(8.dp))
 
             Column(modifier = Modifier.weight(1f)) {
+                if (sync == HomeworkSync.LOCAL) Text(sync.label(), style = MaterialTheme.typography.labelMedium)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

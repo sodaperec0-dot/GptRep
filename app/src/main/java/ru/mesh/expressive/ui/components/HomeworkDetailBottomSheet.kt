@@ -1,6 +1,8 @@
 package ru.mesh.expressive.ui.components
 
 import ru.mesh.expressive.ui.icons.ReMeshIcons
+import ru.mesh.expressive.data.model.HomeworkSync
+import ru.mesh.expressive.data.repository.sameTask
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -32,7 +34,10 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
     val isLoadingMaterials by viewModel.isLoadingHomeworkMaterials.collectAsState()
 
     if (selectedHw != null) {
-        val hw = selectedHw!!
+        val selected = selectedHw ?: return
+        val tasks by viewModel.homeworkList.collectAsState()
+        val current = tasks.singleOrNull { it.id == selected.id }?.takeIf { it.sameTask(selected) }
+        val hw = current ?: selected
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         var openAssistant by remember(hw.id) { mutableStateOf(false) }
         val fullScreen by viewModel.fullScreenDetails.collectAsState()
@@ -401,15 +406,19 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                 Spacer(modifier = Modifier.height(16.dp))
 
                 val sync by viewModel.completion.collectAsState()
-                    Text(sync[hw.id] ?: if (hw.localCompletion) "Личная отметка" else "Галочка отмечает выполнение. Работу нужно отправить отдельно.")
-                Button(
-                    onClick = {
-                        viewModel.toggleHomework(hw.id)
-                        viewModel.closeHomeworkDetails()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
+                val state = sync[hw.id]
+                if (current == null) {
+                    Text("Для отметки откройте задание из списка ДЗ.", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    if (state != null) Text(state.label(), style = MaterialTheme.typography.titleSmall)
+                    Text("Галочка отмечает выполнение. Работу нужно отправить отдельно.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (current != null) Button(
+                    onClick = { viewModel.toggleHomework(current) },
+                    enabled = state != HomeworkSync.SENDING,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     shape = PillShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (hw.isDone) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
@@ -423,7 +432,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (hw.isDone) "Вернуть в невыполненные" else "Отметить выполненным",
+                        text = if (state == HomeworkSync.SENDING) state.label() else hw.completionAction(),
                         fontWeight = FontWeight.Bold
                     )
                 }
