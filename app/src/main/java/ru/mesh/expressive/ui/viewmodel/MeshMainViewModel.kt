@@ -1170,7 +1170,7 @@ class MeshMainViewModel(
         }
     }
 
-    fun clearCache() = replaceAccount(null, clearSettings = true)
+    fun resetLocalData() = replaceAccount(null, clearSettings = true)
 
     fun logout() = replaceAccount(null)
 

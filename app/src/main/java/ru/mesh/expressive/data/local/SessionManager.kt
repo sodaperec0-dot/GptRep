@@ -11,8 +11,9 @@ import ru.mesh.expressive.data.model.*
 import ru.mesh.expressive.data.remote.RegionConfig
 import ru.mesh.expressive.data.remote.RegionRegistry
 
-class SessionManager(context: Context) {
-    private val prefs: SharedPreferences = getOrCreateEncryptedPrefs(context.applicationContext)
+class SessionManager internal constructor(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(getOrCreateEncryptedPrefs(context.applicationContext))
+    internal val temporaryStorage get() = prefs is VolatileSessionPreferences
     private val gson = Gson()
 
     companion object {
@@ -249,7 +250,9 @@ class SessionManager(context: Context) {
 
     internal fun setFamilyIdentity(parent: Long, student: Long, person: Long, classUid: String, classUnit: Long) {
         synchronized(familyIdentityLock) {
-            prefs.edit().putString("profile_id", parent.toString()).putLong("student_id", student)
+            val editor = prefs.edit()
+            if (student != studentId || parent.toString() != profileId) editor.removeDiaryCache()
+            editor.putString("profile_id", parent.toString()).putLong("student_id", student)
                 .putLong("person_id", person).putString("class_uid", classUid).putLong("class_unit_id", classUnit).apply()
         }
     }
@@ -814,8 +817,8 @@ class SessionManager(context: Context) {
         get() = prefs.getString("marks_notify_last_birthday_date", null)
         set(value) = prefs.edit().putString("marks_notify_last_birthday_date", value).apply()
 
-    fun logout() {
-        prefs.edit()
+    fun logout() = synchronized(familyIdentityLock) {
+        prefs.edit().removeDiaryCache()
             .remove("auth_token")
             .remove("profile_id")
             .remove("person_id")
@@ -843,12 +846,12 @@ class SessionManager(context: Context) {
             .remove("epgu_is_college")
             .apply()
         RegionRegistry.setCollegeRoleId("32")
-        clearCache()
     }
 
-    fun clearCache() {
-        prefs.edit()
-            .remove("cached_profile")
+    fun clearCache() = prefs.edit().removeDiaryCache().apply()
+
+    private fun SharedPreferences.Editor.removeDiaryCache(): SharedPreferences.Editor =
+        remove("cached_profile")
             .remove("cached_schedule_today")
             .remove("cached_schedule_tomorrow")
             .remove("cached_week_schedule")
@@ -882,10 +885,8 @@ class SessionManager(context: Context) {
             .remove("server_rounding_limit_3")
             .remove("server_rounding_limit_4")
             .remove("server_rounding_limit_5")
-            .apply()
-    }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit().clear().putBoolean(MIGRATED_KEY, true).apply()
     }
 }

@@ -589,8 +589,8 @@ class MeshRepository(val sessionManager: SessionManager) {
         } finally { familyGate.leaveSwitch() }
     }
 
-    private fun clearFamilyCaches() {
-        sessionManager.clearCache()
+    private fun clearFamilyCaches(clearDisk: Boolean = true) {
+        if (clearDisk) sessionManager.clearCache()
         clearToEmpty()
         _academicClassRanks.value = emptyList()
         _isClassmatesLoading.value = false
@@ -1218,11 +1218,11 @@ class MeshRepository(val sessionManager: SessionManager) {
                     _linkedChildren.value = emptyList()
                 }
                 val changedChild = child?.id?.let { sessionManager.studentId > 0L && sessionManager.studentId != it } == true
-                if (changedChild) clearFamilyCaches()
+                if (changedChild) clearFamilyCaches(clearDisk = parent == null)
 
                 if (prof?.id != null) {
                     dynamicProfileId = prof.id
-                    sessionManager.profileId = prof.id.toString()
+                    if (parent == null) sessionManager.profileId = prof.id.toString()
                 }
 
                 if (child != null) {

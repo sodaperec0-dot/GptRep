@@ -151,6 +151,10 @@ internal fun PersonalNoteEditor(
         title = { Text(target.subject) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (session.temporaryStorage) {
+                    Text("Защищённое хранилище недоступно. Заметка останется только до завершения приложения.",
+                        color = MaterialTheme.colorScheme.error)
+                }
                 PersonalNoteKind.entries.forEach { option ->
                     FilterChip(selected = kind == option, onClick = { kind = option }, label = { Text(option.label) })
                 }

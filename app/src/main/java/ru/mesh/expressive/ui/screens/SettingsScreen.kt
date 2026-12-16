@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 
 import android.widget.Toast
@@ -1004,13 +1005,13 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Сброс данных и сессии",
+                                    text = "Очистка данных",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error
                                 )
                                 Text(
-                                    text = "Очищает токен, профиль и кэш",
+                                    text = "Выход и кэш или полный сброс",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1135,27 +1136,44 @@ fun SettingsScreen(
     }
 
     if (showResetConfirmDialog) {
+        var erasePersonal by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
-            icon = { Icon(ReMeshIcons.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp)) },
-            title = { Text("Сбросить данные?", fontWeight = FontWeight.Bold) },
-            text = { Text("Вы выйдете из аккаунта, а локальные настройки и кэш будут полностью удалены.") },
+            title = { Text(if (erasePersonal) "Удалить личные данные?" else "Выйти и очистить кэш?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("ReMesh завершит сеанс и очистит сохранённую копию дневника. Данные в МЭШ останутся без изменений.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = erasePersonal, onCheckedChange = { erasePersonal = it })
+                        Text("Также сбросить настройки и личные данные всех профилей",
+                            modifier = Modifier.clickable { erasePersonal = !erasePersonal })
+                    }
+                    if (erasePersonal) {
+                        Text("Будут удалены личные заметки, напоминания, шаги ДЗ, личные отметки, разборы, история ИИ, данные входа в Social и настройки оформления. Восстановить их из МЭШ нельзя.",
+                            color = MaterialTheme.colorScheme.error)
+                    } else if (viewModel.sessionManager.temporaryStorage) {
+                        Text("Защищённое хранилище недоступно. Новые заметки и настройки останутся только до завершения приложения.",
+                            color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text("Заметки, личные отметки, шаги ДЗ и оформление сохранятся на устройстве.")
+                    }
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
                         showResetConfirmDialog = false
-                        viewModel.clearCache()
+                        if (erasePersonal) viewModel.resetLocalData() else viewModel.logout()
                     },
                     shape = PillShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(containerColor =
+                        if (erasePersonal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("Да, сбросить")
+                    Text(if (erasePersonal) "Удалить и сбросить" else "Выйти и очистить кэш")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirmDialog = false }) {
-                    Text("Отмена")
-                }
+                TextButton(onClick = { showResetConfirmDialog = false }) { Text("Отмена") }
             }
         )
     }

@@ -1,0 +1,102 @@
+package ru.mesh.expressive.data.local
+
+import org.junit.Assert.*
+import org.junit.Test
+import ru.mesh.expressive.data.model.*
+
+class SessionIsolationTest {
+    private val prefs = VolatileSessionPreferences()
+    private val session = SessionManager(prefs).apply {
+        authToken = "synthetic-session"
+        setFamilyIdentity(100, 101, 101, "a", 11)
+    }
+    private val note = PersonalStudyNote(
+        PersonalNoteTarget("manual:test", "Урок", 0), PersonalNoteKind.REMINDER, "Принести атлас"
+    )
+    private val task = HomeworkItem(id = "42", subject = "География", description = "Карта")
+    private fun fillDiary() {
+        session.cachedProfile = StudentProfile(id = "101")
+        session.cachedWeekSchedule = mapOf("2026-12-18" to listOf(LessonScheduleItem(id = "1")))
+        session.cachedSubjectSummaries = listOf(SubjectSummary(subject = "География"))
+        session.recordDiaryCoverage("schedule", "2026-12-18", "2026-12-18")
+        session.recordDiaryCoverage("homework", "2026-12-18", "2026-12-18")
+        session.studyNotes = listOf(note)
+        session.homeworkSteps = mapOf(task.id to listOf(HomeworkStep("1", "Прочитать")))
+        session.saveHomework(listOf(task.copy(pendingCompletion = true)))
+    }
+
+    @Test fun switchingIdentityCannotExposeOldCacheEvenBeforeReload() {
+        fillDiary()
+        val old = session.vipHistoryScope
+        session.setFamilyIdentity(100, 102, 102, "b", 12)
+        val reopened = SessionManager(prefs)
+        assertNull(reopened.cachedProfile)
+        assertTrue(reopened.cachedWeekSchedule.isNullOrEmpty())
+        assertTrue(reopened.cachedHomeworkList.isNullOrEmpty())
+        assertTrue(reopened.cachedSubjectSummaries.isNullOrEmpty())
+        assertNull(reopened.diaryCoverage("homework", "2026-12-18"))
+        assertNull(reopened.diaryCoverage("schedule", "2026-12-18"))
+        assertTrue(reopened.studyNotes.isEmpty())
+        assertTrue(reopened.homeworkSteps.isEmpty())
+        assertFalse(reopened.updateStudyNotesForScope(old, listOf(note)))
+        assertNull(reopened.withPersonalProgress(listOf(task)).single().pendingCompletion)
+        reopened.setFamilyIdentity(100, 101, 101, "a", 11)
+        assertEquals(listOf(note), reopened.studyNotes)
+        assertEquals(true, reopened.withPersonalProgress(listOf(task)).single().pendingCompletion)
+    }
+
+    @Test fun sameChildRefreshKeepsOfflineFallback() {
+        fillDiary()
+        session.setFamilyIdentity(100, 101, 101, "a", 11)
+        assertEquals("101", session.cachedProfile?.id)
+        assertEquals(1, session.cachedHomeworkList?.size)
+    }
+
+    @Test fun ordinaryLogoutPreservesPersonalDataAndBothLayoutChoices() {
+        session.dashboardLayoutSpec = "manual"
+        session.adaptiveHome = true
+        fillDiary()
+        session.logout()
+        assertFalse(session.isLoggedIn)
+        assertTrue(session.studyNotes.isEmpty())
+        assertNull(session.cachedProfile)
+        val reopened = SessionManager(prefs)
+        reopened.authToken = "next-synthetic-session"
+        reopened.setFamilyIdentity(100, 101, 101, "a", 11)
+        assertTrue(reopened.adaptiveHome)
+        assertEquals("manual", reopened.dashboardLayoutSpec)
+        assertEquals(note, reopened.studyNotes.single())
+        assertEquals(true, reopened.withPersonalProgress(listOf(task)).single().pendingCompletion)
+    }
+
+    @Test fun switchingToManualAndRestartPreservesLegacyLayout() {
+        session.dashboardLayoutSpec = "original"
+        assertFalse(session.adaptiveHome)
+        session.adaptiveHome = true
+        SessionManager(prefs).adaptiveHome = false
+        assertEquals("original", SessionManager(prefs).dashboardLayoutSpec)
+        assertFalse(SessionManager(prefs).adaptiveHome)
+    }
+
+    @Test fun replacingHomeworkWindowCannotAdvertiseObsoleteCoverage() {
+        session.recordDiaryCoverage("homework", "2026-12-10", "2026-12-12")
+        session.recordDiaryCoverage("homework", "2026-12-12", "2026-12-15")
+        assertNull(session.diaryCoverage("homework", "2026-12-10"))
+        assertNotNull(session.diaryCoverage("homework", "2026-12-12"))
+    }
+
+    @Test fun explicitFullResetAlsoClearsPersonalData() {
+        fillDiary()
+        session.dashboardLayoutSpec = "manual"
+        session.logout()
+        session.clear()
+        val after = SessionManager(prefs)
+        assertTrue(after.temporaryStorage)
+        after.authToken = "synthetic-session"
+        after.setFamilyIdentity(100, 101, 101, "a", 11)
+        assertTrue(after.studyNotes.isEmpty())
+        assertTrue(after.homeworkSteps.isEmpty())
+        assertNull(after.withPersonalProgress(listOf(task)).single().pendingCompletion)
+        assertTrue(after.dashboardLayoutSpec.isEmpty())
+    }
+}
