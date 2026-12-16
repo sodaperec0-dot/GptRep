@@ -64,6 +64,13 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     }
     val week by viewModel.weekSchedule.collectAsState()
     val nextDay = ru.mesh.expressive.util.nextLessonDate(today, week)
+    val dateFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("ru")) }
+    fun groupDate(item: ru.mesh.expressive.data.model.HomeworkItem) = when (filter) {
+        "Просроченные", "По сроку" -> ru.mesh.expressive.util.homeworkDeadline(item)
+        "Сегодня" -> today
+        "На завтра" -> nextDay
+        else -> ru.mesh.expressive.util.homeworkDueDay(item)
+    }
     var more by rememberSaveable { mutableStateOf(false) }
     val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
 
@@ -88,7 +95,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
             "с ЦДЗ" -> baseList.filter { it.hasDigitalTest }
             else -> baseList
         }
-        selected.sortedWith(compareBy({ if (filter == "По сроку") ru.mesh.expressive.util.homeworkDeadline(it) else ru.mesh.expressive.util.homeworkDueDay(it) }, { it.subject }))
+        selected.sortedWith(compareBy({ groupDate(it) }, { it.subject }))
     }
 
     val totalCount = homeworkList.size
@@ -157,8 +164,8 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                 }
             } else {
                 itemsIndexed(filteredList, key = { index, it -> "${index}_${it.id}" }) { index, hw ->
-                    val day = ru.mesh.expressive.util.homeworkDueDay(hw)
-                    if (index == 0 || day != ru.mesh.expressive.util.homeworkDueDay(filteredList[index - 1])) {
+                    val day = groupDate(hw)
+                    if (index == 0 || day != groupDate(filteredList[index - 1])) {
                         Text(day?.format(dateFormat) ?: "Без даты", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                             style = MaterialTheme.typography.titleMedium)
                     }
