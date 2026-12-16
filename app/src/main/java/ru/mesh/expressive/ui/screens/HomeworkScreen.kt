@@ -1,6 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.util.datesOn
 import ru.mesh.expressive.data.model.HomeworkSync
 import ru.mesh.expressive.ui.components.label
 import ru.mesh.expressive.ui.components.completionAction
@@ -59,12 +60,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     var subject by rememberSaveable { mutableStateOf("") }
     var showSubjects by rememberSaveable { mutableStateOf(false) }
 
-    val today by produceState(initialValue = java.time.LocalDate.now()) {
-        while (true) {
-            value = java.time.LocalDate.now()
-            kotlinx.coroutines.delay(30_000)
-        }
-    }
+    val today = ru.mesh.expressive.ui.components.currentDiaryDate()
     val week by viewModel.weekSchedule.collectAsState()
     val nextDay = ru.mesh.expressive.util.nextLessonDate(today, week)
     val dateFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("ru")) }
@@ -238,9 +234,9 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
 
                                     Spacer(modifier = Modifier.width(6.dp))
 
-                                    val isUrgent = hw.dueDate == "Завтра" || hw.targetDate == "Завтра" || hw.dueDate == "Сегодня"
-                                    val displayDate = if (hw.targetDate.isNotBlank()) hw.targetDate else hw.dueDate
-                                    val dateBadgeText = if (displayDate.isNotBlank()) displayDate else "Срок"
+                                    val dates = hw.datesOn(today)
+                                    val isUrgent = dates.urgent
+                                    val dateBadgeText = if (dates.different) "Срок · ${dates.due}" else dates.badge.ifBlank { "Без даты" }
 
                                     Surface(
                                         shape = PillShape,

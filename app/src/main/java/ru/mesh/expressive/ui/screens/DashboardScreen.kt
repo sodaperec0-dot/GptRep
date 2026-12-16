@@ -1,6 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.util.datesOn
 import ru.mesh.expressive.data.model.HomeworkSync
 import ru.mesh.expressive.ui.components.label
 import ru.mesh.expressive.ui.components.completionAction
@@ -280,7 +281,7 @@ fun DashboardContent(
             ru.mesh.expressive.util.parseLessonTime(it.endTime)?.let { end -> end > now.toLocalTime() } == true
     }.minByOrNull { it.startTime }
     val priorityHomework = homeworkList.firstOrNull {
-        !it.isDone && (it.rawDueDate.startsWith(today.toString()) || it.dueDate.equals("Сегодня", true))
+        !it.isDone && ru.mesh.expressive.util.homeworkDeadline(it) == today
     }
     val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
     val next = ru.mesh.expressive.util.nextLessonDate(today, week)
@@ -563,7 +564,7 @@ fun DashboardContent(
             } else {
                 itemsIndexed(items = if (blockSize == 0) displayedHw.take(1) else if (blockSize == 2) (if (hasTomorrowHw) tomorrowHw else homeworkList.filterNot { it.isDone }).take(5) else displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
                     DashboardBlockLook(dashboardLayout.style(blockId)) { HomeworkCard(
-                        homework = hw, sync = completions[hw.id],
+                        homework = hw, today = today, sync = completions[hw.id],
                         onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw) }
                     ) }
                 }
@@ -1043,18 +1044,20 @@ fun LessonCard(
 @Composable
 fun HomeworkCard(
     homework: HomeworkItem,
+    today: java.time.LocalDate = java.time.LocalDate.now(),
     sync: HomeworkSync? = null,
     onClick: () -> Unit = {},
     onToggle: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
+    val dates = homework.datesOn(today)
     var radialOpen by remember(homework.id) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     if(radialOpen) RadialActionsDialog(buildList {
         add(RadialAction("Открыть", ReMeshIcons.Assignment, run = onClick))
         if(homework.description.isNotBlank()) add(RadialAction("Копировать ДЗ", ReMeshIcons.ContentCopy) { clipboard.setText(AnnotatedString(homework.description)) })
         if (sync != HomeworkSync.SENDING) add(RadialAction(homework.completionAction(), ReMeshIcons.Check, run = onToggle))
-        val deadline = homework.dueDate.ifBlank { homework.targetDate }
+        val deadline = dates.due
         if(deadline.isNotBlank()) add(RadialAction("Копировать срок", ReMeshIcons.CalendarMonth) { clipboard.setText(AnnotatedString(deadline)) })
     }, { radialOpen=false })
     MeshCard(
@@ -1099,15 +1102,9 @@ fun HomeworkCard(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    val hasDifferentDates = homework.rawTargetDate.isNotBlank() && homework.rawDueDate.isNotBlank() && homework.rawTargetDate != homework.rawDueDate
-                    val dateBadgeText = if (hasDifferentDates) {
-                        "На ${homework.targetDate} • До ${homework.dueDate}"
-                    } else {
-                        val displayDate = if (homework.targetDate.isNotBlank()) homework.targetDate else homework.dueDate
-                        if (displayDate.isNotBlank()) displayDate else ""
-                    }
+                    val dateBadgeText = dates.badge
                     if (dateBadgeText.isNotBlank()) {
-                        val isUrgent = homework.dueDate == "Завтра" || homework.targetDate == "Завтра" || homework.dueDate == "Сегодня"
+                        val isUrgent = dates.urgent
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = PillShape,

@@ -26,6 +26,7 @@ import ru.mesh.expressive.ui.theme.PillShape
 import ru.mesh.expressive.ui.theme.expressiveSheetSegmentShape
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import ru.mesh.expressive.util.DateUtils
+import ru.mesh.expressive.util.datesOn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +39,7 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
         val tasks by viewModel.homeworkList.collectAsState()
         val current = tasks.singleOrNull { it.id == selected.id }?.takeIf { it.sameTask(selected) }
         val hw = current ?: selected
+        val dates = hw.datesOn(currentDiaryDate())
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         var openAssistant by remember(hw.id) { mutableStateOf(false) }
         val fullScreen by viewModel.fullScreenDetails.collectAsState()
@@ -93,9 +95,9 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        val targetDisplay = if (hw.targetDate.isNotBlank()) hw.targetDate else hw.dueDate
-                        val dueDisplay = if (hw.dueDate.isNotBlank()) hw.dueDate else targetDisplay
-                        val hasDiff = hw.rawTargetDate.isNotBlank() && hw.rawDueDate.isNotBlank() && hw.rawTargetDate != hw.rawDueDate
+                        val targetDisplay = dates.target
+                        val dueDisplay = dates.due
+                        val hasDiff = dates.different
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -147,8 +149,8 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
                 // Сегментированная группа: описание задания + даты (M3 Expressive: зазор 2.dp, 20.dp / 6.dp)
                 val assignedRaw = hw.assignedDate.ifBlank { hw.date }
                 val assignedFormatted = DateUtils.formatRelativeDateTime(assignedRaw)
-                val targetText = if (hw.targetDate.isNotBlank()) hw.targetDate else hw.rawTargetDate
-                val dueText = if (hw.dueDate.isNotBlank()) hw.dueDate else hw.rawDueDate
+                val targetText = dates.target
+                val dueText = dates.due
                 val hasDateInfo = targetText.isNotBlank() || (dueText.isNotBlank() && dueText != targetText) || assignedFormatted.isNotBlank()
                 val segCount = if (hasDateInfo) 2 else 1
 
