@@ -917,7 +917,26 @@ class MeshMainViewModel(
         _showOnboardingGuide.value = true
     }
 
+    private var navigationInitialized = false
     private val tabHistory = ArrayDeque<MainTab>()
+
+    internal fun initializeNavigation(saved: List<String>?, explicit: Boolean) {
+        if (navigationInitialized) return
+        navigationInitialized = true
+        val route = diaryStart(isLoggedIn, sessionManager.navigationOwner, sessionManager.startTab, saved, explicit)
+        tabHistory.clear()
+        tabHistory.addAll(route.history)
+        diaryToolPage.value = route.tool
+        _currentTab.value = route.tab
+        updateCanNavigateBack()
+    }
+
+    internal fun saveNavigation(): ArrayList<String>? {
+        if (changingAccount.value || switchingChild.value) return null
+        return DiaryNavigation(_currentTab.value, tabHistory.toList(), diaryToolPage.value)
+            .save(sessionManager.navigationOwner)
+    }
+
     private val _canNavigateBack = MutableStateFlow(false)
     val canNavigateBack: StateFlow<Boolean> = _canNavigateBack.asStateFlow()
 

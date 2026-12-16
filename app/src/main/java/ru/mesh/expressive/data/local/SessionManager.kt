@@ -583,6 +583,20 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
             return "study_notes_${selectedRegionId}_${customRegionUrl.orEmpty()}_$student"
         }
 
+    internal val navigationOwner: String?
+        get() = synchronized(familyIdentityLock) {
+            if (!isLoggedIn) return@synchronized null
+            val epgu = getActiveRegion().isGosuslugiProvider
+            val student = if (epgu) epguStudentId?.takeIf(String::isNotBlank)
+                else studentId.takeIf { it > 0 }?.toString()
+            val account = if (epgu) epguUserId else profileId
+            if (account.isNullOrBlank() || student == null) return@synchronized null
+            val parts = listOf(selectedRegionId.toString(), customRegionUrl.orEmpty(), account, student)
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(parts.joinToString("\u0000").toByteArray())
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(hash)
+        }
+
     internal val vipHistoryScope: String?
         get() = studyNotesKey
 

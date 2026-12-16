@@ -150,4 +150,18 @@ class SessionIsolationTest {
         assertNull(restored.diaryCoverage("homework", c.single()))
         assertTrue(restored.cachedHomeworkList!!.single().isDone)
     }
+
+    @Test fun navigationKeyChangesWithParentAndChildButNotWithTokenRefresh() {
+        val owner = session.navigationOwner
+        assertNotNull(owner)
+        assertEquals(owner, SessionManager(prefs).navigationOwner)
+        session.authToken = "another-token"
+        assertEquals(owner, session.navigationOwner)
+        session.setFamilyIdentity(100, 102, 102, "b", 11)
+        assertNotEquals(owner, session.navigationOwner)
+        session.setFamilyIdentity(200, 101, 101, "a", 11)
+        assertNotEquals(owner, session.navigationOwner)
+        session.logout()
+        assertNull(session.navigationOwner)
+    }
 }

@@ -103,7 +103,24 @@ class MainActivity : ComponentActivity() {
     private val mainViewModel by viewModels<MeshMainViewModel> {
         MeshMainViewModel.Factory(MeshRepository(sessionManager), sessionManager)
     }
-    private var viewModelRef: MeshMainViewModel? = null
+    private companion object {
+        const val NAVIGATION = "remesh.diary.navigation"
+        const val HANDLED = "remesh.launch.handled"
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        mainViewModel.saveNavigation()?.let { outState.putStringArrayList(NAVIGATION, it) }
+        outState.putBoolean(HANDLED, true)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun hasLaunchDestination(intent: android.content.Intent?): Boolean {
+        if (intent == null) return false
+        return intent.hasExtra("widget_lesson") || intent.getBooleanExtra("mesh_open_tomorrow", false) ||
+            intent.getBooleanExtra("mesh_open_study_notes", false) ||
+            intent.getBooleanExtra(ru.mesh.expressive.service.SupportNotifications.OPEN_INBOX, false) ||
+            intent.data?.let { ru.mesh.expressive.data.remote.authCallback(it) } != null
+    }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -112,7 +129,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLink(intent: android.content.Intent?) {
-        val vm = viewModelRef ?: return
+        val vm = mainViewModel
         intent?.getStringExtra("widget_lesson")?.let { key ->
             intent.removeExtra("widget_lesson")
             if (!vm.isLoggedIn || vm.switchingChild.value) return
@@ -149,13 +166,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val freshLaunch = savedInstanceState?.getBoolean(HANDLED) != true
+        mainViewModel.initializeNavigation(savedInstanceState?.getStringArrayList(NAVIGATION),
+            explicit = freshLaunch && hasLaunchDestination(intent))
+        if (freshLaunch) handleDeepLink(intent)
 
         setContent {
             var isMonetEnabled by remember { mutableStateOf(sessionManager.isMonetEnabled) }
-            viewModelRef = mainViewModel
-            LaunchedEffect(Unit) {
-                handleDeepLink(intent)
-            }
 
             val glassOpacity by mainViewModel.glassOpacity.collectAsState()
             val glassUiEnabled by mainViewModel.glassUiEnabled.collectAsState()
@@ -176,11 +193,6 @@ class MainActivity : ComponentActivity() {
             val savedCustomization by mainViewModel.uiCustomization.collectAsState()
             val quickPreview by mainViewModel.quickGlassPreview.collectAsState()
             val customization = quickPreview?.options ?: savedCustomization
-            val hasLaunchDestination = remember {
-                intent?.hasExtra("widget_lesson") == true ||
-                    intent?.getBooleanExtra("mesh_open_tomorrow", false) == true ||
-                    intent?.getBooleanExtra("mesh_open_study_notes", false) == true
-            }
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalUiCustomization provides customization,
@@ -216,7 +228,6 @@ class MainActivity : ComponentActivity() {
                             MeshMainApp(
                                 viewModel = mainViewModel,
                                 isMonetEnabled = isMonetEnabled,
-                                useSavedStartTab = !hasLaunchDestination,
                                 onToggleMonet = {
                                     isMonetEnabled = it
                                     sessionManager.isMonetEnabled = it
@@ -235,8 +246,7 @@ class MainActivity : ComponentActivity() {
 fun MeshMainApp(
     viewModel: MeshMainViewModel,
     isMonetEnabled: Boolean,
-    onToggleMonet: (Boolean) -> Unit,
-    useSavedStartTab: Boolean = true
+    onToggleMonet: (Boolean) -> Unit
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
     var accountOpen by remember { mutableStateOf(false) }
@@ -410,7 +420,9 @@ fun MeshMainApp(
 
     val dockSpec by viewModel.dockLayoutSpec.collectAsState()
     val dockTabs = remember(dockSpec) { decodeDockTabs(dockSpec) }
-    val pagerState = key(dockTabs) {
+    val profile by viewModel.studentProfile.collectAsState()
+    val owner = remember(profile.id, viewModel.isLoggedIn) { viewModel.sessionManager.navigationOwner }
+    val pagerState = key(owner, profile.id, dockTabs) {
         rememberPagerState(
             initialPage = dockTabs.indexOf(currentTab).coerceAtLeast(0),
             pageCount = { dockTabs.size }
@@ -483,9 +495,8 @@ fun MeshMainApp(
             throw e
         }
     }
-    val profile by viewModel.studentProfile.collectAsState()
-    // Keep scroll position across pager eviction, but discard old profile's saved state on sign-out/switch.
-    val dockStateHolder = key(profile.id, currentTab == MainTab.AUTH) { rememberSaveableStateHolder() }
+    // Scope pager and secondary screens to one diary, including Android state restoration.
+    val dockStateHolder = key(owner, profile.id, currentTab == MainTab.AUTH) { rememberSaveableStateHolder() }
     val reminderContext = LocalContext.current.applicationContext
     val widgetSchedule by viewModel.weekSchedule.collectAsState()
     val widgetOptions by viewModel.uiCustomization.collectAsState()
@@ -501,15 +512,6 @@ fun MeshMainApp(
     val activeGpa by viewModel.activeGpa.collectAsState()
     val view = LocalView.current
     val context = LocalContext.current
-
-    LaunchedEffect(Unit) {
-        if (!useSavedStartTab || !viewModel.isLoggedIn || viewModel.currentTab.value != MainTab.DASHBOARD) return@LaunchedEffect
-        val savedTabStr = viewModel.sessionManager.startTab
-        val savedTab = try { MainTab.valueOf(savedTabStr) } catch (_: Exception) { MainTab.DASHBOARD }
-        if (savedTab != MainTab.DASHBOARD) {
-            viewModel.selectTab(savedTab)
-        }
-    }
 
     val appMotion = reMeshMotionEnabled()
     var pagerTab by remember(pagerState) { mutableStateOf(currentTab) }
@@ -1285,8 +1287,13 @@ fun MeshMainApp(
                                 TabScreenContent(pageTab, viewModel, isMonetEnabled, onToggleMonet, active = pageTab == currentTab)
                             }
                         }
-                    } else {
+                    } else if (tab == MainTab.AUTH) {
                         TabScreenContent(tab, viewModel, isMonetEnabled, onToggleMonet)
+                    } else {
+                        // Separate keys prevent duplicate providers when the user edits the dock.
+                        dockStateHolder.SaveableStateProvider("screen.${tab.name}") {
+                            TabScreenContent(tab, viewModel, isMonetEnabled, onToggleMonet, active = tab == currentTab)
+                        }
                     }
                 }
 
