@@ -21,6 +21,8 @@ import ru.mesh.expressive.shared.chooseFamilyChild
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import ru.mesh.expressive.util.LessonPhotoTarget
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.model.*
 import ru.mesh.expressive.util.replacementOriginal
@@ -5023,12 +5025,12 @@ class MeshRepository(val sessionManager: SessionManager) {
         } catch (_: Exception) { isoDate to "" }
     }
 
-    private val lessonWorkIdCache = mutableMapOf<Long, Long>()
+    private val lessonWorkIdCache = java.util.concurrent.ConcurrentHashMap<LessonPhotoTarget, Long>()
 
-    suspend fun uploadStudentWorkPhoto(
-        lessonScheduleItemId: Long,
+    internal suspend fun uploadStudentWorkPhoto(
+        target: LessonPhotoTarget,
         fileName: String,
-        bytes: ByteArray,
+        photo: java.io.File,
         mimeType: String = "image/jpeg"
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
@@ -5036,33 +5038,39 @@ class MeshRepository(val sessionManager: SessionManager) {
                 ?: return@withContext Result.failure(IllegalStateException("Не выполнена авторизация"))
             val studentId = sessionManager.studentId
             val profileId = sessionManager.profileId
+            val region = RegionRegistry.currentRegion
+            fun checkOwner() {
+                check(studentId > 0 && (profileId.toLongOrNull() ?: 0) > 0 && target.lessonId > 0 &&
+                    target.owner == sessionManager.vipHistoryScope && sessionManager.studentId == studentId &&
+                    sessionManager.profileId == profileId && token == sessionManager.authToken &&
+                    region == RegionRegistry.currentRegion && !region.isGosuslugiProvider)
+            }
+            checkOwner()
             val client = okhttp3.OkHttpClient()
             val gson = com.google.gson.Gson()
 
-            var workId = lessonWorkIdCache[lessonScheduleItemId]
+            var workId = lessonWorkIdCache[target]
             if (workId == null) {
                 val createJson = gson.toJson(
                     mapOf(
-                        "lesson_schedule_item_id" to lessonScheduleItemId,
+                        "lesson_schedule_item_id" to target.lessonId,
                         "student_profile_id" to studentId,
                         "work_type" to "INDEPENDENT_WORK",
                         "variant" to 1
                     )
                 )
-                val activeRegion = RegionRegistry.currentRegion
-                val baseSchoolUrl = activeRegion.apiSchoolUrl.trimEnd('/')
-                val ejPrefix = activeRegion.ejApiPrefix
+                val baseSchoolUrl = region.apiSchoolUrl.trimEnd('/')
+                val ejPrefix = region.ejApiPrefix
                 val createReq = okhttp3.Request.Builder()
                     .url("$baseSchoolUrl/$ejPrefix/attachments/v1/student_work")
                     .post(createJson.toRequestBody("application/json".toMediaType()))
                     .addHeader("Authorization", "Bearer $token")
                     .addHeader("Profile-id", profileId)
-                    .addHeader("X-Mes-Subsystem", activeRegion.mesSubsystem)
+                    .addHeader("X-Mes-Subsystem", region.mesSubsystem)
                     .build()
 
                 val createResp = client.newCall(createReq).execute()
-                val createBody = createResp.body?.string() ?: ""
-                android.util.Log.d("MeshWorkPhoto", "POST student_work HTTP ${createResp.code}: $createBody")
+                val createBody = createResp.use { it.body?.string().orEmpty() }
                 if (createResp.isSuccessful) {
                     val parsedCreate = com.google.gson.JsonParser.parseString(createBody).asJsonObject
                     workId = parsedCreate.get("id")?.asLong
@@ -5079,24 +5087,25 @@ class MeshRepository(val sessionManager: SessionManager) {
                 if (workId == null) {
                     return@withContext Result.failure(IllegalStateException("Создание работы недоступно"))
                 }
-                lessonWorkIdCache[lessonScheduleItemId] = workId
+                checkOwner()
+                lessonWorkIdCache[target] = workId
             }
 
-            val activeRegion2 = RegionRegistry.currentRegion
-            val baseSchoolUrl = activeRegion2.apiSchoolUrl.trimEnd('/')
-            val ejPrefix2 = activeRegion2.ejApiPrefix
+            checkOwner()
+            val baseSchoolUrl = region.apiSchoolUrl.trimEnd('/')
+            val ejPrefix2 = region.ejApiPrefix
             val accessReq = okhttp3.Request.Builder()
                 .url("$baseSchoolUrl/$ejPrefix2/attachments/v1/files/by_student_work/$workId/storage_access")
                 .post("{}".toRequestBody("application/json".toMediaType()))
                 .addHeader("Authorization", "Bearer $token")
                 .addHeader("Profile-id", profileId)
-                .addHeader("X-Mes-Subsystem", activeRegion2.mesSubsystem)
+                .addHeader("X-Mes-Subsystem", region.mesSubsystem)
                 .build()
 
             val accessResp = client.newCall(accessReq).execute()
-            val accessBody = accessResp.body?.string() ?: ""
+            val accessBody = accessResp.use { it.body?.string().orEmpty() }
             if (!accessResp.isSuccessful) {
-                return@withContext Result.failure(IllegalStateException("Ошибка доступа к хранилищу: HTTP ${accessResp.code} $accessBody"))
+                return@withContext Result.failure(IllegalStateException("Ошибка доступа к хранилищу: HTTP ${accessResp.code}"))
             }
             val accessJson = com.google.gson.JsonParser.parseString(accessBody).asJsonObject
             val fileUuid = accessJson.get("file_uuid")?.asString
@@ -5111,7 +5120,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                 .addFormDataPart(
                     "content",
                     fileName,
-                    bytes.toRequestBody(mimeType.toMediaType())
+                    photo.asRequestBody(mimeType.toMediaType())
                 )
                 .build()
 
@@ -5121,10 +5130,11 @@ class MeshRepository(val sessionManager: SessionManager) {
                 .addHeader("Authorization", "Bearer $storageToken")
                 .build()
 
-            val uploadResp = client.newCall(uploadReq).execute()
-            if (!uploadResp.isSuccessful) {
-                val err = uploadResp.body?.string() ?: ""
-                return@withContext Result.failure(IllegalStateException("Ошибка загрузки файла: HTTP ${uploadResp.code} $err"))
+            checkOwner()
+            client.newCall(uploadReq).execute().use { response ->
+                if (!completionAcknowledged(response.code)) {
+                    return@withContext Result.failure(IllegalStateException("Ошибка загрузки файла: HTTP ${response.code}"))
+                }
             }
 
             val ext = fileName.substringAfterLast('.', "jpeg").lowercase()
@@ -5135,24 +5145,25 @@ class MeshRepository(val sessionManager: SessionManager) {
                             "file_uuid" to fileUuid,
                             "file_name" to fileName,
                             "order_number" to 1,
-                            "size" to bytes.size,
+                            "size" to photo.length(),
                             "extension" to ext
                         )
                     )
                 )
             )
             val attachReq = okhttp3.Request.Builder()
-                .url("${RegionRegistry.currentRegion.apiSchoolUrl.trimEnd('/')}/${RegionRegistry.currentRegion.ejApiPrefix}/attachments/v1/files/by_student_work/$workId")
+                .url("${region.apiSchoolUrl.trimEnd('/')}/${region.ejApiPrefix}/attachments/v1/files/by_student_work/$workId")
                 .post(attachJson.toRequestBody("application/json".toMediaType()))
                 .addHeader("Authorization", "Bearer $token")
                 .addHeader("Profile-id", profileId)
-                .addHeader("X-Mes-Subsystem", RegionRegistry.currentRegion.mesSubsystem)
+                .addHeader("X-Mes-Subsystem", region.mesSubsystem)
                 .build()
 
-            val attachResp = client.newCall(attachReq).execute()
-            if (!attachResp.isSuccessful) {
-                val err = attachResp.body?.string() ?: ""
-                return@withContext Result.failure(IllegalStateException("Ошибка прикрепления файла: HTTP ${attachResp.code} $err"))
+            checkOwner()
+            client.newCall(attachReq).execute().use { response ->
+                if (!completionAcknowledged(response.code)) {
+                    return@withContext Result.failure(IllegalStateException("Ошибка прикрепления файла: HTTP ${response.code}"))
+                }
             }
 
             Result.success(fileName)

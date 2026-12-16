@@ -25,6 +25,8 @@ import ru.mesh.expressive.BuildConfig
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.model.*
 import ru.mesh.expressive.util.remoteLessonId
+import ru.mesh.expressive.util.LessonPhotoTarget
+import ru.mesh.expressive.util.withStagedPhoto
 import ru.mesh.expressive.util.resolveHomeworkLesson
 import ru.mesh.expressive.data.remote.GitHubReleaseInfo
 import ru.mesh.expressive.data.remote.GitHubUpdateManager
@@ -102,6 +104,7 @@ class MeshMainViewModel(
                     _selectedPortfolioDetail.value = null
                     _selectedRatingSubjectId.value = null
                     _downloadedFileNames.value = emptySet()
+                    _uploadedWorkPhotos.value = emptyMap()
                     studyNotesRevision.value++
                 } else familySwitchError.value = "Не удалось подтвердить ребёнка или дневник занят. Повторите попытку."
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -1127,6 +1130,7 @@ class MeshMainViewModel(
     }
 
     fun logout() {
+        _uploadedWorkPhotos.value = emptyMap()
         closeLessonDetails()
         closeMarkDetails()
         closeHomeworkDetails()
@@ -1243,6 +1247,8 @@ class MeshMainViewModel(
     private var lessonDetailsJob: kotlinx.coroutines.Job? = null
 
     fun openLessonDetails(lesson: LessonScheduleItem, origin: androidx.compose.ui.geometry.Offset? = null) {
+        pendingPhoto = null
+        _workPhotoUploadError.value = null
         lessonDetailsJob?.cancel()
         lessonTransitionOrigin = origin
         _isLessonDetailsLoading.value = false
@@ -1284,6 +1290,8 @@ class MeshMainViewModel(
     }
 
     fun closeLessonDetails() {
+        pendingPhoto = null
+        _workPhotoUploadError.value = null
         lessonDetailsJob?.cancel()
         lessonTransitionOrigin = null
         _isLessonDetailsLoading.value = false
@@ -1631,46 +1639,67 @@ class MeshMainViewModel(
     private val _workPhotoUploadError = MutableStateFlow<String?>(null)
     val workPhotoUploadError: StateFlow<String?> = _workPhotoUploadError.asStateFlow()
 
-    fun clearWorkPhotoError() {
+    private var pendingPhoto: LessonPhotoTarget? = null
+
+    internal fun startPhotoPicker(lesson: LessonScheduleItem, launch: () -> Unit) {
+        if (_isUploadingWorkPhoto.value || switchingChild.value || !isLoggedIn) return
+        val target = LessonPhotoTarget.capture(sessionManager.vipHistoryScope, lesson) ?: return
+        if (!target.matches(sessionManager.vipHistoryScope, selectedLessonForDetails.value)) return
+        pendingPhoto = target
         _workPhotoUploadError.value = null
+        try {
+            launch()
+        } catch (_: Exception) {
+            pendingPhoto = null
+            _workPhotoUploadError.value = "Не удалось открыть камеру или галерею."
+        }
+    }
+
+    internal fun finishPhotoPicker(uri: android.net.Uri?, context: android.content.Context) {
+        val target = pendingPhoto ?: return
+        pendingPhoto = null
+        if (uri != null && target.matches(sessionManager.vipHistoryScope, selectedLessonForDetails.value)) {
+            uploadLessonWorkPhoto(target.lessonId, uri, context)
+        }
     }
 
     fun uploadLessonWorkPhoto(lessonId: Long, uri: android.net.Uri, context: android.content.Context) {
+        if (_isUploadingWorkPhoto.value || switchingChild.value || !isLoggedIn) return
+        val target = LessonPhotoTarget.capture(sessionManager.vipHistoryScope, selectedLessonForDetails.value) ?: return
+        if (lessonId != target.lessonId) return
+        val app = context.applicationContext
         viewModelScope.launch {
             _isUploadingWorkPhoto.value = true
             _workPhotoUploadError.value = null
             try {
-                val resolver = context.contentResolver
-                val mimeType = resolver.getType(uri) ?: "image/jpeg"
-                val fileName = run {
-                    var name = "work_${System.currentTimeMillis()}.jpg"
-                    resolver.query(uri, null, null, null, null)?.use { cursor ->
-                        val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        if (idx >= 0 && cursor.moveToFirst()) {
-                            name = cursor.getString(idx) ?: name
-                        }
+                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val resolver = app.contentResolver
+                    val mime = resolver.getType(uri) ?: "image/jpeg"
+                    val field = android.provider.OpenableColumns.DISPLAY_NAME
+                    val name = resolver.query(uri, arrayOf(field), null, null, null)?.use { cursor ->
+                        val column = cursor.getColumnIndex(field)
+                        if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
+                    }?.takeIf { it.isNotBlank() } ?: "work_${System.currentTimeMillis()}.jpg"
+                    withStagedPhoto(app.cacheDir, { resolver.openInputStream(uri) }) { file ->
+                        coroutineContext.ensureActive()
+                        repository.uploadStudentWorkPhoto(target, name, file, mime)
                     }
-                    name
                 }
-                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Не удалось прочитать файл")
-
-                val res = repository.uploadStudentWorkPhoto(
-                    lessonScheduleItemId = lessonId,
-                    fileName = fileName,
-                    bytes = bytes,
-                    mimeType = mimeType
-                )
-                res.onSuccess { uploadedName ->
-                    val current = _uploadedWorkPhotos.value.toMutableMap()
-                    val list = (current[lessonId] ?: emptyList()) + uploadedName
-                    current[lessonId] = list
-                    _uploadedWorkPhotos.value = current
-                }.onFailure { err ->
-                    _workPhotoUploadError.value = err.localizedMessage ?: "Ошибка загрузки фото"
+                if (target.owner != sessionManager.vipHistoryScope) return@launch
+                result.onSuccess { name ->
+                    val photos = _uploadedWorkPhotos.value
+                    _uploadedWorkPhotos.value = photos + (lessonId to (photos[lessonId].orEmpty() + name))
+                }.onFailure {
+                    if (target.matches(sessionManager.vipHistoryScope, selectedLessonForDetails.value)) {
+                        _workPhotoUploadError.value = "Прикрепление не подтверждено. Проверьте работу перед повтором."
+                    }
                 }
-            } catch (e: Exception) {
-                _workPhotoUploadError.value = e.localizedMessage ?: "Ошибка чтения файла"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (target.matches(sessionManager.vipHistoryScope, selectedLessonForDetails.value)) {
+                    _workPhotoUploadError.value = "Не удалось прочитать фото. Проверьте доступ к файлу и свободное место."
+                }
             } finally {
                 _isUploadingWorkPhoto.value = false
             }

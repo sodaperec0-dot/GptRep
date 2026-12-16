@@ -60,22 +60,13 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
     val photoPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        val lessonId = selectedLesson?.remoteLessonId()
-        android.util.Log.d("MeshWorkPhoto", "PhotoPicker result: uri=$uri lessonId=$lessonId")
-        if (uri != null && lessonId != null) {
-            viewModel.uploadLessonWorkPhoto(lessonId, uri, context)
-        }
+        viewModel.finishPhotoPicker(uri, context)
     }
 
     val cameraLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.TakePicture()
     ) { success ->
-        val lessonId = selectedLesson?.remoteLessonId()
-        val uri = pendingCameraUriStr?.let { Uri.parse(it) }
-        android.util.Log.d("MeshWorkPhoto", "TakePicture result: success=$success uri=$uri lessonId=$lessonId")
-        if (success && uri != null && lessonId != null) {
-            viewModel.uploadLessonWorkPhoto(lessonId, uri, context)
-        }
+        viewModel.finishPhotoPicker(pendingCameraUriStr?.takeIf { success }?.let(Uri::parse), context)
         pendingCameraUriStr = null
     }
 
@@ -487,11 +478,13 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                         ) {
                             FilledTonalButton(
                                 onClick = {
-                                    photoPickerLauncher.launch(
-                                        androidx.activity.result.PickVisualMediaRequest(
-                                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    viewModel.startPhotoPicker(lesson) {
+                                        photoPickerLauncher.launch(
+                                            androidx.activity.result.PickVisualMediaRequest(
+                                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                            )
                                         )
-                                    )
+                                    }
                                 },
                                 enabled = !isUploadingWorkPhoto,
                                 shape = PillShape,
@@ -511,18 +504,19 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                             ExpressiveIconButton(
                                 tooltipText = "Сделать фото",
                                 onClick = {
-                                    val tempFile = java.io.File(
-                                        context.cacheDir,
-                                        "IMG_${System.currentTimeMillis()}.jpg"
-                                    )
-                                    val uri = androidx.core.content.FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.fileprovider",
-                                        tempFile
-                                    )
-                                    pendingCameraUriStr = uri.toString()
-                                    android.util.Log.d("MeshWorkPhoto", "Launching camera: uri=$uri")
-                                    cameraLauncher.launch(uri)
+                                    viewModel.startPhotoPicker(lesson) {
+                                        val tempFile = java.io.File(
+                                            context.cacheDir,
+                                            "IMG_${System.currentTimeMillis()}.jpg"
+                                        )
+                                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            tempFile
+                                        )
+                                        pendingCameraUriStr = uri.toString()
+                                        cameraLauncher.launch(uri)
+                                    }
                                 },
                                 enabled = !isUploadingWorkPhoto,
                                 shape = RoundedCornerShape(16.dp),
