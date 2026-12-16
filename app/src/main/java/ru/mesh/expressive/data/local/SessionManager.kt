@@ -548,7 +548,10 @@ class SessionManager(context: Context) {
         val key = "diary_coverage_$kind"
         val stored = getJson<Map<String, Long>>(key).orEmpty()
         val now = System.currentTimeMillis()
-        val updated = stored.filterValues { it >= now - 90 * 86_400_000L }.toMutableMap()
+        // Homework is replaced as a whole. Old dates cannot prove coverage of the new list.
+        val updated = if (kind == "homework") mutableMapOf<String, Long>()
+            else stored.filterValues { it >= now - 90 * 86_400_000L }.toMutableMap()
+        if (kind == "homework") prefs.edit().putLong("diary_homework_saved_at", now).apply()
         for (offset in 0..days) updated[first.plusDays(offset).toString()] = now
         saveJson(key, updated)
     }
@@ -643,12 +646,32 @@ class SessionManager(context: Context) {
             prefs.edit().putLong("diary_schedule_saved_at", if (value != null) System.currentTimeMillis() else 0L).apply()
         }
 
-    var cachedHomeworkList: List<HomeworkItem>?
-        get() = getJson("cached_homework_list")
-        set(value) {
-            saveJson("cached_homework_list", value)
-            prefs.edit().putLong("diary_homework_saved_at", if (value != null) System.currentTimeMillis() else 0L).apply()
+    private val homeworkProgressKey: String?
+        get() {
+            if (!isLoggedIn) return null
+            val student = if (getActiveRegion().isGosuslugiProvider) epguStudentId?.takeIf(String::isNotBlank)
+                else studentId.takeIf { it > 0L }?.toString()
+            return student?.let { "hw_flags_${selectedRegionId}_${customRegionUrl.orEmpty()}_${profileId}_$it" }
         }
+
+    internal fun withPersonalProgress(tasks: List<HomeworkItem>): List<HomeworkItem> {
+        val key = homeworkProgressKey ?: return tasks
+        return restoreHomeworkProgress(getJson<Map<String, HomeworkProgress>>(key).orEmpty(), tasks)
+    }
+
+    internal val cachedHomeworkList: List<HomeworkItem>?
+        get() = getJson("cached_homework_list")
+
+    internal fun saveHomework(tasks: List<HomeworkItem>) = synchronized(familyIdentityLock) {
+        if (!isLoggedIn) return@synchronized
+        val key = homeworkProgressKey
+        if (key != null) {
+            val saved = getJson<Map<String, HomeworkProgress>>(key).orEmpty()
+            val updated = updateHomeworkProgress(saved, tasks)
+            if (saved != updated) saveJson(key, updated.takeIf { it.isNotEmpty() })
+        }
+        saveJson("cached_homework_list", tasks)
+    }
 
     var cachedSubjectSummaries: List<SubjectSummary>?
         get() = getJson("cached_subject_summaries")

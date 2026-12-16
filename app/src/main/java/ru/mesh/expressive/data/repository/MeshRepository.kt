@@ -620,9 +620,7 @@ class MeshRepository(val sessionManager: SessionManager) {
     private val _scheduleTomorrow = MutableStateFlow<List<LessonScheduleItem>>(emptyList())
     val scheduleTomorrow: StateFlow<List<LessonScheduleItem>> = _scheduleTomorrow.asStateFlow()
 
-    private val homework = HomeworkLedger { tasks ->
-        if (sessionManager.isLoggedIn) sessionManager.cachedHomeworkList = tasks
-    }
+    private val homework = HomeworkLedger(sessionManager::saveHomework)
     val homeworkList = homework.items
     val completion = homework.completion
 
@@ -1496,7 +1494,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                 val homeworkLoaded = primaryHwList != null
                 if (homeworkLoaded) sessionManager.recordDiaryCoverage("homework", weekAgoStr, twoWeeksAheadStr)
                 if (homeworkLoaded || extraHwList.isNotEmpty()) {
-                    homework.refresh(read, combinedHw)
+                    homework.refresh(read, sessionManager.withPersonalProgress(combinedHw))
                 }
             }
         } catch (_: Exception) {}
@@ -4464,7 +4462,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             if (hasHomeworks || homeworks.isNotEmpty()) {
                 val mappedHw = GosuslugiMapper.mapHomeworks(homeworks)
                 if (hasHomeworks) sessionManager.recordDiaryCoverage("homework", rangeStart.format(isoFmt), rangeEnd.format(isoFmt))
-                homework.refresh(homeworkRead, mappedHw)
+                homework.refresh(homeworkRead, sessionManager.withPersonalProgress(mappedHw))
             }
 
             if (hasMarks || summaries.isNotEmpty()) {
