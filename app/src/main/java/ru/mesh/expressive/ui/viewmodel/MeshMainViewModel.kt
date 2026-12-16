@@ -466,6 +466,7 @@ class MeshMainViewModel(
     val scheduleToday: StateFlow<List<LessonScheduleItem>> = repository.scheduleToday
     val scheduleTomorrow: StateFlow<List<LessonScheduleItem>> = repository.scheduleTomorrow
     val homeworkList: StateFlow<List<HomeworkItem>> = repository.homeworkList
+    val homeworkCoverage = repository.homeworkCoverage
     val subjectSummaries: StateFlow<List<SubjectSummary>> = repository.subjectSummaries
     val gamificationProfile: StateFlow<GamificationProfile> = repository.gamificationProfile
     val starLeaders: StateFlow<List<StarLeaderItem>> = repository.starLeaders

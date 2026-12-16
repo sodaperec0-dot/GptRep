@@ -634,6 +634,7 @@ class MeshRepository(val sessionManager: SessionManager) {
 
     private val homework = HomeworkLedger(sessionManager::saveHomework)
     val homeworkList = homework.items
+    val homeworkCoverage = homework.coverage
     val completion = homework.completion
 
     private val _subjectSummaries = MutableStateFlow<List<SubjectSummary>>(emptyList())
@@ -928,6 +929,7 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     private suspend fun fetchRemoteDataInternal(forceRefresh: Boolean = false, requestedChildId: Long? = null, expectedParentId: Long? = null): Unit = withContext(Dispatchers.IO) {
+        if (sessionManager.isLoggedIn) homework.invalidateCoverage()
         var requestedVerified = false
         if (ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isGosuslugiProvider) {
             if (requestedChildId != null) return@withContext
@@ -1440,7 +1442,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                         date = dateAssigned,
                         dueDate = formattedDueDate,
                         isDone = item.isDone == true,
-                    completionKnown = item.isDone != null,
+                        completionKnown = item.isDone != null,
                         hasDigitalTest = parsedHasDigitalTest,
                         createdAt = dateAssigned,
                         attachments = item.attachments.orEmpty().map { a ->
@@ -1478,9 +1480,10 @@ class MeshRepository(val sessionManager: SessionManager) {
                             .thenBy { it.subject }
                     )
                 val homeworkLoaded = primaryHwList != null
-                if (homeworkLoaded) sessionManager.recordDiaryCoverage("homework", weekAgoStr, twoWeeksAheadStr)
                 if (homeworkLoaded || extraHwList.isNotEmpty()) {
-                    homework.refresh(read, sessionManager.withPersonalProgress(combinedHw))
+                    val days = scheduleDates(weekAgoStr, twoWeeksAheadStr)
+                    val coverage = HomeworkCoverage(days, if (homeworkLoaded) days else emptySet())
+                    homework.refresh(read, sessionManager.withPersonalProgress(combinedHw), coverage)
                 }
             }
         } catch (_: Exception) {}
@@ -2450,7 +2453,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             val date = tomorrow.toString()
             val display = tomorrow.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")))
             item.copy(date = date, dueDate = display, rawDueDate = date, rawTargetDate = date, targetDate = display)
-        })
+        }, HomeworkCoverage(weekSchedule.value.keys, weekSchedule.value.keys))
         val markOffsets = listOf(0L, 1L, 2L, 1L, 7L, 0L, 8L, 14L)
         var demoMarkIndex = 0
         _subjectSummaries.value = DemoMockDataProvider.subjectSummaries.map { subject ->
@@ -4361,7 +4364,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             val requested = scheduleDates(rangeStart.toString(), rangeEnd.toString())
             val lessonDays = coveredDatamartDays(dmList, studentId, lessonsObjType, requested)
             val hasMarks = dmList.any { it.objType == marksObjType }
-            val hasHomeworks = dmList.any { it.objType == hwObjType }
+            val homeworkDays = coveredDatamartDays(dmList, studentId, hwObjType, requested)
 
             val classes = GosuslugiMapper.extractItems(dmList, classesObjType, ru.mesh.expressive.data.remote.EpguClassDto::class.java)
             val lessons = if (isCollege) {
@@ -4432,10 +4435,11 @@ class MeshRepository(val sessionManager: SessionManager) {
                 }
             }
 
-            if (hasHomeworks || homeworks.isNotEmpty()) {
+            if (homeworkDays.isNotEmpty() || homeworks.isNotEmpty()) {
                 val mappedHw = GosuslugiMapper.mapHomeworks(homeworks)
-                if (hasHomeworks) sessionManager.recordDiaryCoverage("homework", rangeStart.format(isoFmt), rangeEnd.format(isoFmt))
-                homework.refresh(homeworkRead, sessionManager.withPersonalProgress(mappedHw))
+                val coverage = HomeworkCoverage(requested, homeworkDays)
+                val combined = mergeHomeworkWindow(homeworkList.value, mappedHw, coverage)
+                homework.refresh(homeworkRead, sessionManager.withPersonalProgress(combined), coverage)
             }
 
             if (hasMarks || summaries.isNotEmpty()) {

@@ -18,8 +18,9 @@ class SessionIsolationTest {
         session.cachedProfile = StudentProfile(id = "101")
         session.cachedWeekSchedule = mapOf("2026-12-18" to listOf(LessonScheduleItem(id = "1")))
         session.cachedSubjectSummaries = listOf(SubjectSummary(subject = "География"))
-        session.recordDiaryCoverage("schedule", "2026-12-18", "2026-12-18")
-        session.recordDiaryCoverage("homework", "2026-12-18", "2026-12-18")
+        val day = setOf("2026-12-18")
+        session.saveSchedule(session.cachedWeekSchedule!!, day, java.time.LocalDate.parse(day.single()))
+        session.saveHomework(listOf(task), HomeworkCoverage(day, day))
         session.studyNotes = listOf(note)
         session.homeworkSteps = mapOf(task.id to listOf(HomeworkStep("1", "Прочитать")))
         session.saveHomework(listOf(task.copy(pendingCompletion = true)))
@@ -79,8 +80,10 @@ class SessionIsolationTest {
     }
 
     @Test fun replacingHomeworkWindowCannotAdvertiseObsoleteCoverage() {
-        session.recordDiaryCoverage("homework", "2026-12-10", "2026-12-12")
-        session.recordDiaryCoverage("homework", "2026-12-12", "2026-12-15")
+        val first = (10..12).map { "2026-12-$it" }.toSet()
+        val second = (12..15).map { "2026-12-$it" }.toSet()
+        session.saveHomework(listOf(task), HomeworkCoverage(first, first))
+        session.saveHomework(emptyList(), HomeworkCoverage(second, second))
         assertNull(session.diaryCoverage("homework", "2026-12-10"))
         assertNotNull(session.diaryCoverage("homework", "2026-12-12"))
     }
@@ -130,5 +133,21 @@ class SessionIsolationTest {
         assertEquals("12", reopened.cachedScheduleTomorrow!!.single().id)
         assertNotNull(reopened.diaryCoverage("schedule", today.toString()))
         assertNull(reopened.diaryCoverage("schedule", tomorrow))
+    }
+
+    @Test fun partialHomeworkAndLocalEditsKeepOriginalDateWithoutClaimingMissingDays() {
+        val a = setOf("2026-12-10")
+        val b = setOf("2026-12-17")
+        val c = setOf("2026-12-24")
+        session.saveHomework(listOf(task), HomeworkCoverage(a, a))
+        val saved = session.diaryCoverage("homework", a.single())
+        session.saveHomework(listOf(task), HomeworkCoverage(a + b + c, b))
+        session.saveHomework(listOf(task.copy(localCompletion = true, isDone = true)))
+        val restored = SessionManager(prefs)
+        assertNotNull(saved)
+        assertEquals(saved, restored.diaryCoverage("homework", a.single()))
+        assertNotNull(restored.diaryCoverage("homework", b.single()))
+        assertNull(restored.diaryCoverage("homework", c.single()))
+        assertTrue(restored.cachedHomeworkList!!.single().isDone)
     }
 }

@@ -5,6 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import ru.mesh.expressive.data.model.HomeworkItem
 import ru.mesh.expressive.data.model.HomeworkSync
+import ru.mesh.expressive.data.model.HomeworkCoverage
 
 class HomeworkLedgerTest {
     private val item = HomeworkItem(
@@ -12,7 +13,7 @@ class HomeworkLedgerTest {
         rawTargetDate = "2026-12-17", description = "Прочитать параграф", completionKnown = true
     )
     private var disk = emptyList<HomeworkItem>()
-    private val ledger = HomeworkLedger { disk = it }.apply { reset(listOf(item)) }
+    private val ledger = HomeworkLedger { tasks, _ -> disk = tasks }.apply { reset(listOf(item)) }
     private val current get() = ledger.items.value.single()
     private val state get() = ledger.completion.value[item.id]
 
@@ -127,5 +128,42 @@ class HomeworkLedgerTest {
         assertFalse(completionAcknowledged(202))
         assertFalse(completionAcknowledged(403))
         assertFalse(completionAcknowledged(500))
+    }
+
+    @Test fun lateResponseCannotReplaceMoreRecentHomework() {
+        val older = ledger.startRead()
+        val newer = ledger.startRead()
+        val changed = item.copy(description = "Уточнённое задание")
+        ledger.refresh(newer, listOf(changed))
+        ledger.refresh(older, emptyList())
+        assertEquals(listOf(changed), disk)
+        assertEquals(changed, current)
+    }
+
+    @Test fun partialReadCoversOnlyReceivedWeekAndKeepsUnseenTasks() {
+        val other = item.copy(id = "12", rawTargetDate = "2026-12-24")
+        val dates = setOf(item.rawTargetDate, other.rawTargetDate)
+        val partial = HomeworkCoverage(dates, setOf(other.rawTargetDate))
+        val old = listOf(item, other)
+        assertEquals(listOf(item), mergeHomeworkWindow(old, emptyList(), partial))
+        val rescheduled = item.copy(rawTargetDate = other.rawTargetDate)
+        assertEquals(listOf(rescheduled), mergeHomeworkWindow(old, listOf(rescheduled), partial))
+        assertEquals(old, mergeHomeworkWindow(old, emptyList(), HomeworkCoverage()))
+        assertTrue(mergeHomeworkWindow(old, emptyList(), HomeworkCoverage(dates, dates)).isEmpty())
+    }
+
+    @Test fun emptyIsAuthoritativeOnlyAfterConfirmedLoadAndOnlyForThisProfile() {
+        val dates = setOf(item.rawTargetDate)
+        val coverage = HomeworkCoverage(dates, dates)
+        assertFalse(ledger.coverage.value.complete)
+        ledger.refresh(ledger.startRead(), emptyList(), coverage)
+        assertTrue(ledger.coverage.value.complete)
+        ledger.invalidateCoverage()
+        assertFalse(ledger.coverage.value.complete)
+        val pending = ledger.startRead()
+        ledger.reset()
+        ledger.refresh(pending, listOf(item), coverage)
+        assertFalse(ledger.coverage.value.complete)
+        assertTrue(ledger.items.value.isEmpty())
     }
 }

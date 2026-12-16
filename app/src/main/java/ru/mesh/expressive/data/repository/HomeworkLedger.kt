@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ru.mesh.expressive.data.model.HomeworkItem
 import ru.mesh.expressive.data.model.HomeworkSync
+import ru.mesh.expressive.data.model.HomeworkCoverage
 
 internal fun completionAcknowledged(code: Int) = code in 200..299 && code != 202
 
@@ -17,9 +18,9 @@ internal fun HomeworkItem.sameTask(other: HomeworkItem): Boolean =
  * Serializes list, attachment and completion changes without holding a lock over a network call.
  * Only a desired value goes to the cache. After restart the user decides whether to retry.
  */
-internal class HomeworkLedger(private val persist: (List<HomeworkItem>) -> Unit) {
+internal class HomeworkLedger(private val persist: (List<HomeworkItem>, HomeworkCoverage?) -> Unit) {
     class Write(val task: HomeworkItem, val desired: Boolean)
-    class Read(val generation: Long, val revision: Long)
+    class Read(val generation: Long, val revision: Long, val order: Long)
 
     private val list = MutableStateFlow<List<HomeworkItem>>(emptyList())
     val items = list.asStateFlow()
@@ -29,15 +30,24 @@ internal class HomeworkLedger(private val persist: (List<HomeworkItem>) -> Unit)
     private val edits = mutableMapOf<String, Long>()
     private var generation = 0L
     private var revision = 0L
+    private var request = 0L
+    private var applied = 0L
+    private val received = MutableStateFlow(HomeworkCoverage())
+    val coverage = received.asStateFlow()
 
-    @Synchronized fun reset(tasks: List<HomeworkItem> = emptyList()) {
+    @Synchronized fun invalidateCoverage() {
+        received.value = HomeworkCoverage()
+    }
+
+    @Synchronized fun reset(tasks: List<HomeworkItem> = emptyList(), coverage: HomeworkCoverage = HomeworkCoverage()) {
+        received.value = coverage
         generation++
         sending.clear()
         edits.clear()
         publish(tasks, save = false)
     }
 
-    private fun publish(tasks: List<HomeworkItem>, save: Boolean = true) {
+    private fun publish(tasks: List<HomeworkItem>, save: Boolean = true, coverage: HomeworkCoverage? = null) {
         val state = buildMap {
             for (task in tasks) {
                 val status = when {
@@ -50,7 +60,7 @@ internal class HomeworkLedger(private val persist: (List<HomeworkItem>) -> Unit)
                 put(task.id, status)
             }
         }
-        if (save) persist(tasks)
+        if (save) persist(tasks, coverage)
         list.value = tasks
         statuses.value = state
     }
@@ -95,10 +105,10 @@ internal class HomeworkLedger(private val persist: (List<HomeworkItem>) -> Unit)
         ) else task)
     }
 
-    @Synchronized fun startRead() = Read(generation, revision)
+    @Synchronized fun startRead() = Read(generation, revision, ++request)
 
-    @Synchronized fun refresh(read: Read, tasks: List<HomeworkItem>) {
-        if (read.generation != generation) return
+    @Synchronized fun refresh(read: Read, tasks: List<HomeworkItem>, coverage: HomeworkCoverage = HomeworkCoverage()) {
+        if (read.generation != generation || read.order <= applied) return
         val old = list.value.groupBy { it.id }
         val counts = tasks.groupingBy { it.id }.eachCount()
         val protected = sending.keys + edits.filterValues { it > read.revision }.keys
@@ -121,6 +131,8 @@ internal class HomeworkLedger(private val persist: (List<HomeworkItem>) -> Unit)
         }
         val retained = list.value.filter { it.id in protected && it.id !in counts }
         edits.keys.retainAll(counts.keys + protected)
-        publish(merged + retained)
+        publish(merged + retained, coverage = coverage)
+        applied = read.order
+        received.value = coverage
     }
 }

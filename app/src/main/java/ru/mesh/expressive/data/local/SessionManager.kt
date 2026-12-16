@@ -566,23 +566,6 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
             .apply()
     }
 
-    @Synchronized
-    internal fun recordDiaryCoverage(kind: String, begin: String, end: String) {
-        val first = runCatching { java.time.LocalDate.parse(begin) }.getOrNull() ?: return
-        val last = runCatching { java.time.LocalDate.parse(end) }.getOrNull() ?: return
-        val days = java.time.temporal.ChronoUnit.DAYS.between(first, last)
-        if (days !in 0..120) return
-        val key = "diary_coverage_$kind"
-        val stored = getJson<Map<String, Long>>(key).orEmpty()
-        val now = System.currentTimeMillis()
-        // Homework is replaced as a whole. Old dates cannot prove coverage of the new list.
-        val updated = if (kind == "homework") mutableMapOf<String, Long>()
-            else stored.filterValues { it >= now - 90 * 86_400_000L }.toMutableMap()
-        if (kind == "homework") prefs.edit().putLong("diary_homework_saved_at", now).apply()
-        for (offset in 0..days) updated[first.plusDays(offset).toString()] = now
-        saveJson(key, updated)
-    }
-
     internal fun diaryCoverage(kind: String, day: String): Long? =
         getJson<Map<String, Long>>("diary_coverage_$kind")?.get(day)
 
@@ -689,15 +672,29 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
     internal val cachedHomeworkList: List<HomeworkItem>?
         get() = getJson("cached_homework_list")
 
-    internal fun saveHomework(tasks: List<HomeworkItem>) = synchronized(familyIdentityLock) {
+    internal fun saveHomework(
+        tasks: List<HomeworkItem>, coverage: HomeworkCoverage? = null
+    ) = synchronized(familyIdentityLock) {
         if (!isLoggedIn) return@synchronized
+        val editor = prefs.edit().putString("cached_homework_list", gson.toJson(tasks))
         val key = homeworkProgressKey
         if (key != null) {
             val saved = getJson<Map<String, HomeworkProgress>>(key).orEmpty()
             val updated = updateHomeworkProgress(saved, tasks)
-            if (saved != updated) saveJson(key, updated.takeIf { it.isNotEmpty() })
+            if (saved != updated) {
+                if (updated.isEmpty()) editor.remove(key) else editor.putString(key, gson.toJson(updated))
+            }
         }
-        saveJson("cached_homework_list", tasks)
+        if (coverage != null && coverage.confirmed.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            val previous = if (coverage.complete) emptyMap()
+                else getJson<Map<String, Long>>("diary_coverage_homework").orEmpty()
+                    .filterValues { it >= now - 90 * 86_400_000L }
+            val dates = previous + coverage.confirmed.associateWith { now }
+            editor.putString("diary_coverage_homework", gson.toJson(dates))
+                .putLong("diary_homework_saved_at", now)
+        }
+        editor.apply()
     }
 
     var cachedSubjectSummaries: List<SubjectSummary>?

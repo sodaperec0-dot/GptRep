@@ -519,6 +519,15 @@ data class HomeworkItem(
     val completionKnown: Boolean = false
 )
 
+/** A successful empty response describes only the dates it actually covered. */
+data class HomeworkCoverage(
+    val requested: Set<String> = emptySet(),
+    val confirmed: Set<String> = emptySet()
+) {
+    val complete get() = requested.isNotEmpty() && confirmed.containsAll(requested)
+    fun covers(day: java.time.LocalDate) = day.toString() in confirmed
+}
+
 enum class HomeworkSync { SENDING, UNCONFIRMED, CONFIRMED, LOCAL }
 
 /**
