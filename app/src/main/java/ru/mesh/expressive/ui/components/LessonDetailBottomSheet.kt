@@ -40,6 +40,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import ru.mesh.expressive.data.model.AcademicClassRankItem
 import ru.mesh.expressive.data.model.LessonScheduleItem
+import ru.mesh.expressive.util.remoteLessonId
 import ru.mesh.expressive.data.model.MarkDateFormatter
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
@@ -59,7 +60,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
     val photoPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        val lessonId = selectedLesson?.id?.replace("ev_", "")?.substringBefore("_")?.toLongOrNull()
+        val lessonId = selectedLesson?.remoteLessonId()
         android.util.Log.d("MeshWorkPhoto", "PhotoPicker result: uri=$uri lessonId=$lessonId")
         if (uri != null && lessonId != null) {
             viewModel.uploadLessonWorkPhoto(lessonId, uri, context)
@@ -69,7 +70,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
     val cameraLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.TakePicture()
     ) { success ->
-        val lessonId = selectedLesson?.id?.replace("ev_", "")?.substringBefore("_")?.toLongOrNull()
+        val lessonId = selectedLesson?.remoteLessonId()
         val uri = pendingCameraUriStr?.let { Uri.parse(it) }
         android.util.Log.d("MeshWorkPhoto", "TakePicture result: success=$success uri=$uri lessonId=$lessonId")
         if (success && uri != null && lessonId != null) {
@@ -86,7 +87,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
         val homeworkScroll = rememberScrollState()
         val marksScroll = rememberScrollState()
         val homeworkList by viewModel.homeworkList.collectAsState()
-        val eventId = lesson.id.toLongOrNull()?.takeIf { it > 0 }
+        val eventId = lesson.remoteLessonId()
         val linkedHomework = homeworkList.filter { eventId != null && it.lessonId == eventId }
         MeshDetailPane(
             title = lesson.subject,
@@ -264,8 +265,12 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
 
                 }
                 if (detailTab == 1) {
-                    linkedHomework.forEach { task ->
-                        FilledTonalButton(onClick = { viewModel.openHomeworkDetails(task) }) { Text("Открыть задание") }
+                    linkedHomework.forEachIndexed { index, task ->
+                        FilledTonalButton(onClick = { viewModel.openHomeworkDetails(task) }) {
+                            val title = if (linkedHomework.size == 1) "Открыть задание"
+                                else "Задание ${index + 1} · ${task.description.take(64)}"
+                            Text(title, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
                 // Сегментированная группа: Тема урока + Домашнее задание (M3 Expressive: зазор 2.dp)
                 val hasTopic = !lesson.topic.isNullOrBlank()
@@ -311,11 +316,11 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                             .then(
                                 if (!lesson.homework.isNullOrBlank()) {
                                     Modifier.clickable {
-                                        val lessonIdLong = lesson.id.replace("ev_", "").substringBefore("_").toLongOrNull()
+                                        val linked = linkedHomework.singleOrNull { it.description.trim() == lesson.homework.trim() }
                                         viewModel.openHomeworkDetails(
-                                            ru.mesh.expressive.data.model.HomeworkItem(
+                                            linked ?: ru.mesh.expressive.data.model.HomeworkItem(
                                                 id = lesson.id,
-                                                lessonId = lessonIdLong,
+                                                lessonId = eventId,
                                                 subject = lesson.subject,
                                                 subjectId = lesson.subjectId,
                                                 description = lesson.homework,
@@ -404,7 +409,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 }
 
                 }
-                if (detailTab == 0) {
+                if (detailTab == 0 && eventId != null && !lesson.isCanceled && viewModel.isLoggedIn) {
                 // Student Work Photo Attachment Card
                 Spacer(modifier = Modifier.height(12.dp))
                 Card(
@@ -441,9 +446,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                             }
                         }
 
-                        val uploadedForLesson = uploadedWorkPhotosMap[
-                            lesson.id.replace("ev_", "").substringBefore("_").toLongOrNull()
-                        ].orEmpty()
+                        val uploadedForLesson = uploadedWorkPhotosMap[eventId].orEmpty()
                         if (uploadedForLesson.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             uploadedForLesson.forEach { fileName ->

@@ -24,6 +24,8 @@ import ru.mesh.expressive.shared.SnowAppearance
 import ru.mesh.expressive.BuildConfig
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.model.*
+import ru.mesh.expressive.util.remoteLessonId
+import ru.mesh.expressive.util.resolveHomeworkLesson
 import ru.mesh.expressive.data.remote.GitHubReleaseInfo
 import ru.mesh.expressive.data.remote.GitHubUpdateManager
 import ru.mesh.expressive.data.remote.isNewerRelease
@@ -1245,8 +1247,8 @@ class MeshMainViewModel(
         lessonTransitionOrigin = origin
         _isLessonDetailsLoading.value = false
         _selectedLessonForDetails.value = lesson
-        val lessonIdLong = lesson.id.replace("ev_", "").substringBefore("_").toLongOrNull()
-        if (lessonIdLong != null && lessonIdLong > 0) {
+        val lessonIdLong = lesson.remoteLessonId()
+        if (lessonIdLong != null && isLoggedIn) {
             lessonDetailsJob = viewModelScope.launch {
                 _isLessonDetailsLoading.value = true
                 val detailed = repository.fetchLessonDetails(lessonIdLong)
@@ -1352,19 +1354,6 @@ class MeshMainViewModel(
     private val _isLoadingHomeworkMaterials = MutableStateFlow(false)
     val isLoadingHomeworkMaterials: StateFlow<Boolean> = _isLoadingHomeworkMaterials.asStateFlow()
 
-    private fun findLessonIdInSchedule(homework: ru.mesh.expressive.data.model.HomeworkItem): Long? {
-        val targetDate = homework.rawTargetDate.ifBlank { homework.rawDueDate }.substringBefore("T")
-        val candidates = if (targetDate.isNotBlank()) weekSchedule.value[targetDate].orEmpty() else emptyList()
-        val matched = candidates.firstOrNull {
-            it.subject.equals(homework.subject, ignoreCase = true)
-        } ?: weekSchedule.value.values.flatten().firstOrNull {
-            it.subject.equals(homework.subject, ignoreCase = true) &&
-                !it.homework.isNullOrBlank() &&
-                it.homework.trim() == homework.description.trim()
-        }
-        return matched?.id?.toLongOrNull()
-    }
-
     fun openHomeworkDetails(
         homework: ru.mesh.expressive.data.model.HomeworkItem,
         forceRefresh: Boolean = false
@@ -1387,8 +1376,7 @@ class MeshMainViewModel(
         val request = ++homeworkRequest
         fun stillOpen() = request == homeworkRequest && owner == sessionManager.vipHistoryScope && !switchingChild.value
         _selectedHomeworkForDetails.value = normalizedHomework
-        val directLessonId = normalizedHomework.lessonId?.takeIf { it > 0L }
-        val initialLessonId = directLessonId ?: findLessonIdInSchedule(normalizedHomework)
+        val initialLessonId = resolveHomeworkLesson(normalizedHomework, weekSchedule.value)
         val targetDate = normalizedHomework.rawTargetDate.ifBlank { normalizedHomework.rawDueDate }.substringBefore("T")
 
         val hasUnenrichedTestUrl = normalizedHomework.testMaterials.any { item ->
@@ -1414,7 +1402,7 @@ class MeshMainViewModel(
                     if (lessonId == null && targetDate.length == 10) {
                         val loaded = repository.loadScheduleForDateRange(targetDate, targetDate)
                         if (loaded) {
-                            lessonId = findLessonIdInSchedule(normalizedHomework)
+                            lessonId = resolveHomeworkLesson(normalizedHomework, weekSchedule.value)
                         }
                     }
 
