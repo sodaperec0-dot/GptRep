@@ -240,7 +240,13 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
     val tomorrowLessons by viewModel.scheduleTomorrow.collectAsState()
     val homework by viewModel.homeworkList.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
-    val date = LocalDate.now().plusDays(1)
+    val next = ru.mesh.expressive.util.nextLessonDate(LocalDate.now(), schedule)
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val date = picked?.let { LocalDate.parse(it) } ?: next
+    val revision by viewModel.studyNotesRevision.collectAsState()
+    val notes = remember(revision, date, viewModel.sessionManager.vipHistoryScope) {
+        viewModel.sessionManager.studyNotes.filter { it.target.lessonDate == date.toString() }
+    }
     val day = date.toString()
     val lessons = (schedule[day] ?: tomorrowLessons.filter { it.date.substringBefore('T') == day })
         .sortedBy { it.lessonNumber }
@@ -258,6 +264,12 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
+            Text("Подготовка", style = MaterialTheme.typography.headlineMedium)
+            Row {
+                TextButton({ picked = date.minusDays(1).toString() }) { Text("‹ День") }
+                TextButton({ picked = null }) { Text("Ближайший урок") }
+                TextButton({ picked = date.plusDays(1).toString() }) { Text("День ›") }
+            }
             Text(date.format(diaryDateFormat).replaceFirstChar { it.titlecase() },
                 style = MaterialTheme.typography.headlineSmall)
             Text(if (isOffline) "Офлайн · сохранённые данные" else "Сохранённые данные",
@@ -272,6 +284,12 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
             if (lessons.isEmpty()) Text(if (scheduleSaved != null || (!session.isLoggedIn && schedule.containsKey(day))) "Занятий нет"
                 else "Расписание на эту дату ещё не загружено")
         }
+        items(notes) { note ->
+            DiaryResultCard(note.target.subject, note.text) {
+                viewModel.noteTarget.value = note.target.key
+                viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.NOTES)
+            }
+        }
         items(lessons) { lesson ->
             val subtitle = listOfNotNull(lesson.startTime.takeIf(String::isNotBlank),
                 lesson.roomLabel().takeIf(String::isNotBlank),
@@ -285,7 +303,11 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
                 else "Задания на эту дату ещё не загружены")
         }
         items(assignments) { item ->
-            val description = if (item.isDone) "Выполнено · ${item.description}" else item.description
+            val description = listOfNotNull(
+                if (item.isDone) "Выполнено" else null,
+                if (homeworkDeadline(item) == date) "Срок сдачи" else "К уроку",
+                item.description
+            ).joinToString(" · ")
             DiaryResultCard(item.subject, description) { viewModel.openHomeworkDetails(item) }
         }
     }

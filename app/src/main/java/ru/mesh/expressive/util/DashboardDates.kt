@@ -20,3 +20,8 @@ internal fun dashboardDates(today: LocalDate): DashboardDates {
     }
     return DashboardDates(tomorrow, next)
 }
+
+/** Only infer a later school day from an actual, non-cancelled lesson. */
+internal fun nextKnownDay(today: LocalDate, teachingDays: Collection<String>): LocalDate =
+    teachingDays.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+        .filter { it > today }.minOrNull() ?: today.plusDays(1)

@@ -30,3 +30,8 @@ internal fun diarySearchMatches(query: String, fields: String): Boolean {
         candidates.any { it.contains(word) || (prefix != word && it.startsWith(prefix)) }
     }
 }
+
+internal fun nextLessonDate(today: LocalDate, week: Map<String,List<ru.mesh.expressive.data.model.LessonScheduleItem>>) =
+    nextKnownDay(today, week.filterValues { lessons -> lessons.any { !it.isCanceled && !it.isExtraActivity } }.keys)
+
+internal fun HomeworkItem.forDay(day: LocalDate) = homeworkDueDay(this) == day || homeworkDeadline(this) == day

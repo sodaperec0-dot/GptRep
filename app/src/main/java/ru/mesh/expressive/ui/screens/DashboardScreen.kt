@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.util.forDay
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -156,7 +157,9 @@ fun DashboardScreen(
         }
     }
 
+    val week by viewModel.weekSchedule.collectAsState()
     DashboardContent(
+        week = week,
         profile = profile,
         scheduleToday = filteredToday,
         scheduleTomorrow = filteredTomorrow,
@@ -210,6 +213,7 @@ fun DashboardContent(
     gradePeriod: String = "Текущий период",
     onSelectGradePeriod: (() -> Unit)? = null,
     recentMarks: List<Pair<String, MarkItem>> = emptyList(),
+    week: Map<String,List<LessonScheduleItem>> = emptyMap(),
     openRecent: (MarkItem) -> Unit = {},
     vacationsCard: @Composable (Int) -> Unit = {}
 ) {
@@ -262,27 +266,9 @@ fun DashboardContent(
     LaunchedEffect(dayBreak?.id) {
         if (dayBreak != null) feedState.scrollToItem(0)
     }
-    val dates = remember(today) { ru.mesh.expressive.util.dashboardDates(today) }
-    val formatter = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")) }
-    val targetIso = dates.nextSchoolDay.toString()
-    val targetReadable = dates.nextSchoolDay.format(formatter)
-    val tomorrowIso = dates.tomorrow.toString()
-    val tomorrowFormatted = dates.tomorrow.format(formatter)
-    val dayTitle = if (dates.includesWeekend) "на ближайшие дни" else "на завтра"
-
-    val tomorrowHw = remember(homeworkList, targetIso, tomorrowIso, targetReadable, tomorrowFormatted) {
-        homeworkList.filter { hw ->
-            !hw.isDone && (
-                // 1. Задано к уроку на целевой день (на завтра / понедельник)
-                (hw.rawTargetDate.isNotBlank() && (hw.rawTargetDate == targetIso || hw.rawTargetDate == tomorrowIso)) ||
-                hw.targetDate == "Завтра" || hw.targetDate.equals(targetReadable, ignoreCase = true) ||
-                // 2. Либо дедлайн сдачи истекает на целевой день
-                (hw.rawDueDate.isNotBlank() && (hw.rawDueDate == targetIso || hw.rawDueDate == tomorrowIso)) ||
-                hw.dueDate == "Завтра" || hw.dueDate.equals(targetReadable, ignoreCase = true) ||
-                hw.dueDate.equals(tomorrowFormatted, ignoreCase = true)
-            )
-        }
-    }
+    val next = ru.mesh.expressive.util.nextLessonDate(today, week)
+    val dayTitle = "к " + next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+    val tomorrowHw = homeworkList.filter { !it.isDone && it.forDay(next) }
 
     val hasTomorrowHw = tomorrowHw.isNotEmpty()
     val sectionTitle = if (hasTomorrowHw) "Задания $dayTitle" else "Ближайшие задания"

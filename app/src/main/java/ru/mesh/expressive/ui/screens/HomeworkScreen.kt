@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import ru.mesh.expressive.util.forDay
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.horizontalScroll
@@ -50,7 +51,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     val defaultFilter = ru.mesh.expressive.ui.theme.UiOption.HOMEWORK_START
     val initialFilter = defaultFilter.choices[ru.mesh.expressive.ui.theme.LocalUiCustomization.current[defaultFilter]]
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
-    val filters = listOf("Сегодня", "На завтра", "Неделя", "Все", "Просроченные", "Невыполненные", "Выполненные", "с ЦДЗ")
+    val filters = listOf("Невыполненные", "На завтра", "Все", "Выполненные", "Сегодня", "Неделя", "Просроченные", "По сроку", "с ЦДЗ")
     var query by rememberSaveable { mutableStateOf("") }
     var subject by rememberSaveable { mutableStateOf("") }
     var showSubjects by rememberSaveable { mutableStateOf(false) }
@@ -61,21 +62,19 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
             kotlinx.coroutines.delay(30_000)
         }
     }
-    val dates = remember(today) { ru.mesh.expressive.util.dashboardDates(today) }
-    val dateFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru")) }
-    val tomorrowDateFormatted = dates.tomorrow.format(dateFormat)
-    val nextSchoolDateInfo = Triple(dates.nextSchoolDay.toString(), dates.nextSchoolDay.format(dateFormat), dates.tomorrow.toString())
-
+    val week by viewModel.weekSchedule.collectAsState()
+    val nextDay = ru.mesh.expressive.util.nextLessonDate(today, week)
+    var more by rememberSaveable { mutableStateOf(false) }
     val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
 
-    val filteredList = remember(homeworkList, filter, tomorrowDateFormatted, nextSchoolDateInfo, hideCompletedHomework, today, query, subject) {
+    val filteredList = remember(homeworkList, filter, nextDay, hideCompletedHomework, today, query, subject) {
         val baseList = homeworkList.filter {
             (!hideCompletedHomework || !it.isDone || filter == "Выполненные") &&
                 (subject.isEmpty() || it.subject == subject) &&
                 (query.isBlank() || it.description.contains(query.trim(), true) || it.subject.contains(query.trim(), true))
         }
         val selected = when (filter) {
-            "Сегодня" -> baseList.filter { ru.mesh.expressive.util.homeworkDueDay(it) == today }
+            "Сегодня" -> baseList.filter { it.forDay(today) }
             "Неделя" -> baseList.filter {
                 val date = ru.mesh.expressive.util.homeworkDueDay(it)
                 date != null && date >= today && date < today.plusDays(7)
@@ -84,23 +83,12 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                 !it.isDone && (filter == "По сроку" || ru.mesh.expressive.util.homeworkDeadline(it)?.isBefore(today) == true)
             }
             "Выполненные" -> baseList.filter { it.isDone }
-            "На завтра" -> {
-                val (targetIso, targetReadable, tomorrowIso) = nextSchoolDateInfo
-                baseList.filter {
-                    // 1. Задано к уроку на целевой день (на завтра / понедельник)
-                    (it.rawTargetDate.isNotBlank() && (it.rawTargetDate == targetIso || it.rawTargetDate == tomorrowIso)) ||
-                    it.targetDate == "Завтра" || it.targetDate.equals(targetReadable, ignoreCase = true) ||
-                    // 2. Либо дедлайн сдачи истекает на целевой день
-                    (it.rawDueDate.isNotBlank() && (it.rawDueDate == targetIso || it.rawDueDate == tomorrowIso)) ||
-                    it.dueDate == "Завтра" || it.dueDate.equals(targetReadable, ignoreCase = true) ||
-                    it.dueDate.equals(tomorrowDateFormatted, ignoreCase = true)
-                }
-            }
+            "На завтра" -> baseList.filter { it.forDay(nextDay) }
             "Невыполненные" -> baseList.filterNot { it.isDone }
             "с ЦДЗ" -> baseList.filter { it.hasDigitalTest }
             else -> baseList
         }
-        selected.sortedWith(compareBy({ ru.mesh.expressive.util.homeworkDueDay(it) }, { it.subject }))
+        selected.sortedWith(compareBy({ if (filter == "По сроку") ru.mesh.expressive.util.homeworkDeadline(it) else ru.mesh.expressive.util.homeworkDueDay(it) }, { it.subject }))
     }
 
     val totalCount = homeworkList.size
@@ -140,10 +128,11 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         filters.take(4).forEach { option ->
-                            FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
+                            FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(if (option == "На завтра") "К " + nextDay.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) else if (option == "Невыполненные") "Активные" else option) })
                         }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({ more = !more }) { Text(if (more) "Свернуть" else "Все фильтры · $filter") }
+                    if (more) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         filters.drop(4).forEach { option ->
                             FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
                         }
@@ -156,7 +145,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                 item {
                     val emptySubtitle = when (filter) {
                         "На завтра" -> "На ближайший учебный день заданий не найдено"
-                        "Невыполненные" -> "Все домашние задания выполнены!"
+                        "Невыполненные" -> "Нет активных заданий по выбранным фильтрам"
                         "с ЦДЗ" -> "Заданий с ЦДЗ не найдено"
                         else -> "Домашние задания отсутствуют"
                     }
