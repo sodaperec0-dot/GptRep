@@ -118,4 +118,17 @@ class SessionIsolationTest {
             session.selectedRegionId = 77
         }
     }
+
+    @Test fun scheduleSnapshotAndCoverageAreConsistentAcrossRestart() {
+        val today = java.time.LocalDate.parse("2026-12-18")
+        val tomorrow = today.plusDays(1).toString()
+        val days = mapOf(today.toString() to emptyList(), tomorrow to listOf(LessonScheduleItem(id = "12", date = tomorrow)))
+        session.saveSchedule(days, setOf(today.toString()), today)
+        val reopened = SessionManager(prefs)
+        assertEquals(days, reopened.cachedWeekSchedule)
+        assertTrue(reopened.cachedScheduleToday!!.isEmpty())
+        assertEquals("12", reopened.cachedScheduleTomorrow!!.single().id)
+        assertNotNull(reopened.diaryCoverage("schedule", today.toString()))
+        assertNull(reopened.diaryCoverage("schedule", tomorrow))
+    }
 }

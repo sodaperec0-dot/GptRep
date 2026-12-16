@@ -611,8 +611,20 @@ class MeshRepository(val sessionManager: SessionManager) {
     private val _studentProfile = MutableStateFlow(StudentProfile())
     val studentProfile: StateFlow<StudentProfile> = _studentProfile.asStateFlow()
 
-    private val _weekSchedule = MutableStateFlow<Map<String, List<LessonScheduleItem>>>(emptyMap())
-    val weekSchedule: StateFlow<Map<String, List<LessonScheduleItem>>> = _weekSchedule.asStateFlow()
+    private val scheduleLedger = ScheduleLedger()
+    val weekSchedule = scheduleLedger.days
+
+    private fun publishSchedule(
+        read: Long, covered: Set<String>, events: Map<String, List<LessonScheduleItem>>
+    ): Boolean {
+        val accepted = scheduleLedger.merge(read, covered, events) { updated, received ->
+            val today = java.time.LocalDate.now()
+            sessionManager.saveSchedule(updated, received, today)
+            _scheduleToday.value = updated[today.toString()].orEmpty()
+            _scheduleTomorrow.value = updated[today.plusDays(1).toString()].orEmpty()
+        }
+        return accepted.isNotEmpty()
+    }
 
     private val _scheduleToday = MutableStateFlow<List<LessonScheduleItem>>(emptyList())
     val scheduleToday: StateFlow<List<LessonScheduleItem>> = _scheduleToday.asStateFlow()
@@ -761,26 +773,19 @@ class MeshRepository(val sessionManager: SessionManager) {
 
     fun loadCachedData() {
         sessionManager.cachedProfile?.let { _studentProfile.value = it }
-        sessionManager.cachedWeekSchedule?.let { cachedWeek ->
-            val normalizedWeek = cachedWeek.mapValues { (_, lessons) ->
-                lessons.map { l ->
-                    val (nFiles, nTests) = partitionTestAndFileMaterials(l.fileMaterials, l.testMaterials)
-                    l.copy(fileMaterials = nFiles, testMaterials = nTests)
+        if (weekSchedule.value.isEmpty()) {
+            val legacy = (sessionManager.cachedScheduleToday.orEmpty() + sessionManager.cachedScheduleTomorrow.orEmpty())
+                .filter { it.date.isNotBlank() }.distinct().groupBy { it.date.substringBefore('T') }
+            val normalized = (legacy + sessionManager.cachedWeekSchedule.orEmpty()).mapValues { (date, lessons) ->
+                lessons.filter { it.date.substringBefore('T') == date }.map { lesson ->
+                    val (files, tests) = partitionTestAndFileMaterials(lesson.fileMaterials, lesson.testMaterials)
+                    lesson.copy(fileMaterials = files, testMaterials = tests)
                 }
             }
-            _weekSchedule.value = normalizedWeek
-        }
-        sessionManager.cachedScheduleToday?.let { today ->
-            _scheduleToday.value = today.map { l ->
-                val (nFiles, nTests) = partitionTestAndFileMaterials(l.fileMaterials, l.testMaterials)
-                l.copy(fileMaterials = nFiles, testMaterials = nTests)
-            }
-        }
-        sessionManager.cachedScheduleTomorrow?.let { tomorrow ->
-            _scheduleTomorrow.value = tomorrow.map { l ->
-                val (nFiles, nTests) = partitionTestAndFileMaterials(l.fileMaterials, l.testMaterials)
-                l.copy(fileMaterials = nFiles, testMaterials = nTests)
-            }
+            val today = java.time.LocalDate.now()
+            scheduleLedger.reset(normalized)
+            _scheduleToday.value = normalized[today.toString()].orEmpty()
+            _scheduleTomorrow.value = normalized[today.plusDays(1).toString()].orEmpty()
         }
         sessionManager.cachedHomeworkList?.let { cachedHw ->
             if (homeworkList.value.isEmpty()) homework.reset(cachedHw.map { hw ->
@@ -855,7 +860,7 @@ class MeshRepository(val sessionManager: SessionManager) {
     private fun clearToEmpty() {
         launchUrlCache.clear()
         _studentProfile.value = StudentProfile()
-        _weekSchedule.value = emptyMap()
+        scheduleLedger.reset(emptyMap())
         _scheduleToday.value = emptyList()
         _scheduleTomorrow.value = emptyList()
         homework.reset()
@@ -955,22 +960,16 @@ class MeshRepository(val sessionManager: SessionManager) {
 
         val bearerToken = "Bearer $cleanToken"
 
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        val todayDate = Date()
-        val todayStr = sdf.format(todayDate)
-        val yesterdayStr = sdf.format(Date(System.currentTimeMillis() - 86400000L))
-        val tomorrowStr = sdf.format(Date(System.currentTimeMillis() + 86400000L))
-        val weekAgoStr = sdf.format(Date(System.currentTimeMillis() - 7L * 86400000L))
-        val twoWeeksAheadStr = sdf.format(Date(System.currentTimeMillis() + 14L * 86400000L))
-
-        val cal = java.util.Calendar.getInstance()
-        val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
-        val daysSinceMonday = if (dow == java.util.Calendar.SUNDAY) 6 else dow - java.util.Calendar.MONDAY
-        cal.add(java.util.Calendar.DAY_OF_MONTH, -daysSinceMonday)
-        val mondayStr = sdf.format(cal.time)
-        val calEnd = cal.clone() as java.util.Calendar
-        calEnd.add(java.util.Calendar.DAY_OF_MONTH, 20) // Загрузка на 3 недели (текущая + 2 недели вперед)
-        val twoWeeksSundayStr = sdf.format(calEnd.time)
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+        val todayDate = java.time.LocalDate.now()
+        val todayStr = todayDate.toString()
+        val yesterdayStr = todayDate.minusDays(1).toString()
+        val tomorrowStr = todayDate.plusDays(1).toString()
+        val weekAgoStr = todayDate.minusDays(7).toString()
+        val twoWeeksAheadStr = todayDate.plusDays(14).toString()
+        val monday = todayDate.with(java.time.DayOfWeek.MONDAY)
+        val mondayStr = monday.toString()
+        val twoWeeksSundayStr = monday.plusDays(20).toString()
 
         var dynamicProfileId = sessionManager.profileId.toLongOrNull() ?: 0L
         var dynamicStudentId = sessionManager.studentId
@@ -1292,6 +1291,8 @@ class MeshRepository(val sessionManager: SessionManager) {
         // 2. Расписание уроков на неделю (EventCalendar API)
         try {
             if (activeGuid.isNotBlank()) {
+                val scheduleRead = scheduleLedger.startRead()
+                val requested = scheduleDates(mondayStr, twoWeeksSundayStr)
                 val evResp = MeshNetworkClient.eventCalendarApi.getEvents(
                     token = currentRawAndBearer().second,
                     profileId = dynamicProfileId,
@@ -1299,13 +1300,13 @@ class MeshRepository(val sessionManager: SessionManager) {
                     beginDate = mondayStr,
                     endDate = twoWeeksSundayStr
                 )
-                if (evResp.isSuccessful && evResp.body()?.response != null) {
+                if (evResp.isSuccessful && evResp.code() != 202 && evResp.body()?.response != null) {
                     val eventsList = evResp.body()!!.response.orEmpty()
                     val eventMap = mutableMapOf<String, MutableList<LessonScheduleItem>>()
 
                     eventsList.sortedBy { it.startAt }.forEach { ev ->
                         val startIso = ev.startAt ?: ""
-                        val dateKey = if (startIso.length >= 10) startIso.substring(0, 10) else todayStr
+                        val dateKey = startIso.take(10).takeIf { it in requested } ?: return@forEach
                         val startTime = if (startIso.length >= 16) startIso.substring(11, 16) else ""
                         val finishIso = ev.finishAt ?: ""
                         val endTime = if (finishIso.length >= 16) finishIso.substring(11, 16) else ""
@@ -1394,23 +1395,8 @@ class MeshRepository(val sessionManager: SessionManager) {
                         }
                     }
 
-                    run {
-                        val merged = _weekSchedule.value.toMutableMap()
-                        var date = java.time.LocalDate.parse(mondayStr)
-                        val end = java.time.LocalDate.parse(twoWeeksSundayStr)
-                        while (!date.isAfter(end)) {
-                            val key = date.toString()
-                            merged[key] = eventMap[key].orEmpty()
-                            date = date.plusDays(1)
-                        }
-                        sessionManager.recordDiaryCoverage("schedule", mondayStr, twoWeeksSundayStr)
-                        sessionManager.cachedWeekSchedule = merged
-                        _weekSchedule.value = merged
-                        _scheduleToday.value = merged[todayStr].orEmpty()
-                        _scheduleTomorrow.value = merged[tomorrowStr].orEmpty()
-                        sessionManager.cachedScheduleToday = _scheduleToday.value
-                        sessionManager.cachedScheduleTomorrow = _scheduleTomorrow.value
-                    }
+                    val covered = if (eventsList.all { validCalendarDate(it.startAt) }) requested else eventMap.keys
+                    publishSchedule(scheduleRead, covered, eventMap)
                 }
             }
         } catch (_: Exception) {}
@@ -2453,11 +2439,11 @@ class MeshRepository(val sessionManager: SessionManager) {
                 attendanceStatus = if (index == 0) AttendanceType.ABSENT_UNEXCUSED else AttendanceType.ABSENT_ILLNESS
             )
         }
-        _weekSchedule.value = mapOf(
+        scheduleLedger.reset(mapOf(
             previousDay to previousLessons,
             today.toString() to lessonsToday,
             tomorrow.toString() to lessonsTomorrow
-        )
+        ))
         _scheduleToday.value = lessonsToday
         _scheduleTomorrow.value = lessonsTomorrow
         homework.reset(DemoMockDataProvider.homeworkList.map { item ->
@@ -3438,7 +3424,7 @@ class MeshRepository(val sessionManager: SessionManager) {
 
     suspend fun fetchLessonDetails(lessonId: Long, lessonType: String? = null): LessonScheduleItem? = withContext(Dispatchers.IO) {
         val idStr = lessonId.toString()
-        val cachedLesson = _weekSchedule.value.values.flatten().firstOrNull { it.id == idStr }
+        val cachedLesson = weekSchedule.value.values.flatten().firstOrNull { it.id == idStr }
             ?: _scheduleToday.value.firstOrNull { it.id == idStr }
             ?: _scheduleTomorrow.value.firstOrNull { it.id == idStr }
         if (RegionRegistry.currentRegion.isGosuslugiProvider) {
@@ -4261,10 +4247,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             }.getOrNull()
 
             val today = java.time.LocalDate.now()
-            val tomorrow = today.plusDays(1)
             val isoFmt = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE
-            val todayStr = today.format(isoFmt)
-            val tomorrowStr = tomorrow.format(isoFmt)
 
             val academicYearStart = java.time.LocalDate.of(
                 if (today.monthValue >= 9) today.year else today.year - 1,
@@ -4290,6 +4273,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             val eventsObjType = if (isCollege) "student_events_college" else "student_events"
 
             val homeworkRead = homework.startRead()
+            val scheduleRead = scheduleLedger.startRead()
             val coreRequests = buildList {
                 add(ru.mesh.expressive.data.remote.EpguDatamartRequest(classesObjType, studentId, yearIntervalId))
                 if (!isCollege) {
@@ -4367,13 +4351,15 @@ class MeshRepository(val sessionManager: SessionManager) {
                 }
             }
 
+            dmList.removeAll { !it.belongsTo(studentId) }
             if (dmList.isEmpty()) {
                 _epguSyncError.value = "Витрина данных ЕПГУ вернула пустой ответ"
                 return@withContext
             }
 
             val hasClasses = dmList.any { it.objType == classesObjType }
-            val hasLessons = dmList.any { it.objType == lessonsObjType }
+            val requested = scheduleDates(rangeStart.toString(), rangeEnd.toString())
+            val lessonDays = coveredDatamartDays(dmList, studentId, lessonsObjType, requested)
             val hasMarks = dmList.any { it.objType == marksObjType }
             val hasHomeworks = dmList.any { it.objType == hwObjType }
 
@@ -4434,29 +4420,16 @@ class MeshRepository(val sessionManager: SessionManager) {
                 sessionManager.cachedProfile = profileObj
             }
 
-            if (hasLessons || lessons.isNotEmpty()) {
-                val mappedLessons = GosuslugiMapper.mapLessons(lessons, marks, homeworks)
-                val weekMap = mappedLessons.groupBy { it.date }.toMutableMap()
-                var cursor = rangeStart
-                while (!cursor.isAfter(rangeEnd)) {
-                    val dStr = cursor.format(isoFmt)
-                    if (!weekMap.containsKey(dStr)) {
-                        weekMap[dStr] = emptyList()
-                    }
-                    cursor = cursor.plusDays(1)
+            if (lessonDays.isNotEmpty() || lessons.isNotEmpty()) {
+                val mapped = GosuslugiMapper.mapLessons(lessons, marks, homeworks)
+                val byDay = mapped.groupBy { it.date }.filterKeys { it in requested }
+                val proven = if (mapped.all { validCalendarDate(it.date) }) lessonDays else emptySet()
+                publishSchedule(scheduleRead, proven + byDay.keys, byDay)
+                if (proven == requested) {
+                    val attendanceSummary = GosuslugiMapper.mapAttendance(lessons)
+                    _attendance.value = attendanceSummary
+                    sessionManager.cachedAttendance = attendanceSummary
                 }
-                sessionManager.recordDiaryCoverage("schedule", rangeStart.format(isoFmt), rangeEnd.format(isoFmt))
-                sessionManager.cachedWeekSchedule = weekMap
-                _weekSchedule.value = weekMap
-
-                _scheduleToday.value = weekMap[todayStr].orEmpty()
-                _scheduleTomorrow.value = weekMap[tomorrowStr].orEmpty()
-                sessionManager.cachedScheduleToday = _scheduleToday.value
-                sessionManager.cachedScheduleTomorrow = _scheduleTomorrow.value
-
-                val attendanceSummary = GosuslugiMapper.mapAttendance(lessons)
-                _attendance.value = attendanceSummary
-                sessionManager.cachedAttendance = attendanceSummary
             }
 
             if (hasHomeworks || homeworks.isNotEmpty()) {
@@ -4577,8 +4550,11 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     suspend fun loadScheduleForDateRange(beginDate: String, endDate: String): Boolean = withContext(Dispatchers.IO) {
+        val requested = scheduleDates(beginDate, endDate)
+        if (requested.isEmpty() || !sessionManager.isLoggedIn) return@withContext false
+        val scheduleRead = scheduleLedger.startRead()
         if (ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isGosuslugiProvider) {
-            return@withContext loadGosuslugiScheduleForDateRange(beginDate, endDate)
+            return@withContext loadGosuslugiScheduleForDateRange(beginDate, endDate, scheduleRead, requested)
         }
         try {
             val rawToken = sessionManager.authToken ?: return@withContext false
@@ -4594,13 +4570,13 @@ class MeshRepository(val sessionManager: SessionManager) {
                 beginDate = beginDate,
                 endDate = endDate
             )
-            if (evResp.isSuccessful && evResp.body()?.response != null) {
+            if (evResp.isSuccessful && evResp.code() != 202 && evResp.body()?.response != null) {
                 val eventsList = evResp.body()!!.response.orEmpty()
                 val eventMap = mutableMapOf<String, MutableList<LessonScheduleItem>>()
 
                 eventsList.sortedBy { it.startAt }.forEach { ev ->
                     val startIso = ev.startAt ?: ""
-                    val dateKey = if (startIso.length >= 10) startIso.substring(0, 10) else beginDate
+                    val dateKey = startIso.take(10).takeIf { it in requested } ?: return@forEach
                     val startTime = if (startIso.length >= 16) startIso.substring(11, 16) else ""
                     val finishIso = ev.finishAt ?: ""
                     val endTime = if (finishIso.length >= 16) finishIso.substring(11, 16) else ""
@@ -4666,34 +4642,16 @@ class MeshRepository(val sessionManager: SessionManager) {
                     currentDayLessons.add(lessonItem)
                 }
 
-                val updated = _weekSchedule.value.toMutableMap()
-                try {
-                    val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                    val curD = sdfDate.parse(beginDate)
-                    val endD = sdfDate.parse(endDate)
-                    if (curD != null && endD != null) {
-                        val walkCal = java.util.Calendar.getInstance().apply { time = curD }
-                        while (!walkCal.time.after(endD)) {
-                            val dStr = sdfDate.format(walkCal.time)
-                            if (!eventMap.containsKey(dStr)) {
-                                updated[dStr] = emptyList()
-                            }
-                            walkCal.add(java.util.Calendar.DAY_OF_MONTH, 1)
-                        }
-                    }
-                } catch (_: Exception) {}
-
-                updated.putAll(eventMap)
-                sessionManager.recordDiaryCoverage("schedule", beginDate, endDate)
-                sessionManager.cachedWeekSchedule = updated
-                _weekSchedule.value = updated
-                return@withContext true
+                val covered = if (eventsList.all { validCalendarDate(it.startAt) }) requested else eventMap.keys
+                return@withContext publishSchedule(scheduleRead, covered, eventMap)
             }
         } catch (_: Exception) {}
         false
     }
 
-    private suspend fun loadGosuslugiScheduleForDateRange(beginDate: String, endDate: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun loadGosuslugiScheduleForDateRange(
+        beginDate: String, endDate: String, scheduleRead: Long, requested: Set<String>
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             val studentId = sessionManager.epguStudentId?.takeIf { it.isNotBlank() }
                 ?: _studentProfile.value.id.takeIf { it.isNotBlank() }
@@ -4737,6 +4695,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                     dmList.addAll(dmResp.body().orEmpty())
                 }
             }
+            dmList.removeAll { !it.belongsTo(studentId) }
             if (dmList.isEmpty()) return@withContext false
             val lessons = if (isCollege) {
                 GosuslugiMapper.convertCollegeLessons(
@@ -4761,23 +4720,10 @@ class MeshRepository(val sessionManager: SessionManager) {
             }
 
             val mapped = GosuslugiMapper.mapLessons(lessons, marks, homeworks)
-            val eventMap = mapped.groupBy { it.date }
-
-            val updated = _weekSchedule.value.toMutableMap()
-            val isoFmt = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE
-            var cursor = startLocal
-            while (!cursor.isAfter(endLocal)) {
-                val dStr = cursor.format(isoFmt)
-                if (!eventMap.containsKey(dStr)) {
-                    updated[dStr] = emptyList()
-                }
-                cursor = cursor.plusDays(1)
-            }
-            updated.putAll(eventMap)
-            sessionManager.recordDiaryCoverage("schedule", beginDate, endDate)
-            sessionManager.cachedWeekSchedule = updated
-            _weekSchedule.value = updated
-            return@withContext true
+            val eventMap = mapped.groupBy { it.date }.filterKeys { it in requested }
+            val covered = if (mapped.all { validCalendarDate(it.date) })
+                coveredDatamartDays(dmList, studentId, lessonsObjType, requested) else emptySet()
+            return@withContext publishSchedule(scheduleRead, covered + eventMap.keys, eventMap)
         } catch (_: Exception) {
             false
         }
@@ -4956,7 +4902,7 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     private fun findLessonInSchedule(date: String, scheduleItemId: Long?, subjectName: String?, bellId: Long?): LessonScheduleItem? {
-        val dayLessons = _weekSchedule.value[date].orEmpty()
+        val dayLessons = weekSchedule.value[date].orEmpty()
         if (dayLessons.isEmpty()) return null
         if (scheduleItemId != null && scheduleItemId > 0) {
             val byId = dayLessons.find { it.id == scheduleItemId.toString() || it.id.endsWith("_$scheduleItemId") }

@@ -548,6 +548,24 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         }
         set(value) = saveJson("cached_schedule_tomorrow", value)
 
+    internal fun saveSchedule(
+        schedule: Map<String, List<LessonScheduleItem>>,
+        received: Set<String>,
+        today: java.time.LocalDate
+    ) = synchronized(familyIdentityLock) {
+        if (!isLoggedIn) return@synchronized
+        val now = System.currentTimeMillis()
+        val coverage = getJson<Map<String, Long>>("diary_coverage_schedule").orEmpty()
+            .filterKeys { it in schedule } + received.associateWith { now }
+        prefs.edit()
+            .putString("cached_week_schedule", gson.toJson(schedule))
+            .putString("cached_schedule_today", gson.toJson(schedule[today.toString()].orEmpty()))
+            .putString("cached_schedule_tomorrow", gson.toJson(schedule[today.plusDays(1).toString()].orEmpty()))
+            .putString("diary_coverage_schedule", gson.toJson(coverage))
+            .putLong("diary_schedule_saved_at", now)
+            .apply()
+    }
+
     @Synchronized
     internal fun recordDiaryCoverage(kind: String, begin: String, end: String) {
         val first = runCatching { java.time.LocalDate.parse(begin) }.getOrNull() ?: return
