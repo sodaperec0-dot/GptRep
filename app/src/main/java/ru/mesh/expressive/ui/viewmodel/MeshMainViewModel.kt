@@ -1125,6 +1125,14 @@ class MeshMainViewModel(
     }
 
     fun logout() {
+        closeLessonDetails()
+        closeMarkDetails()
+        closeHomeworkDetails()
+        closeTestExecution()
+        closeMarkCalculator()
+        noteTarget.value = null
+        settingTarget.value = null
+        tabHistory.clear()
         try {
             android.webkit.CookieManager.getInstance().removeAllCookies(null)
             android.webkit.CookieManager.getInstance().flush()
@@ -1375,6 +1383,9 @@ class MeshMainViewModel(
             )
         } else homework
 
+        val owner = sessionManager.vipHistoryScope
+        val request = ++homeworkRequest
+        fun stillOpen() = request == homeworkRequest && owner == sessionManager.vipHistoryScope && !switchingChild.value
         _selectedHomeworkForDetails.value = normalizedHomework
         val directLessonId = normalizedHomework.lessonId?.takeIf { it > 0L }
         val initialLessonId = directLessonId ?: findLessonIdInSchedule(normalizedHomework)
@@ -1407,6 +1418,7 @@ class MeshMainViewModel(
                         }
                     }
 
+                    if (!stillOpen()) return@launch
                     var resolvedFiles = if (forceRefresh || hasMisclassifiedTestInFiles) emptyList() else normalizedHomework.teacherFiles
                     var resolvedTests = if (forceRefresh || hasUnenrichedTestUrl) emptyList() else normalizedHomework.testMaterials
                     var fetchedFromServer = false
@@ -1420,6 +1432,7 @@ class MeshMainViewModel(
                         }
                     }
 
+                    if (!stillOpen()) return@launch
                     if (!normalizedHomework.materialRefs.isNullOrEmpty() &&
                         (resolvedTests.isEmpty() || forceRefresh || hasMisclassifiedTestInFiles || hasUnenrichedTestUrl)
                     ) {
@@ -1442,6 +1455,7 @@ class MeshMainViewModel(
 
                     if (fetchedFromServer || finalFiles.isNotEmpty() || finalTests.isNotEmpty() || hasMisclassifiedTestInFiles) {
                         val firstTestUrl = finalTests.firstOrNull { !it.url.isNullOrBlank() }?.url
+                        if (!stillOpen()) return@launch
                         repository.updateHomeworkWithMaterials(
                             homeworkId = normalizedHomework.id,
                             lessonId = lessonId,
@@ -1467,7 +1481,7 @@ class MeshMainViewModel(
                     }
                 } catch (_: Exception) {
                 } finally {
-                    _isLoadingHomeworkMaterials.value = false
+                    if (stillOpen()) _isLoadingHomeworkMaterials.value = false
                 }
             }
         } else {
@@ -1475,7 +1489,10 @@ class MeshMainViewModel(
         }
     }
 
+    private var homeworkRequest = 0L
+
     fun closeHomeworkDetails() {
+        homeworkRequest++
         _isLoadingHomeworkMaterials.value = false
         _selectedHomeworkForDetails.value = null
     }

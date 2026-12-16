@@ -184,7 +184,14 @@ fun SettingsScreen(
     var settingsQuery by rememberSaveable { mutableStateOf("") }
     val requested by viewModel.settingTarget.collectAsState()
     LaunchedEffect(requested) {
-        requested?.let { settingsQuery = it; viewModel.settingTarget.value = null }
+        requested?.let {
+            when (it) {
+                "Безопасность" -> if (vipProfile != null) showRecovery = true
+                "Подписки" -> showVip = true
+                else -> settingsQuery = it
+            }
+            viewModel.settingTarget.value = null
+        }
     }
     val query = settingsQuery.trim()
     val switches = studySettings(viewModel).filter { (it.title + " " + it.words).contains(query,true) }

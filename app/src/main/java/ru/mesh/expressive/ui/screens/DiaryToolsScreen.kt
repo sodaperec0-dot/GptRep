@@ -90,7 +90,7 @@ internal fun DiarySearch(viewModel: MeshMainViewModel) {
     val profile by viewModel.studentProfile.collectAsState()
     val notes = remember(revision, profile.id) { viewModel.sessionManager.studyNotes }
 
-    val index = remember(schedule, today, tomorrow, subjects, homework, context, notes) {
+    val index = remember(profile.id, schedule, today, tomorrow, subjects, homework, context, notes) {
         buildList {
             val nav = listOf(
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.DASHBOARD, "Главная", "Карточки, виджеты, ближайший урок"),
@@ -125,7 +125,7 @@ internal fun DiarySearch(viewModel: MeshMainViewModel) {
                 add(DiaryHit(DiaryKind.SETTINGS,section.title,"","", "${section.detail} $extra",{viewModel.searchStudioSection.value = section}))
             }
             listOf("Безопасность" to "Восстановление ReMesh ID", "Подписки" to "PRO ULTRA AI").forEach { (title,words) ->
-                add(DiaryHit(DiaryKind.SETTINGS,title,"","",words,{viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.SETTINGS)}))
+                add(DiaryHit(DiaryKind.SETTINGS,title,"","",words,{viewModel.settingTarget.value = title; viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.SETTINGS)}))
             }
             notes.forEach { note ->
                 val day = note.target.lessonDate ?: note.remindAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() }.orEmpty()
@@ -250,6 +250,7 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
     val day = date.toString()
     val lessons = (schedule[day] ?: tomorrowLessons.filter { it.date.substringBefore('T') == day })
         .sortedBy { it.lessonNumber }
+    val steps = remember(revision, viewModel.sessionManager.vipHistoryScope, homework) { viewModel.sessionManager.homeworkSteps }
     val assignments = homework.filter { homeworkDueDay(it) == date || homeworkDeadline(it) == date }
     val session = viewModel.sessionManager
     val zone = ZoneId.systemDefault()
@@ -305,6 +306,7 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
         items(assignments) { item ->
             val description = listOfNotNull(
                 if (item.isDone) "Выполнено" else null,
+                steps[item.id]?.takeIf { it.isNotEmpty() }?.let { list -> "Шаги ${list.count { it.done }}/${list.size}" },
                 if (homeworkDeadline(item) == date) "Срок сдачи" else "К уроку",
                 item.description
             ).joinToString(" · ")

@@ -86,6 +86,7 @@ fun DashboardScreen(
     viewModel: MeshMainViewModel,
     onNavigate: (MainTab) -> Unit
 ) {
+    val completions by viewModel.completion.collectAsState()
     val children by viewModel.linkedChildren.collectAsState()
     var adaptive by remember { mutableStateOf(viewModel.sessionManager.adaptiveHome) }
     val layoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
@@ -164,6 +165,7 @@ fun DashboardScreen(
 
     val week by viewModel.weekSchedule.collectAsState()
     DashboardContent(
+        completions = completions,
         adaptive = adaptive,
         parent = children.isNotEmpty(),
         switchMode = { enabled ->
@@ -225,6 +227,7 @@ fun DashboardContent(
     onSelectGradePeriod: (() -> Unit)? = null,
     recentMarks: List<Pair<String, MarkItem>> = emptyList(),
     week: Map<String,List<LessonScheduleItem>> = emptyMap(),
+    completions: Map<String,String> = emptyMap(),
     adaptive: Boolean = false,
     parent: Boolean = false,
     switchMode: ((Boolean) -> Unit)? = null,
@@ -313,7 +316,7 @@ fun DashboardContent(
                     if (evening) palette.tertiaryContainer else palette.primaryContainer,
                     animationSpec = ru.mesh.expressive.ui.components.reMeshTween(480, motion), label = "daylight")
                 Column(Modifier.fillMaxWidth().clip(shape).auroraGlass(shape, enabled = glass)
-                    .reactiveGlass(glass).background(Brush.linearGradient(listOf(
+                    .reactiveGlass(glass && LocalUiCustomization.current[UiOption.REACTIVE_GLASS] != 1).background(Brush.linearGradient(listOf(
                         accent.copy(alpha = if (glass) .88f else 1f),
                         palette.surface.copy(alpha = if (glass) .93f else 1f))))
                     .padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -330,11 +333,19 @@ fun DashboardContent(
                         }
                         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         val lessons = actualToday.count { !it.isCanceled && !it.isExtraActivity }
-                        Text(listOfNotNull("Уроков в расписании · $lessons",endOfDay?.let { "до $it" },
+                        if (lessons == 0) Text("Нет видимых уроков · проверьте расписание") else Text(listOfNotNull("Уроков в расписании · $lessons",endOfDay?.let { "до $it" },
                             "Замен · " + actualToday.count { it.isReplacement && !it.isCanceled }).joinToString("   "))
                         if (parent) TextButton({ onNavigate(MainTab.ATTENDANCE) }) { Text("Посещаемость и проходы") }
                     }
                     TextButton({ onNavigate(MainTab.TOMORROW) }) { Text("Подготовка $dayTitle · осталось ${tomorrowHw.size}  ›") }
+                }
+            }
+            val notices = completions.filterValues { it != "Отметка синхронизирована" }
+            if (notices.isNotEmpty()) item(key = "completion") {
+                Column {
+                    homeworkList.filter { it.id in notices }.forEach { task ->
+                        TextButton({ onOpenHomeworkDetails(task) }) { Text(task.subject + " · " + notices[task.id]) }
+                    }
                 }
             }
             if (timerMode != null) {
@@ -527,7 +538,7 @@ fun DashboardContent(
             val currentSchedule = if (dashboardDay == DashboardDay.TODAY) scheduleToday else scheduleTomorrow
             if (currentSchedule.isEmpty()) {
                 item(key = "schedule_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
-                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Уроков нет", "На выбранный день нет занятий", ReMeshIcons.EventBusy)
+                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Нет видимых уроков", "Проверьте загрузку и фильтры в расписании", ReMeshIcons.EventBusy)
                  }}
             } else {
                 itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${dashboardDay.name}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->

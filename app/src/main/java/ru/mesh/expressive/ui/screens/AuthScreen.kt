@@ -102,7 +102,7 @@ fun AuthScreen(
                                 viewModel.resetOAuthState()
                                 screenState = AuthScreenState.WELCOME_LANDING
                             } else {
-                                onAuthSuccess()
+                                if (!viewModel.navigateBack()) (context as? android.app.Activity)?.finish()
                             }
                         }) {
                             Icon(ReMeshIcons.ArrowBack, contentDescription = "Назад")
@@ -160,7 +160,8 @@ fun AuthScreen(
                                 screenState = AuthScreenState.OAUTH_WAITING
                                 viewModel.startOAuthLogin(context, useEsia = false)
                             },
-                            onContinueDemoClick = onAuthSuccess
+                            onContinueDemoClick = onAuthSuccess,
+                        hasSession = viewModel.isLoggedIn
                         )
                     }
 
@@ -480,6 +481,7 @@ private fun WelcomeLandingView(
     onSelectRegionClick: () -> Unit,
     onLoginPrimaryClick: () -> Unit,
     onLoginKauthClick: () -> Unit,
+    hasSession: Boolean = false,
     onContinueDemoClick: () -> Unit
 ) {
     Column(
@@ -653,7 +655,7 @@ private fun WelcomeLandingView(
                 shape = PillShape
             ) {
                 Text(
-                    text = "Демо-режим",
+                    text = if (hasSession) "Вернуться в дневник" else "Демо-режим",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -253,6 +253,14 @@ fun MeshMainApp(
             viewModel.familySwitchError.value = ""
         }
     }
+    LaunchedEffect(switchingChild) {
+        if (switchingChild) {
+            socialOpen = false
+            assistantOpen = false
+            accountOpen = false
+            familyPicker = false
+        }
+    }
     if (switchingChild) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {

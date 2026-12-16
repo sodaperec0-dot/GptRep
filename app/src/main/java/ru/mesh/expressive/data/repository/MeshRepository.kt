@@ -828,6 +828,7 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     suspend fun saveAuthToken(token: String) {
+        _completion.value = emptyMap()
         _linkedChildren.value = emptyList()
         _verifiedOwnDiary.value = false
         verifiedParentId = 0L
