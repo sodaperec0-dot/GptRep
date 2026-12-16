@@ -254,7 +254,7 @@ private fun radialPlacement(index: Int, count: Int, layout: Int): Pair<Float, Fl
 }
 
 @Composable
-internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Modifier) {
+internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Modifier, showTimer: Boolean = true) {
     val schedule by viewModel.scheduleToday.collectAsState()
     val hideExtra by viewModel.hideExtraActivities.collectAsState()
     val offline by viewModel.isOffline.collectAsState()
@@ -273,7 +273,8 @@ internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Mod
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestSchedule by rememberUpdatedState(schedule)
-    LaunchedEffect(lifecycle, schedule.isEmpty(), hideExtra) {
+    LaunchedEffect(lifecycle, schedule.isEmpty(), hideExtra, showTimer) {
+        if (!showTimer) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val current = LocalDateTime.now()
@@ -287,7 +288,7 @@ internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Mod
     }
     val today = now.toLocalDate().toString()
     val timer = schoolCountdown(schedule.filter { (it.date.isBlank() || it.date.substringBefore('T') == today) && (!hideExtra || !it.isExtraActivity) },now.toLocalTime())
-    val mode = AuroraFluid.island(offline,refreshing,timer != null,activeMark != null)
+    val mode = AuroraFluid.island(offline,refreshing,showTimer && timer != null,activeMark != null)
     LaunchedEffect(mode) { expanded=false }
     if (mode == IslandMode.HIDDEN) return
     val title = when(mode) { IslandMode.OFFLINE -> "Офлайн"; IslandMode.SYNC -> "Обновление дневника"; IslandMode.MARK -> "Новая оценка"; IslandMode.TIMER -> if(timer?.duringLesson==true) timer.lesson.subject else "Перемена"; else -> "" }

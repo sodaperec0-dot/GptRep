@@ -423,6 +423,10 @@ class SessionManager(context: Context) {
         get() = ru.mesh.expressive.shared.AuroraGlass.opacity(prefs.getFloat("glass_opacity", ru.mesh.expressive.shared.AuroraGlass.defaultOpacity))
         set(value) = prefs.edit().putFloat("glass_opacity", ru.mesh.expressive.shared.AuroraGlass.opacity(value)).apply()
 
+    var adaptiveHome: Boolean
+        get() = prefs.getBoolean("adaptive_home", dashboardLayoutSpec.isBlank())
+        set(value) { prefs.edit().putBoolean("adaptive_home", value).apply() }
+
     var dashboardLayoutSpec: String
         get() = prefs.getString("dashboard_layout_v1", "") ?: ""
         set(value) = prefs.edit().putString("dashboard_layout_v1", value).apply()

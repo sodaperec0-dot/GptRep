@@ -1,6 +1,9 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.ui.components.auroraGlass
+import ru.mesh.expressive.ui.components.reactiveGlass
+import androidx.compose.ui.graphics.Brush
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -83,6 +86,8 @@ fun DashboardScreen(
     viewModel: MeshMainViewModel,
     onNavigate: (MainTab) -> Unit
 ) {
+    val children by viewModel.linkedChildren.collectAsState()
+    var adaptive by remember { mutableStateOf(viewModel.sessionManager.adaptiveHome) }
     val layoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
     val profile by viewModel.studentProfile.collectAsState()
     val scheduleToday by viewModel.scheduleToday.collectAsState()
@@ -159,6 +164,12 @@ fun DashboardScreen(
 
     val week by viewModel.weekSchedule.collectAsState()
     DashboardContent(
+        adaptive = adaptive,
+        parent = children.isNotEmpty(),
+        switchMode = { enabled ->
+            adaptive = enabled
+            viewModel.sessionManager.adaptiveHome = enabled
+        },
         week = week,
         profile = profile,
         scheduleToday = filteredToday,
@@ -214,11 +225,14 @@ fun DashboardContent(
     onSelectGradePeriod: (() -> Unit)? = null,
     recentMarks: List<Pair<String, MarkItem>> = emptyList(),
     week: Map<String,List<LessonScheduleItem>> = emptyMap(),
+    adaptive: Boolean = false,
+    parent: Boolean = false,
+    switchMode: ((Boolean) -> Unit)? = null,
     openRecent: (MarkItem) -> Unit = {},
     vacationsCard: @Composable (Int) -> Unit = {}
 ) {
     val focusMode = LocalUiCustomization.current[UiOption.FOCUS_MODE] == 1
-    val dashboardLayout = remember(layoutSpec) { ru.mesh.expressive.ui.layout.DashboardLayout.decode(layoutSpec) }
+    val dashboardLayout = remember(layoutSpec, adaptive) { ru.mesh.expressive.ui.layout.DashboardLayout.decode(if (adaptive) "" else layoutSpec) }
     var showLayoutEditor by remember { mutableStateOf(false) }
     if (showLayoutEditor && onLayoutChanged != null) {
         DashboardLayoutEditor(layoutSpec, onLayoutChanged) { showLayoutEditor = false }
@@ -263,13 +277,16 @@ fun DashboardContent(
         !it.isDone && (it.rawDueDate.startsWith(today.toString()) || it.dueDate.equals("Сегодня", true))
     }
     val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(dayBreak?.id) {
-        if (dayBreak != null) feedState.scrollToItem(0)
-    }
     val next = ru.mesh.expressive.util.nextLessonDate(today, week)
     val dayTitle = "к " + next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
     val tomorrowHw = homeworkList.filter { !it.isDone && it.forDay(next) }
 
+    val order = when {
+        !adaptive -> dashboardLayout.order
+        parent -> listOf("RECENT_MARKS", "HOMEWORK", "SERVICES", "SCHEDULE", "VACATIONS")
+        evening || endOfDay == null -> listOf("HOMEWORK","RECENT_MARKS","SCHEDULE","SUMMARY","SERVICES","VACATIONS")
+        else -> listOf("SCHEDULE","HOMEWORK","RECENT_MARKS","SUMMARY","SERVICES","VACATIONS")
+    }
     val hasTomorrowHw = tomorrowHw.isNotEmpty()
     val sectionTitle = if (hasTomorrowHw) "Задания $dayTitle" else "Ближайшие задания"
     val displayedHw = if (hasTomorrowHw) tomorrowHw.take(3) else homeworkList.filter { !it.isDone }.take(3)
@@ -287,6 +304,39 @@ fun DashboardContent(
             verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 2).dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + LocalFloatingDockClearance.current)
         ) {
+            if (switchMode != null) item(key = "mode") {
+                val palette = MaterialTheme.colorScheme
+                val shape = meshCardShape()
+                val motion = ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
+                val glass = LocalMeshGlass.current && motion
+                val accent by animateColorAsState(
+                    if (evening) palette.tertiaryContainer else palette.primaryContainer,
+                    animationSpec = ru.mesh.expressive.ui.components.reMeshTween(480, motion), label = "daylight")
+                Column(Modifier.fillMaxWidth().clip(shape).auroraGlass(shape, enabled = glass)
+                    .reactiveGlass(glass).background(Brush.linearGradient(listOf(
+                        accent.copy(alpha = if (glass) .88f else 1f),
+                        palette.surface.copy(alpha = if (glass) .93f else 1f))))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(adaptive, { switchMode(true) }, { Text("По времени") })
+                        FilterChip(!adaptive, { switchMode(false) }, { Text("Вручную") })
+                    }
+                    if (adaptive) {
+                        val title = when {
+                            parent -> "День · " + profile.firstName
+                            evening -> "После уроков"
+                            timerMode?.second == true -> "Сейчас на уроке"
+                            else -> "План дня"
+                        }
+                        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        val lessons = actualToday.count { !it.isCanceled && !it.isExtraActivity }
+                        Text(listOfNotNull("Уроков в расписании · $lessons",endOfDay?.let { "до $it" },
+                            "Замен · " + actualToday.count { it.isReplacement && !it.isCanceled }).joinToString("   "))
+                        if (parent) TextButton({ onNavigate(MainTab.ATTENDANCE) }) { Text("Посещаемость и проходы") }
+                    }
+                    TextButton({ onNavigate(MainTab.TOMORROW) }) { Text("Подготовка $dayTitle · осталось ${tomorrowHw.size}  ›") }
+                }
+            }
             if (timerMode != null) {
                 item(key = "school_countdown") {
                     ru.mesh.expressive.util.schoolCountdown(actualToday, clock.value.toLocalTime())?.let { remaining ->
@@ -389,7 +439,7 @@ fun DashboardContent(
                 }
             }
 
-            if (onLayoutChanged != null) {
+            if (!adaptive && onLayoutChanged != null) {
                 item(key = "customize_dashboard") {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Моя главная", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -397,7 +447,7 @@ fun DashboardContent(
                     }
                 }
             }
-            ru.mesh.expressive.shared.AuroraFluid.focusBlocks(dashboardLayout.order,focusMode).filter { it in dashboardLayout.visible }.forEach { blockId ->
+            ru.mesh.expressive.shared.AuroraFluid.focusBlocks(order,focusMode).filter { adaptive || it in dashboardLayout.visible }.forEach { blockId ->
                 val blockSize = dashboardLayout.size(blockId)
                 when (blockId) {
                     "DAY" -> {

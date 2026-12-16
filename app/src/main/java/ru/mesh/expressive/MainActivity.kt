@@ -225,6 +225,8 @@ fun MeshMainApp(
     useSavedStartTab: Boolean = true
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
+    var accountOpen by remember { mutableStateOf(false) }
+    var assistantOpen by remember { mutableStateOf(false) }
     var socialOpen by remember { mutableStateOf(false) }
     var familyPicker by remember { mutableStateOf(false) }
     val linkedChildren by viewModel.linkedChildren.collectAsState()
@@ -258,6 +260,26 @@ fun MeshMainApp(
             }
         }
     }, confirmButton = { TextButton(onClick = { familyPicker = false }) { Text("Закрыть") } })
+    if (assistantOpen) VipAssistant(viewModel.sessionManager, "", viewModel) { assistantOpen = false }
+    if (accountOpen) AlertDialog(
+        onDismissRequest = { accountOpen = false },
+        title = { Text("Мой профиль") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Школьный дневник", style = MaterialTheme.typography.titleSmall)
+                if (linkedChildren.isNotEmpty()) TextButton({ accountOpen = false; familyPicker = true }) { Text("Выбрать ребёнка") }
+                TextButton({ accountOpen = false; viewModel.selectTab(MainTab.AUTH) }) {
+                    Text(if (viewModel.isLoggedIn) "Сменить аккаунт" else "Войти в дневник")
+                }
+                HorizontalDivider()
+                Text("ReMesh ID", style = MaterialTheme.typography.titleSmall)
+                TextButton({ accountOpen = false; socialOpen = true }) { Text("Social · профиль, друзья и подарки") }
+                TextButton({ accountOpen = false; viewModel.selectTab(MainTab.GIFTS) }) { Text("Звёзды и награды") }
+                if (viewModel.sessionManager.vipInvite.isNotBlank())
+                    TextButton({ accountOpen = false; assistantOpen = true }) { Text("ReMesh AI") }
+                TextButton({ accountOpen = false; viewModel.selectTab(MainTab.SETTINGS) }) { Text("Настройки и подписки") }
+            }
+        }, confirmButton = { TextButton({ accountOpen = false }) { Text("Готово") } })
     if (socialOpen) ReMeshSocialScreen(viewModel.sessionManager, BuildConfig.DEBUG && !viewModel.isLoggedIn, viewModel = viewModel) {
         socialOpen = false
     }
@@ -1018,7 +1040,7 @@ fun MeshMainApp(
                                         MainTab.RATING -> "Рейтинг"
                                         MainTab.ATTENDANCE -> "Посещаемость"
                                         MainTab.MEALS -> "Москвёнок"
-                                        MainTab.TOMORROW -> "Завтра"
+                                        MainTab.TOMORROW -> "Подготовка"
                                         MainTab.DIARY_TOOLS -> "Инструменты"
                                         MainTab.NOTES -> "Заметки"
                                         MainTab.GLOBAL_SEARCH -> "Глобальный поиск"
@@ -1112,7 +1134,7 @@ fun MeshMainApp(
                                                 onDrag = { change, amount -> change.consume(); dx += amount.x }
                                             )
                                         } else Modifier)
-                                        .clickable(role = Role.Button, onClickLabel = "Мой профиль") { socialOpen = true }
+                                        .clickable(role = Role.Button, onClickLabel = "Мой профиль") { accountOpen = true }
                                         .semantics {
                                             contentDescription = "Мой профиль"
                                             if (linkedChildren.isNotEmpty()) customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Выбрать ребёнка") { familyPicker = true; true })
@@ -1171,8 +1193,14 @@ fun MeshMainApp(
                             }
                         }
                     }
+                    if (linkedChildren.isNotEmpty() && currentTab != MainTab.AUTH) {
+                        val selected = linkedChildren.firstOrNull { it.id == viewModel.sessionManager.studentId }
+                        FilledTonalButton({ familyPicker = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Text("Дневник · ${selected?.name.orEmpty()}   ${selected?.className.orEmpty()}   ▾", maxLines = 1)
+                        }
+                    }
                     if (globalOptions[UiOption.AURORA_ISLAND] == 0 && !hasModalScreen && !socialOpen && !showAuroraMenu && !drawerState.isOpen) {
-                        ru.mesh.expressive.ui.components.AuroraIsland(viewModel, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                        ru.mesh.expressive.ui.components.AuroraIsland(viewModel, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), showTimer = currentTab != MainTab.DASHBOARD)
                     }
                     }
                 }
@@ -1411,7 +1439,7 @@ private fun tabTitle(tab: MainTab): String = when (tab) {
     MainTab.RATING -> "Рейтинг класса"
     MainTab.ATTENDANCE -> "Посещаемость и справки"
     MainTab.MEALS -> "Москвёнок и буфет"
-    MainTab.TOMORROW -> "Завтра"
+    MainTab.TOMORROW -> "Подготовка"
     MainTab.DIARY_TOOLS -> "Инструменты"
                                         MainTab.NOTES -> "Заметки"
                                         MainTab.GLOBAL_SEARCH -> "Глобальный поиск"
@@ -1536,7 +1564,10 @@ fun ExpressiveFloatingDock(
             .auroraGlass(dockShape, enabled = LocalMeshGlass.current || panelStyle == 4),
         shape = dockShape,
         color = (if (LocalMeshGlass.current) colors.background else colors.surface).copy(alpha = if (LocalMeshGlass.current || panelStyle == 4) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = if (LocalMeshGlass.current) .40f else 1f))
+        shadowElevation = if (LocalMeshGlass.current) 8.dp else 0.dp,
+        border = if (LocalMeshGlass.current) androidx.compose.foundation.BorderStroke(1.dp,
+            androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.primary.copy(alpha=.62f), colors.surface, colors.tertiary.copy(alpha=.48f))))
+            else androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp)) {
             val available = maxWidth.value

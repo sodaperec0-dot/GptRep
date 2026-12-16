@@ -105,7 +105,7 @@ internal fun DiarySearch(viewModel: MeshMainViewModel) {
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.GIFTS, "Подарки", "Звёзды и достижения"),
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.PORTFOLIO, "Портфолио", "Достижения и экзамены"),
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.NOTES, "Заметки", "Напоминания личные отметки"),
-                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.TOMORROW, "Завтра", "Следующий учебный день"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.TOMORROW, "Подготовка", "Завтра Следующий учебный день"),
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.EXAMS, "Экзамены", "ОГЭ ЕГЭ")
             )
             nav.forEach { (tab,title,keywords) -> add(DiaryHit(DiaryKind.NAVIGATION,title,"","",keywords,{viewModel.selectTab(tab)})) }
