@@ -555,6 +555,7 @@ private class FamilyOperationContext(val gate: FamilyReadGate) : AbstractCorouti
 
 class MeshRepository(val sessionManager: SessionManager) {
     private val familyGate = FamilyReadGate()
+    private val diaryOperations = DiaryOperations()
     private val _linkedChildren = MutableStateFlow<List<LinkedChild>>(emptyList())
     internal val linkedChildren = _linkedChildren.asStateFlow()
     @Volatile private var verifiedParentId = 0L
@@ -566,10 +567,12 @@ class MeshRepository(val sessionManager: SessionManager) {
         if (currentCoroutineContext()[FamilyOperationContext]?.gate === familyGate) {
             return kotlinx.coroutines.withContext(context, block)
         }
-        if (!familyGate.enterRead()) throw CancellationException("Family profile is switching")
-        try {
-            return kotlinx.coroutines.withContext(context + FamilyOperationContext(familyGate), block)
-        } finally { familyGate.leaveRead() }
+        return diaryOperations.run {
+            if (!familyGate.enterRead()) throw CancellationException("Family profile is switching")
+            try {
+                kotlinx.coroutines.withContext(context + FamilyOperationContext(familyGate), block)
+            } finally { familyGate.leaveRead() }
+        }
     }
 
     internal suspend fun switchFamilyChild(id: Long): Boolean {
@@ -590,6 +593,9 @@ class MeshRepository(val sessionManager: SessionManager) {
         sessionManager.clearCache()
         clearToEmpty()
         _academicClassRanks.value = emptyList()
+        _isClassmatesLoading.value = false
+        _isOffline.value = false
+        _epguSyncError.value = null
         _periodsSchedules.value = emptyList()
         _corePeriods.value = emptyList()
         _vacationPeriods.value = emptyList()
@@ -832,15 +838,20 @@ class MeshRepository(val sessionManager: SessionManager) {
         sessionManager.cachedEgeOgeExams?.let { _egeOgeExams.value = it }
     }
 
-    suspend fun saveAuthToken(token: String) {
+    internal suspend fun replaceAccount(token: String?) = diaryOperations.replace {
         _linkedChildren.value = emptyList()
         _verifiedOwnDiary.value = false
         verifiedParentId = 0L
-        sessionManager.clearCache()
-        launchUrlCache.clear()
-        sessionManager.authToken = token
-        clearToEmpty()
-        fetchRemoteData()
+        pendingForceRefresh.set(false)
+        _epguRegions.value = emptyList()
+        clearFamilyCaches()
+        if (token == null) {
+            sessionManager.logout()
+            loadDemoData()
+        } else {
+            if (sessionManager.authToken != token) sessionManager.clearSessionIdentity(clearProfileId = true)
+            sessionManager.authToken = token
+        }
     }
 
     private fun clearToEmpty() {
@@ -4772,18 +4783,6 @@ class MeshRepository(val sessionManager: SessionManager) {
         } catch (_: Exception) {
             false
         }
-    }
-
-    fun logout() {
-        _linkedChildren.value = emptyList()
-        _verifiedOwnDiary.value = false
-        verifiedParentId = 0L
-        sessionManager.logout()
-        _corePeriods.value = emptyList()
-        _epguRegions.value = emptyList()
-        _epguSyncError.value = null
-        _cachedLessonRanksMap.clear()
-        loadDemoData()
     }
 
     private fun updateMergedAttendance(

@@ -245,6 +245,7 @@ fun MeshMainApp(
     var familyPicker by remember { mutableStateOf(false) }
     val linkedChildren by viewModel.linkedChildren.collectAsState()
     val switchingChild by viewModel.switchingChild.collectAsState()
+    val changingAccount by viewModel.changingAccount.collectAsState()
     val familyError by viewModel.familySwitchError.collectAsState()
     val familyContext = LocalContext.current
     LaunchedEffect(familyError) {
@@ -253,19 +254,19 @@ fun MeshMainApp(
             viewModel.familySwitchError.value = ""
         }
     }
-    LaunchedEffect(switchingChild) {
-        if (switchingChild) {
+    LaunchedEffect(switchingChild, changingAccount) {
+        if (switchingChild || changingAccount) {
             socialOpen = false
             assistantOpen = false
             accountOpen = false
             familyPicker = false
         }
     }
-    if (switchingChild) {
+    if (switchingChild || changingAccount) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator()
-                Text("Переключаем дневник…")
+                Text(if (changingAccount) "Меняем аккаунт…" else "Переключаем дневник…")
             }
         }
         return

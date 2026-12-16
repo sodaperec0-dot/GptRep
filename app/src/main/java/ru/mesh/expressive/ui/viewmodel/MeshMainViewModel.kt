@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -67,6 +70,19 @@ class MeshMainViewModel(
     val sessionManager: SessionManager
 ) : ViewModel() {
 
+    // Cancel outstanding UI continuations as a group without cancelling appearance or update checks.
+    private fun newDiaryScope() = CoroutineScope(
+        viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job])
+    )
+    private var diaryScope = newDiaryScope()
+    internal val changingAccount = MutableStateFlow(false)
+
+    private suspend fun drainDiaryScope() {
+        val old = diaryScope
+        old.coroutineContext[Job]?.cancelAndJoin()
+        diaryScope = newDiaryScope()
+    }
+
     private val _currentTab = MutableStateFlow(
         if (sessionManager.isLoggedIn) MainTab.DASHBOARD else MainTab.AUTH
     )
@@ -82,36 +98,77 @@ class MeshMainViewModel(
     internal val familySwitchError = MutableStateFlow("")
 
     internal fun switchFamilyChild(id: Long) {
-        if (switchingChild.value || id == sessionManager.studentId) return
+        if (switchingChild.value || changingAccount.value || id == sessionManager.studentId) return
         if (_isRefreshing.value || _isTokenRefreshing.value || _isDownloadingFile.value || _isAttachmentUploading.value || _isUploadingWorkPhoto.value || _isAutoCompleting.value) {
             familySwitchError.value = "Дождитесь завершения загрузки и повторите переключение."
             return
         }
+        val previousStudent = sessionManager.studentId
         switchingChild.value = true
-        noteTarget.value = null
-        settingTarget.value = null
         familySwitchError.value = ""
         viewModelScope.launch {
             try {
-                closeLessonDetails(); closeHomeworkDetails(); closeMarkDetails(); closeMarkCalculator(); closeGiftSend(); closeTestExecution()
-                val ok = repository.switchFamilyChild(id)
-                if (ok) {
-                    tabHistory.clear()
-                    _currentTab.value = MainTab.DASHBOARD
-                    updateCanNavigateBack()
-                    _selectedPrepExamDetail.value = null
-                    _selectedTaskMaterials.value = null
-                    _selectedPortfolioDetail.value = null
-                    _selectedRatingSubjectId.value = null
-                    _downloadedFileNames.value = emptySet()
-                    _uploadedWorkPhotos.value = emptyMap()
-                    studyNotesRevision.value++
-                } else familySwitchError.value = "Не удалось подтвердить ребёнка или дневник занят. Повторите попытку."
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { familySwitchError.value = "Не удалось обновить дневник ребёнка." }
-            finally { switchingChild.value = false }
+                closeDiaryDetails()
+                if (!repository.switchFamilyChild(id)) {
+                    familySwitchError.value = "Не удалось подтвердить ребёнка или дневник занят. Повторите попытку."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                familySwitchError.value = "Не удалось обновить дневник ребёнка."
+            } finally {
+                if (sessionManager.studentId != previousStudent) {
+                    drainDiaryScope()
+                    resetDiaryViews(MainTab.DASHBOARD)
+                }
+                switchingChild.value = false
+            }
         }
     }
+
+    private fun closeDiaryDetails() {
+        closeLessonDetails()
+        closeHomeworkDetails()
+        closeMarkDetails()
+        closeMarkCalculator()
+        closeGiftSend()
+        isGamificationWorkWebView = false
+        closeTestExecution()
+        clearPrepExamDetail()
+        clearPortfolioItemDetail()
+        noteTarget.value = null
+        settingTarget.value = null
+        searchStudioSection.value = null
+    }
+
+    private fun resetDiaryViews(destination: MainTab) {
+        closeDiaryDetails()
+        tabHistory.clear()
+        _currentTab.value = destination
+        updateCanNavigateBack()
+        _dashboardDay.value = computeSmartDefaultDay(scheduleToday.value)
+        diaryToolPage.value = 0
+        _ratingPeriodMode.value = RatingPeriodMode.YEAR
+        _selectedRatingSubjectId.value = null
+        _subjectAcademicRanks.value = emptyList()
+        _semesterAcademicRanks.value = emptyList()
+        _customFeedItems.value = null
+        _roundingLimits.value = repository.getCachedRoundingLimits()
+        _downloadedFileNames.value = emptySet()
+        _currentlyDownloadingUrl.value = null
+        _downloadStatusMessage.value = null
+        _uploadedWorkPhotos.value = emptyMap()
+        _busyWorkId.value = null
+        _isDownloadingFile.value = false
+        _isAttachmentUploading.value = false
+        _isUploadingWorkPhoto.value = false
+        _isAutoCompleting.value = false
+        _isTokenRefreshing.value = false
+        _isTokenRefreshOverlayDismissed.value = false
+        _showReAuthDialog.value = false
+        studyNotesRevision.value++
+    }
+
     internal val searchStudioSection = MutableStateFlow<ru.mesh.expressive.ui.screens.StudioSection?>(null)
 
     internal fun openDiaryTools(page: Int) {
@@ -476,7 +533,7 @@ class MeshMainViewModel(
     }
 
     private fun loadSemesterRanks() {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isSubjectRankLoading.value = true
             try {
                 val subjId = _selectedRatingSubjectId.value
@@ -502,7 +559,7 @@ class MeshMainViewModel(
             }
             return
         }
-        viewModelScope.launch {
+        diaryScope.launch {
             _isSubjectRankLoading.value = true
             try {
                 val subjName = subjectSummaries.value.find { it.subjectId == subjectId }?.subject
@@ -522,7 +579,7 @@ class MeshMainViewModel(
     val isFeedLoading: StateFlow<Boolean> = _isFeedLoading.asStateFlow()
 
     fun loadPersonalFeed() {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isFeedLoading.value = true
             try {
                 val items = repository.fetchMyPersonalRewards()
@@ -534,7 +591,7 @@ class MeshMainViewModel(
     }
 
     fun loadPersonFeedByPid(pid: Long) {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isFeedLoading.value = true
             try {
                 val received = repository.fetchFeedRewards(targetProfileId = pid, from = "ALL", to = "ME")
@@ -669,10 +726,10 @@ class MeshMainViewModel(
     val showReAuthDialog: StateFlow<Boolean> = _showReAuthDialog.asStateFlow()
 
     fun triggerTokenRefresh() {
-        if (!sessionManager.isLoggedIn || _isTokenRefreshing.value) return
+        if (changingAccount.value || switchingChild.value || !sessionManager.isLoggedIn || _isTokenRefreshing.value) return
         _isTokenRefreshing.value = true
         _isTokenRefreshOverlayDismissed.value = false
-        viewModelScope.launch {
+        diaryScope.launch {
             val res = if (selectedRegion.value.isGosuslugiProvider) {
                 gosuslugiAuthManager.refreshSession()
             } else {
@@ -871,6 +928,7 @@ class MeshMainViewModel(
     }
 
     fun selectTab(tab: MainTab) {
+        if (changingAccount.value || switchingChild.value) return
         val cur = _currentTab.value
         if (tab != cur) {
             if (cur != MainTab.AUTH && tabHistory.lastOrNull() != cur) {
@@ -903,11 +961,11 @@ class MeshMainViewModel(
 
     val completion = repository.completion
     fun toggleHomework(item: HomeworkItem) {
-        if (!switchingChild.value) viewModelScope.launch { repository.toggleHomework(item) }
+        if (!switchingChild.value) diaryScope.launch { repository.toggleHomework(item) }
     }
 
     fun claimDailyGift(onResult: (String) -> Unit = {}) {
-        viewModelScope.launch {
+        diaryScope.launch {
             val resultMessage = repository.claimDailyGift()
             onResult(resultMessage)
         }
@@ -1076,7 +1134,7 @@ class MeshMainViewModel(
         isAnonymous: Boolean,
         onResult: (Boolean, String) -> Unit
     ) {
-        viewModelScope.launch {
+        diaryScope.launch {
             val (success, message) = repository.sendGift(
                 rewardId = rewardId,
                 costStars = costStars,
@@ -1089,66 +1147,58 @@ class MeshMainViewModel(
     }
 
     fun saveAuthToken(token: String) {
-        if (sessionManager.authToken != token) {
-            sessionManager.clearSessionIdentity(clearProfileId = true)
-        }
-        sessionManager.authToken = token
-        _currentTab.value = MainTab.DASHBOARD
-        viewModelScope.launch {
-            _isRefreshing.value = true
-            try {
-                repository.saveAuthToken(token)
-            } catch (_: Exception) {
-            } finally {
-                _isRefreshing.value = false
-            }
-        }
+        if (token.isNotBlank()) replaceAccount(token)
     }
 
+    private var refreshCount = 0
+
     fun refreshData(force: Boolean = true) {
-        viewModelScope.launch {
+        if (switchingChild.value || changingAccount.value) return
+        diaryScope.launch {
+            refreshCount++
             _isRefreshing.value = true
             try {
                 repository.fetchRemoteData(forceRefresh = force)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
+                // Keep the last readable diary. Individual sections report their own coverage.
             } finally {
-                _isRefreshing.value = false
+                refreshCount--
+                _isRefreshing.value = refreshCount > 0
             }
         }
     }
 
-    fun clearCache() {
+    fun clearCache() = replaceAccount(null, clearSettings = true)
+
+    fun logout() = replaceAccount(null)
+
+    private fun replaceAccount(token: String?, clearSettings: Boolean = false) {
+        if (changingAccount.value || switchingChild.value) return
+        changingAccount.value = true
         viewModelScope.launch {
             try {
-                android.webkit.CookieManager.getInstance().removeAllCookies(null)
-                android.webkit.CookieManager.getInstance().flush()
-            } catch (_: Exception) {}
-            repository.logout()
-            sessionManager.clear()
-            _currentTab.value = MainTab.AUTH
+                closeDiaryDetails()
+                drainDiaryScope()
+                if (token == null) {
+                    runCatching {
+                        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                        android.webkit.CookieManager.getInstance().flush()
+                    }
+                }
+                repository.replaceAccount(token)
+                if (clearSettings) sessionManager.clear()
+                resetDiaryViews(if (token == null) MainTab.AUTH else MainTab.DASHBOARD)
+            } finally {
+                changingAccount.value = false
+            }
+            if (token != null) refreshData()
         }
     }
 
-    fun logout() {
-        _uploadedWorkPhotos.value = emptyMap()
-        closeLessonDetails()
-        closeMarkDetails()
-        closeHomeworkDetails()
-        closeTestExecution()
-        closeMarkCalculator()
-        noteTarget.value = null
-        settingTarget.value = null
-        tabHistory.clear()
-        try {
-            android.webkit.CookieManager.getInstance().removeAllCookies(null)
-            android.webkit.CookieManager.getInstance().flush()
-        } catch (_: Exception) {}
-        repository.logout()
-        _currentTab.value = MainTab.AUTH
-    }
-
     fun autoCompleteAllQuests(onCompleted: (AutoCompleteResult) -> Unit) {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isAutoCompleting.value = true
             val result = repository.autoCompleteAllQuests()
             _isAutoCompleting.value = false
@@ -1157,14 +1207,14 @@ class MeshMainViewModel(
     }
 
     fun uploadAvatar(bytes: ByteArray, fileName: String, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        diaryScope.launch {
             val success = repository.uploadAvatar(bytes, fileName)
             onResult(success)
         }
     }
 
     fun deleteAvatar(onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        diaryScope.launch {
             val success = repository.deleteAvatar()
             onResult(success)
         }
@@ -1199,7 +1249,7 @@ class MeshMainViewModel(
 
     fun openMarkCalculator(subject: SubjectSummary) {
         _calculatorSubject.value = subject
-        viewModelScope.launch {
+        diaryScope.launch {
             _roundingLimits.value = repository.fetchRoundingLimits()
         }
     }
@@ -1219,7 +1269,7 @@ class MeshMainViewModel(
     fun resetRoundingLimitsToServer() {
         sessionManager.isManualRoundingOverride = false
         _roundingLimits.value = repository.getCachedRoundingLimits()
-        viewModelScope.launch {
+        diaryScope.launch {
             _roundingLimits.value = repository.fetchRoundingLimits()
         }
     }
@@ -1255,7 +1305,7 @@ class MeshMainViewModel(
         _selectedLessonForDetails.value = lesson
         val lessonIdLong = lesson.remoteLessonId()
         if (lessonIdLong != null && isLoggedIn) {
-            lessonDetailsJob = viewModelScope.launch {
+            lessonDetailsJob = diaryScope.launch {
                 _isLessonDetailsLoading.value = true
                 val detailed = repository.fetchLessonDetails(lessonIdLong)
                 coroutineContext.ensureActive()
@@ -1305,7 +1355,7 @@ class MeshMainViewModel(
         val targetMarkId = lesson.markId?.takeIf { it > 0 }
         _isMarkDetailedLoading.value = targetMarkId != null
         if (targetMarkId == null) return
-        markDetailsRequest = viewModelScope.launch {
+        markDetailsRequest = diaryScope.launch {
             try {
                 val details = repository.fetchMarkDetails(targetMarkId)
                 if (_selectedMarkLesson.value === lesson) _selectedMarkDetailed.value = details
@@ -1404,7 +1454,7 @@ class MeshMainViewModel(
             (normalizedHomework.hasDigitalTest || normalizedHomework.materialsCount > 0 || !normalizedHomework.materialRefs.isNullOrEmpty() || hasMisclassifiedTestInFiles)
         if (needsMaterialsFetch && ((initialLessonId != null && initialLessonId > 0) || hasMaterialRefs || canLoadDateRange || hasMisclassifiedTestInFiles)) {
             _isLoadingHomeworkMaterials.value = true
-            viewModelScope.launch {
+            diaryScope.launch {
                 try {
                     var lessonId = initialLessonId
                     if (lessonId == null && targetDate.length == 10) {
@@ -1513,7 +1563,7 @@ class MeshMainViewModel(
     val isAttachmentUploading: StateFlow<Boolean> = _isAttachmentUploading.asStateFlow()
 
     fun uploadHomeworkAttachment(homeworkEntryStudentId: Long, fileUri: android.net.Uri, context: android.content.Context) {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isAttachmentUploading.value = true
             repository.uploadHomeworkAttachment(homeworkEntryStudentId, fileUri, context)
             _isAttachmentUploading.value = false
@@ -1522,7 +1572,7 @@ class MeshMainViewModel(
     }
 
     fun deleteHomeworkAttachment(homeworkEntryStudentId: Long, fileId: Long) {
-        viewModelScope.launch {
+        diaryScope.launch {
             repository.deleteHomeworkAttachment(homeworkEntryStudentId, fileId)
             _selectedHomeworkForDetails.value = homeworkList.value.find { it.homeworkEntryStudentId == homeworkEntryStudentId }
         }
@@ -1542,7 +1592,7 @@ class MeshMainViewModel(
     fun openTestExecution(url: String, title: String = "Тестовое задание") {
         isGamificationWorkWebView = false
         _activeTestExecutionTitle.value = title
-        viewModelScope.launch {
+        diaryScope.launch {
             val resolvedUrl = repository.resolveTestLaunchUrl(url)
             _activeTestExecutionUrl.value = resolvedUrl
         }
@@ -1550,7 +1600,7 @@ class MeshMainViewModel(
 
     fun startGamificationWork(work: WorkItem, onError: (String) -> Unit) {
         if (_busyWorkId.value != null) return
-        viewModelScope.launch {
+        diaryScope.launch {
             _busyWorkId.value = work.id
             val result = repository.launchGamificationWork(work)
             _busyWorkId.value = null
@@ -1566,7 +1616,7 @@ class MeshMainViewModel(
 
     fun claimGamificationWorkPoints(work: WorkItem, onResult: (Boolean, String) -> Unit) {
         if (_busyWorkId.value != null) return
-        viewModelScope.launch {
+        diaryScope.launch {
             _busyWorkId.value = work.id
             val result = repository.claimWorkPoints(work)
             _busyWorkId.value = null
@@ -1584,7 +1634,7 @@ class MeshMainViewModel(
         _activeTestExecutionUrl.value = null
         _activeTestExecutionTitle.value = null
         if (shouldRefreshWorks) {
-            viewModelScope.launch {
+            diaryScope.launch {
                 repository.refreshGamificationWorks()
             }
         }
@@ -1601,7 +1651,7 @@ class MeshMainViewModel(
     }
 
     fun downloadAttachment(context: android.content.Context, url: String, fileName: String, openAfterDownload: Boolean = false) {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isDownloadingFile.value = true
             _currentlyDownloadingUrl.value = url
             val result = ru.mesh.expressive.util.MeshFileDownloader.downloadFile(
@@ -1668,7 +1718,7 @@ class MeshMainViewModel(
         val target = LessonPhotoTarget.capture(sessionManager.vipHistoryScope, selectedLessonForDetails.value) ?: return
         if (lessonId != target.lessonId) return
         val app = context.applicationContext
-        viewModelScope.launch {
+        diaryScope.launch {
             _isUploadingWorkPhoto.value = true
             _workPhotoUploadError.value = null
             try {
@@ -1707,7 +1757,7 @@ class MeshMainViewModel(
     }
 
     fun loadScheduleForDates(beginDate: String, endDate: String) {
-        viewModelScope.launch {
+        diaryScope.launch {
             try {
                 repository.loadScheduleForDateRange(beginDate, endDate)
             } catch (_: Exception) {}
@@ -1730,7 +1780,7 @@ class MeshMainViewModel(
     val isTaskMaterialsLoading: StateFlow<Boolean> = _isTaskMaterialsLoading.asStateFlow()
 
     fun refreshExams() {
-        viewModelScope.launch {
+        diaryScope.launch {
             refreshExamsSuspend()
         }
     }
@@ -1745,7 +1795,7 @@ class MeshMainViewModel(
     }
 
     fun loadPrepExamTasks(examId: Long) {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isPrepDetailLoading.value = true
             _selectedPrepExamDetail.value = null
             try {
@@ -1762,7 +1812,7 @@ class MeshMainViewModel(
     }
 
     fun loadPrepTaskMaterials(examId: Long, taskId: Long) {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isTaskMaterialsLoading.value = true
             _selectedTaskMaterials.value = null
             try {
@@ -1793,7 +1843,7 @@ class MeshMainViewModel(
     }
 
     fun loadPortfolioItemDetail(entityType: String, id: Long) {
-        viewModelScope.launch {
+        diaryScope.launch {
             _isPortfolioDetailLoading.value = true
             _selectedPortfolioDetail.value = null
             try {
