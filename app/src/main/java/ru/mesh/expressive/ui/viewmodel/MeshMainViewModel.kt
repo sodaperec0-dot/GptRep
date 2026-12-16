@@ -628,18 +628,21 @@ class MeshMainViewModel(
     private val _selectedRegion = MutableStateFlow(sessionManager.getActiveRegion())
     val selectedRegion: StateFlow<ru.mesh.expressive.data.remote.RegionConfig> = _selectedRegion.asStateFlow()
 
-    fun selectRegion(rgn: Int, customUrl: String? = sessionManager.customRegionUrl) {
-        val prevRgn = sessionManager.selectedRegionId
-        if (customUrl != null) {
-            sessionManager.customRegionUrl = customUrl
+    /** Returns false when the picker must ask before ending the active session. */
+    internal fun selectRegion(rgn: Int, customUrl: String?, confirmLogout: Boolean = false): Boolean {
+        fun applyRegion() {
+            if (customUrl != null) sessionManager.customRegionUrl = customUrl
+            sessionManager.selectedRegionId = rgn
+            _selectedRegion.value = sessionManager.getActiveRegion()
+            resetOAuthState()
         }
-        sessionManager.selectedRegionId = rgn
-        _selectedRegion.value = sessionManager.getActiveRegion()
-        if (prevRgn != rgn && sessionManager.isLoggedIn) {
-            sessionManager.clearSessionIdentity(clearProfileId = true)
-            sessionManager.clearCache()
-            repository.loadCachedData()
+        if (sessionManager.needsLogoutForRegion(rgn, customUrl)) {
+            if (!confirmLogout) return false
+            replaceAccount(null, onReplaced = ::applyRegion)
+        } else {
+            applyRegion()
         }
+        return true
     }
 
     private val _isOAuthLoading = MutableStateFlow(false)
@@ -1174,7 +1177,7 @@ class MeshMainViewModel(
 
     fun logout() = replaceAccount(null)
 
-    private fun replaceAccount(token: String?, clearSettings: Boolean = false) {
+    private fun replaceAccount(token: String?, clearSettings: Boolean = false, onReplaced: () -> Unit = {}) {
         if (changingAccount.value || switchingChild.value) return
         changingAccount.value = true
         viewModelScope.launch {
@@ -1188,7 +1191,11 @@ class MeshMainViewModel(
                     }
                 }
                 repository.replaceAccount(token)
-                if (clearSettings) sessionManager.clear()
+                if (clearSettings) {
+                    sessionManager.clear()
+                    _selectedRegion.value = sessionManager.getActiveRegion()
+                }
+                onReplaced()
                 resetDiaryViews(if (token == null) MainTab.AUTH else MainTab.DASHBOARD)
             } finally {
                 changingAccount.value = false

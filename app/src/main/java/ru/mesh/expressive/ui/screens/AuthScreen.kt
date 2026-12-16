@@ -79,6 +79,11 @@ fun AuthScreen(
     val selectedRegion by viewModel.selectedRegion.collectAsState()
     var lastUseEsia by rememberSaveable { mutableStateOf(true) }
     var showRegionPicker by remember { mutableStateOf(false) }
+    var pendingRegion by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+    fun pickRegion(id: Int, url: String?) {
+        showRegionPicker = false
+        if (!viewModel.selectRegion(id, url)) pendingRegion = id to url
+    }
     val coroutineScope = rememberCoroutineScope()
 
     Scaffold(
@@ -320,17 +325,33 @@ fun AuthScreen(
         )
     }
 
+    pendingRegion?.let { (id, url) ->
+        val destination = ru.mesh.expressive.data.remote.RegionRegistry.findById(id, url)
+        AlertDialog(
+            onDismissRequest = { pendingRegion = null },
+            title = { Text("Перейти в другой регион?") },
+            text = { Text("Для входа в «${destination.shortName}» ReMesh завершит текущий сеанс. Личные заметки и настройки сохранятся.") },
+            confirmButton = {
+                Button(onClick = {
+                    pendingRegion = null
+                    viewModel.selectRegion(id, url, confirmLogout = true)
+                }) { Text("Выйти и сменить регион") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRegion = null }) { Text("Отмена") }
+            }
+        )
+    }
+
     if (showRegionPicker) {
         RegionPickerModalSheet(
             selectedRegion = selectedRegion,
             initialCustomUrl = viewModel.sessionManager.customRegionUrl ?: "",
             onSelectPreset = { rgn ->
-                viewModel.selectRegion(rgn)
-                showRegionPicker = false
+                pickRegion(rgn, null)
             },
             onSelectCustom = { customUrl ->
-                viewModel.selectRegion(ru.mesh.expressive.data.remote.RegionRegistry.REGION_CUSTOM, customUrl)
-                showRegionPicker = false
+                pickRegion(ru.mesh.expressive.data.remote.RegionRegistry.REGION_CUSTOM, customUrl)
             },
             onDismiss = { showRegionPicker = false }
         )

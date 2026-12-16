@@ -122,6 +122,12 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         return RegionRegistry.setActiveRegion(selectedRegionId, customRegionUrl)
     }
 
+    internal fun needsLogoutForRegion(rgn: Int, customUrl: String?): Boolean {
+        val destination = RegionRegistry.findById(rgn, customUrl)
+        return destination != getActiveRegion() &&
+            (isLoggedIn || !authToken.isNullOrBlank() || !epguAccessToken.isNullOrBlank())
+    }
+
     var authToken: String?
         get() = prefs.getString("auth_token", null)
         set(value) = prefs.edit().putString("auth_token", value).apply()

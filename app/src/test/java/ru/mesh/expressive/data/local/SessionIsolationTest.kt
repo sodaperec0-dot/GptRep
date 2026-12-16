@@ -99,4 +99,23 @@ class SessionIsolationTest {
         assertNull(after.withPersonalProgress(listOf(task)).single().pendingCompletion)
         assertTrue(after.dashboardLayoutSpec.isEmpty())
     }
+
+    @Test fun changingProviderWithAnActiveDiaryRequiresLogoutEvenForCustomHosts() {
+        assertFalse(session.needsLogoutForRegion(session.selectedRegionId, null))
+        assertTrue(session.needsLogoutForRegion(0, "https://first.example.org"))
+        assertEquals("synthetic-session", session.authToken)
+        session.logout()
+        assertFalse(session.needsLogoutForRegion(0, "https://first.example.org"))
+        session.customRegionUrl = "https://first.example.org/"
+        session.selectedRegionId = 0
+        try {
+            session.authToken = "synthetic-custom"
+            assertFalse(session.needsLogoutForRegion(0, "https://first.example.org"))
+            assertTrue(session.needsLogoutForRegion(0, "https://second.example.org"))
+            assertTrue(session.needsLogoutForRegion(77, null))
+        } finally {
+            session.logout()
+            session.selectedRegionId = 77
+        }
+    }
 }
