@@ -46,6 +46,7 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     val homeworkList by viewModel.homeworkList.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
+    val completion by viewModel.completion.collectAsState()
     val defaultFilter = ru.mesh.expressive.ui.theme.UiOption.HOMEWORK_START
     val initialFilter = defaultFilter.choices[ru.mesh.expressive.ui.theme.LocalUiCustomization.current[defaultFilter]]
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
@@ -215,6 +216,8 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                                     .clickable { viewModel.openHomeworkDetails(hw) }
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
+                                val label = completion[hw.id] ?: if (hw.localCompletion) "Личная отметка" else null
+                                if (label != null) Text(label, style = MaterialTheme.typography.labelMedium)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,

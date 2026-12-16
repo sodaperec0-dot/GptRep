@@ -839,6 +839,7 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     private fun clearToEmpty() {
+        _completion.value = emptyMap()
         launchUrlCache.clear()
         _studentProfile.value = StudentProfile()
         _weekSchedule.value = emptyMap()
@@ -1476,6 +1477,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                 if (homeworkLoaded) sessionManager.recordDiaryCoverage("homework", weekAgoStr, twoWeeksAheadStr)
                 if (homeworkLoaded || combinedHw.isNotEmpty()) {
                     sessionManager.cachedHomeworkList = combinedHw
+                    _completion.value = emptyMap()
                     _homeworkList.value = combinedHw
                 }
             }
@@ -2752,67 +2754,57 @@ class MeshRepository(val sessionManager: SessionManager) {
         )
     }
 
-    fun toggleHomework(id: String) {
-        val currentList = _homeworkList.value
-        var targetHw: HomeworkItem? = null
-        val updated = currentList.map {
-            if (it.id == id) {
-                val newState = !it.isDone
-                val copy = it.copy(isDone = newState)
-                targetHw = copy
-                copy
-            } else it
-        }
-        _homeworkList.value = updated
-        sessionManager.cachedHomeworkList = updated
+    private val _completion = MutableStateFlow<Map<String,String>>(emptyMap())
+    val completion = _completion.asStateFlow()
 
-        if (RegionRegistry.currentRegion.isGosuslugiProvider) {
-            val epguSid = sessionManager.epguStudentId
-            val hwItem = targetHw
-            if (hwItem != null && !epguSid.isNullOrBlank()) {
-                val parsedDate = runCatching {
-                    java.time.LocalDate.parse(hwItem.dueDate.ifBlank { hwItem.date }.take(10))
-                }.getOrNull() ?: java.time.LocalDate.now()
-                val intervalId = ru.mesh.expressive.data.remote.GosuslugiIntervalHelper.intervalIdForDate(parsedDate)
-                val nowIso = java.time.OffsetDateTime.now().toString()
-                CoroutineScope(Dispatchers.IO).launch {
-                    runCatching {
-                        executeGosuslugiWithRefresh {
-                            gosuslugiApi.completeHomework(
-                                ru.mesh.expressive.data.remote.EpguHomeworkCompleteRequest(
-                                    studentId = epguSid,
-                                    homeworks = listOf(
-                                        ru.mesh.expressive.data.remote.EpguHomeworkCompleteItem(
-                                            homeworkId = id,
-                                            intervalId = intervalId,
-                                            completed = hwItem.isDone,
-                                            completeDatetime = if (hwItem.isDone) nowIso else null
-                                        )
-                                    )
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-            return
-        }
-
-        val hId = id.toLongOrNull()
+    internal suspend fun toggleHomework(id: String) = withContext(Dispatchers.Main.immediate) {
+        val item = _homeworkList.value.singleOrNull { it.id == id } ?: return@withContext
+        val owner = sessionManager.vipHistoryScope ?: return@withContext
         val token = sessionManager.authToken
-        if (hId != null && !token.isNullOrBlank() && targetHw != null) {
-            val cleanToken = if (token.startsWith("Bearer ")) token else "Bearer $token"
-            val profileId = sessionManager.profileId.toLongOrNull() ?: 0L
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    if (targetHw!!.isDone) {
-                        MeshNetworkClient.familyMobileApi.markHomeworkDone(cleanToken, profileId, "familymp", "diary-mobile", hId)
-                    } else {
-                        MeshNetworkClient.familyMobileApi.markHomeworkUndone(cleanToken, profileId, "familymp", "diary-mobile", hId)
-                    }
-                } catch (_: Exception) {}
+        val profileId = sessionManager.profileId.toLongOrNull()
+        val epgu = RegionRegistry.currentRegion.isGosuslugiProvider
+        val sid = sessionManager.epguStudentId
+        val entry = item.homeworkEntryStudentId?.takeIf { it > 0 }
+        val desired = !item.isDone
+        val remote = sessionManager.isLoggedIn && (if (epgu) !sid.isNullOrBlank()
+            else entry != null && profileId != null && profileId > 0 && !token.isNullOrBlank())
+        if (_completion.value[id] == "Синхронизация…") return@withContext
+        fun status(label: String) { _completion.value = _completion.value + (id to label) }
+        if (remote) status("Синхронизация…")
+        val result = try {
+            if (!remote) true
+            else if (epgu) {
+                val date = ru.mesh.expressive.util.homeworkDeadline(item) ?: error("date unavailable")
+                executeGosuslugiWithRefresh {
+                    gosuslugiApi.completeHomework(EpguHomeworkCompleteRequest(
+                        studentId = requireNotNull(sid),
+                        homeworks = listOf(EpguHomeworkCompleteItem(
+                            homeworkId = id, intervalId = GosuslugiIntervalHelper.intervalIdForDate(date),
+                            completed = desired,
+                            completeDatetime = if (desired) java.time.OffsetDateTime.now().toString() else null
+                        ))
+                    ))
+                }.isSuccessful
+            } else {
+                val bearer = requireNotNull(token).let { if (it.startsWith("Bearer ")) it else "Bearer $it" }
+                val api = MeshNetworkClient.familyMobileApi
+                val response = if (desired) api.markHomeworkDone(bearer, profileId!!, "familymp", "diary-mobile", entry!!)
+                    else api.markHomeworkUndone(bearer, profileId!!, "familymp", "diary-mobile", entry!!)
+                response.isSuccessful
             }
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { false }
+        if (owner != sessionManager.vipHistoryScope || token != sessionManager.authToken) return@withContext
+        if (!result) {
+            status("Нет подтверждения · обновите задания")
+            return@withContext
         }
+        val updated = _homeworkList.value.map {
+            if (it.id == id) it.copy(isDone = desired, localCompletion = !remote) else it
+        }
+        sessionManager.cachedHomeworkList = updated
+        _homeworkList.value = updated
+        status(if (remote) "Отметка синхронизирована" else "Личная отметка до обновления")
     }
 
     fun setInfiniteStars(enabled: Boolean) {
@@ -4786,6 +4778,7 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     fun logout() {
+        _completion.value = emptyMap()
         _linkedChildren.value = emptyList()
         _verifiedOwnDiary.value = false
         verifiedParentId = 0L

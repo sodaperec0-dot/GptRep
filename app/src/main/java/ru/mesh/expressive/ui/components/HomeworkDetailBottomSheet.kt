@@ -400,7 +400,8 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Status toggle button
+                val sync by viewModel.completion.collectAsState()
+                    Text(sync[hw.id] ?: if (hw.localCompletion) "Личная отметка" else "Галочка отмечает выполнение. Работу нужно отправить отдельно.")
                 Button(
                     onClick = {
                         viewModel.toggleHomework(hw.id)

@@ -442,7 +442,7 @@ fun DashboardContent(
                     "SUMMARY" -> {
             item(key = "quick_summary") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 val stats: @Composable (Modifier) -> Unit = { width ->
-                    MeshQuickStat("Средний балл", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", gradePeriod, ReMeshIcons.Grade, width, compact = blockSize == 0) { onSelectGradePeriod?.invoke() ?: onNavigate(MainTab.MARKS) }
+                    MeshQuickStat("Среднее · ReMesh", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", gradePeriod, ReMeshIcons.Grade, width, compact = blockSize == 0) { onSelectGradePeriod?.invoke() ?: onNavigate(MainTab.MARKS) }
                     MeshQuickStat("Домашние задания", homeworkList.count { !it.isDone }.toString(), "Не выполнено", ReMeshIcons.EditNote, width, compact = blockSize == 0) { onNavigate(MainTab.HOMEWORK) }
                 }
                 if (blockSize == 2) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

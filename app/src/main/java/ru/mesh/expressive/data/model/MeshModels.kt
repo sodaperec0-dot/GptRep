@@ -512,7 +512,8 @@ data class HomeworkItem(
     val rawDueDate: String = "",
     val rawTargetDate: String = "",
     val targetDate: String = "",
-    val assignedDate: String = ""
+    val assignedDate: String = "",
+    val localCompletion: Boolean = false
 )
 
 /**

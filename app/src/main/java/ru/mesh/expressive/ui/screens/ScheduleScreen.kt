@@ -88,6 +88,12 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
     val preferredMode = options[UiOption.SCHEDULE_VIEW]
     val scheduleMode = if (preferredMode > 0) preferredMode - 1 else if (scheduleTimeline) 0 else 1
     val setScheduleMode: (Int) -> Unit = { viewModel.setUiCustomization(options.update(UiOption.SCHEDULE_VIEW, it + 1)) }
+    fun emptyDay(day: String, hidden: Boolean) = when {
+        hidden -> "Занятия скрыты фильтром"
+        viewModel.isLoggedIn && viewModel.sessionManager.diaryCoverage("schedule", day) == null ->
+            "Нет загруженных данных · обновите расписание"
+        else -> "Нет занятий"
+    }
     val listState = rememberLazyListState()
     var dayHeaderHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -314,7 +320,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
                                         userManuallySelectedDay = true
                                         setScheduleMode(1)
                                     }, contentPadding = PaddingValues(0.dp)) { Text("${day.dayName} ${day.dayNumber}") }
-                                    if (weekLessons.isEmpty()) Text("Нет уроков", style = MaterialTheme.typography.bodySmall)
+                                    if (weekLessons.isEmpty()) Text(emptyDay(day.dateStr, entries.isNotEmpty()), style = MaterialTheme.typography.bodySmall)
                                     weekLessons.forEach { lesson ->
                                         Column(Modifier.fillMaxWidth().clickable { viewModel.openLessonDetails(lesson) }.padding(start = 2.dp)) {
                                             Text("${lesson.startTime} ${lesson.subject}", maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -345,7 +351,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
                     val selected = weekDays.getOrNull(selectedDayIndex)
                     Text(selected?.let { "${it.dayName}, ${it.dayNumber} · Уроки" } ?: "Уроки на выбранный день", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val canceled = lessons.count { it.isCanceled }
-                    val dailyTotal = if (lessons.isEmpty()) "Нет занятий" else "Уроков: ${lessons.size - canceled}"
+                    val dailyTotal = if (lessons.isEmpty()) emptyDay(selectedDateStr, rawLessons.isNotEmpty()) else "Уроков: ${lessons.size - canceled}"
                     val endTime = lessons.filterNot { it.isCanceled }.mapNotNull { parseLessonTime(it.endTime) }.maxOrNull()
                     val dayInfo = listOfNotNull(dailyTotal, endTime?.let { "до $it" }, "отменено: $canceled".takeIf { canceled > 0 })
                     Text(dayInfo.joinToString(" · "),
@@ -362,7 +368,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
                 item(key = "schedule_empty_$selectedDayIndex") {
                     ru.mesh.expressive.ui.components.ExpressiveEmptyState(
                         title = "Здесь ничего нет",
-                        subtitle = "На выбранный день уроков в расписании нет",
+                        subtitle = emptyDay(selectedDateStr, rawLessons.isNotEmpty()),
                         icon = ReMeshIcons.CalendarToday
                     )
                 }

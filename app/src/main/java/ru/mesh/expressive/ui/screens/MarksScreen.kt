@@ -108,7 +108,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
 
     // Автоопределение активного периода при запуске или загрузке расписания:
     // если текущая четверть еще не началась (и в ней 0 оценок), открываем последнюю завершенную
-    var selectedPeriod by remember(studyPeriods, subjectSummaries) {
+    var selectedPeriod by remember(studyPeriods, studentProfile.id) {
         val current = studyPeriods.firstOrNull { it.isCurrent }
         val isCurrentActiveToday = current != null &&
             current.startDate.isNotBlank() &&
@@ -227,20 +227,10 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
     }
 
     var showGpaInfoDialog by remember { mutableStateOf(false) }
-    val activeGpa by viewModel.activeGpa.collectAsState()
 
-    // Серверный средний балл за выбранный период:
-    // для конкретной четверти — среднее официальных средних баллов предметов за этот период;
-    // для "Весь год" (или если у предметов нет периодного average) — общий activeGpa с сервера МЭШ.
-    val serverPeriodGpa = remember(displaySubjectSummaries, selectedPeriod, activeGpa) {
-        if (selectedPeriod.id == "all") {
-            activeGpa
-        } else {
-            val avgs = displaySubjectSummaries.map { it.averageMark }.filter { it > 0.0 }
-            if (avgs.isNotEmpty()) avgs.average() else activeGpa
-        }
-    }
 
+    val subjectMean = displaySubjectSummaries.map { it.averageMark }
+        .filter { it > 0.0 }.takeIf { it.isNotEmpty() }?.average() ?: 0.0
     // Локальный расчёт строго по оценкам выбранного периода (четверти / всего года)
     val localGpa = remember(displaySubjectSummaries, showWeightedGpa) {
         val subjAverages = displaySubjectSummaries.mapNotNull { subj ->
@@ -301,13 +291,13 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
 
                 item(key = "gpa_hero_card") {
                     MeshProgressHero(
-                        title = "Средний балл МЭШ",
-                        value = if (serverPeriodGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", serverPeriodGpa) else "—",
+                        title = "ReMesh · среднее по предметам",
+                        value = if (subjectMean > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", subjectMean) else "—",
                         subtitle = periodSubtitle,
-                        progress = (serverPeriodGpa / 5.0).toFloat().coerceIn(0f, 1f)
+                        progress = (subjectMean / 5.0).toFloat().coerceIn(0f, 1f)
                     )
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (localGpa > 0.0) "Локальный расчёт: ${String.format(java.util.Locale.getDefault(), "%.2f", localGpa)}" else "Локальный расчёт: —", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(if (localGpa > 0.0) "По оценкам: ${String.format(java.util.Locale.getDefault(), "%.2f", localGpa)}" else "По оценкам: —", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         TextButton(onClick = { showGpaInfoDialog = true }) { Text("Почему отличается?") }
                     }
                 }
@@ -389,7 +379,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     Text(
-                        text = "Основной средний балл и рейтинг учащегося подтягиваются напрямую с серверов МЭШ.\n\nИз-за особенностей инфраструктуры МЭШ эти данные обновляются централизованно достаточно редко и нестабильно (как правило, один раз в сутки ночью). Свежие оценки, выставленные учителями в течение дня, учитываются сервером с задержкой.",
+                        text = "ReMesh усредняет показатели предметов. Для расчёта по оценкам учитываются только доступные отметки и выбранный режим веса. Официальные итоги МЭШ смотрите в карточках предметов.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

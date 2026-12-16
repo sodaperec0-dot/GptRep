@@ -892,8 +892,9 @@ class MeshMainViewModel(
         _dashboardDay.value = day
     }
 
+    val completion = repository.completion
     fun toggleHomework(id: String) {
-        repository.toggleHomework(id)
+        viewModelScope.launch { repository.toggleHomework(id) }
     }
 
     fun claimDailyGift(onResult: (String) -> Unit = {}) {
