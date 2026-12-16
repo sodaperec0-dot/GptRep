@@ -427,7 +427,7 @@ fun GiftsScreen(viewModel: MeshMainViewModel) {
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Авто-сдача заданий",
+                                        text = "Получить доступные награды",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer

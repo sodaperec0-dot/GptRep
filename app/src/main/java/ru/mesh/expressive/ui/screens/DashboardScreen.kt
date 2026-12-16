@@ -168,6 +168,7 @@ fun DashboardScreen(
         activeGpa = selectedPeriod.second ?: 0.0,
         gradePeriod = selectedPeriod.first,
         recentMarks = recentMarks,
+        openRecent = viewModel::openMarkDetails,
         onSelectGradePeriod = { showGradePeriods = true },
         epguSyncError = epguSyncError,
         isLoggedIn = viewModel.isLoggedIn,
@@ -209,6 +210,7 @@ fun DashboardContent(
     gradePeriod: String = "Текущий период",
     onSelectGradePeriod: (() -> Unit)? = null,
     recentMarks: List<Pair<String, MarkItem>> = emptyList(),
+    openRecent: (MarkItem) -> Unit = {},
     vacationsCard: @Composable (Int) -> Unit = {}
 ) {
     val focusMode = LocalUiCustomization.current[UiOption.FOCUS_MODE] == 1
@@ -458,7 +460,7 @@ fun DashboardContent(
                                 MeshSectionTitle("Последние оценки", "Все") { onNavigate(MainTab.MARKS) }
                                 if (recentMarks.isEmpty()) Text("Пока нет загруженных оценок", style = MaterialTheme.typography.bodyMedium)
                                 recentMarks.take(listOf(3, 5, 8)[blockSize]).forEach { (subject, mark) ->
-                                    MeshCard(Modifier.fillMaxWidth().clickable { onNavigate(MainTab.MARKS) }) {
+                                    MeshCard(Modifier.fillMaxWidth().clickable { openRecent(mark) }) {
                                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(subject, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(mark.rawValue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge,

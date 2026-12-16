@@ -109,6 +109,12 @@ internal fun DiarySearch(viewModel: MeshMainViewModel) {
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.EXAMS, "Экзамены", "ОГЭ ЕГЭ")
             )
             nav.forEach { (tab,title,keywords) -> add(DiaryHit(DiaryKind.NAVIGATION,title,"","",keywords,{viewModel.selectTab(tab)})) }
+            studySettings(viewModel).forEach { option ->
+                add(DiaryHit(DiaryKind.SETTINGS,option.title,"","",option.words,{
+                    viewModel.settingTarget.value = option.title
+                    viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.SETTINGS)
+                }))
+            }
             StudioSection.entries.forEach { section ->
                 val extra = when(section) {
                     StudioSection.Motion -> "Radial Actions Reactive Glass Aurora Island снегопад Particle Studio метель"
@@ -123,7 +129,7 @@ internal fun DiarySearch(viewModel: MeshMainViewModel) {
             }
             notes.forEach { note ->
                 val day = note.target.lessonDate ?: note.remindAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() }.orEmpty()
-                add(DiaryHit(DiaryKind.NOTES,note.target.subject,note.target.subject,day,note.text,{viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.NOTES)}))
+                add(DiaryHit(DiaryKind.NOTES,note.target.subject,note.target.subject,day,note.text,{viewModel.noteTarget.value = note.target.key; viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.NOTES)}))
             }
             val lessons = (schedule.values.flatten() + today + tomorrow)
                 .distinctBy { listOf(it.id, it.date, it.lessonNumber, it.subject) }

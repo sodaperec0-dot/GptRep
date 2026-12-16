@@ -50,6 +50,10 @@ internal fun PersonalNoteAction(viewModel: MeshMainViewModel, target: PersonalNo
 internal fun PersonalNotesList(viewModel: MeshMainViewModel) {
     val notes = notesFor(viewModel)
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val requested by viewModel.noteTarget.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(requested) {
+        requested?.let { editing = it; viewModel.noteTarget.value = null }
+    }
     val selected = notes.firstOrNull { it.target.key == editing }
     var creating by rememberSaveable { mutableStateOf(false) }
     val week by viewModel.weekSchedule.collectAsState()

@@ -797,6 +797,11 @@ fun SubjectMarksCard(
         Column(modifier = Modifier.padding(16.dp)) {
             val recent = validMarks.filter { it.date.isNotBlank() }.sortedBy { it.date }.takeLast(8)
             if (recent.isNotEmpty()) {
+                if (validMarks.isNotEmpty()) {
+                    Text("В расчёте ReMesh · " + validMarks.groupBy { it.effectiveValue }.toSortedMap(compareByDescending { it }).entries.joinToString("   ") { (value, marks) ->
+                        "$value × " + if (showWeightedGpa) marks.sumOf { safeGradeWeight(it.weight) }.toString() else marks.size.toString()
+                    }, style = MaterialTheme.typography.bodySmall)
+                }
                 SubjectTrend(recent, target, subjectAccent(subjectSummary.subject))
                 Spacer(Modifier.height(12.dp))
             }

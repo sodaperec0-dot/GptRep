@@ -68,6 +68,8 @@ class MeshMainViewModel(
     )
     val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
 
+    internal val noteTarget = MutableStateFlow<String?>(null)
+    internal val settingTarget = MutableStateFlow<String?>(null)
     internal val diaryToolPage = MutableStateFlow(0)
     internal val studyNotesRevision = MutableStateFlow(0)
     internal val linkedChildren = repository.linkedChildren
@@ -82,6 +84,8 @@ class MeshMainViewModel(
             return
         }
         switchingChild.value = true
+        noteTarget.value = null
+        settingTarget.value = null
         familySwitchError.value = ""
         viewModelScope.launch {
             try {

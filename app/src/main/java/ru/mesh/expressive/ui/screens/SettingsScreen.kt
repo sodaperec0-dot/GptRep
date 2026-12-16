@@ -182,7 +182,12 @@ fun SettingsScreen(
     val selectedSettingsTab = settingsTabs.firstOrNull { it.first == selectedTabKey } ?: settingsTabs.first()
 
     var settingsQuery by rememberSaveable { mutableStateOf("") }
+    val requested by viewModel.settingTarget.collectAsState()
+    LaunchedEffect(requested) {
+        requested?.let { settingsQuery = it; viewModel.settingTarget.value = null }
+    }
     val query = settingsQuery.trim()
+    val switches = studySettings(viewModel).filter { (it.title + " " + it.words).contains(query,true) }
     val tabMatches = settingsTabs.filter { it.second.contains(query, ignoreCase = true) }
     val studioMatches = StudioSection.entries.filter { item ->
         (listOf(item.title, item.detail) + item.options.map { it.title }).any { it.contains(query, ignoreCase = true) }
@@ -195,13 +200,18 @@ fun SettingsScreen(
             trailingIcon = { if (query.isNotEmpty()) IconButton({ settingsQuery = "" }) { Icon(ReMeshIcons.Close, "Очистить") } })
         if (query.isNotEmpty()) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tabMatches.forEach { (key, name) -> item(key = "tab_$key") {
+                switches.forEach { option -> item(key = option.title) {
+                val checked by option.state.collectAsState()
+                SettingsToggleRow(icon = ReMeshIcons.School, title = option.title, subtitle = option.words,
+                    isChecked = checked, onCheckedChange = option.change)
+            } }
+            tabMatches.forEach { (key, name) -> item(key = "tab_$key") {
                     SettingsActionRow(icon = ReMeshIcons.Settings, title = name, subtitle = "Раздел настроек", onClick = { selectedTabKey = key; settingsQuery = "" })
                 } }
                 studioMatches.forEach { section -> item(key = "studio_${section.name}") {
                     SettingsActionRow(icon = section.icon, title = section.title, subtitle = section.detail, onClick = { studioInitial = section; showStudio = true; settingsQuery = "" })
                 } }
-                if (tabMatches.isEmpty() && studioMatches.isEmpty()) item { Text("Разделы не найдены") }
+                if (switches.isEmpty() && tabMatches.isEmpty() && studioMatches.isEmpty()) item { Text("Разделы не найдены") }
             }
             return@Column
         }
@@ -1987,3 +1997,18 @@ internal fun StudioSystemOptions(section: StudioSection, viewModel: MeshMainView
         else -> Unit
     }
 }
+
+internal data class StudySetting(
+    val title: String, val words: String,
+    val state: kotlinx.coroutines.flow.StateFlow<Boolean>, val change: (Boolean) -> Unit
+)
+
+internal fun studySettings(vm: MeshMainViewModel) = listOf(
+    StudySetting("Скрывать выполненные ДЗ", "сделанную домашку задания", vm.hideCompletedHomework, vm::toggleHideCompletedHomework),
+    StudySetting("Компактное расписание", "вид уроков", vm.isCompactSchedule, vm::toggleCompactSchedule),
+    StudySetting("Скрывать кружки и внеурочку", "дополнительные занятия", vm.hideExtraActivities, vm::toggleHideExtraActivities),
+    StudySetting("Скрывать пустые дни", "неделя", vm.hideEmptyScheduleDays, vm::toggleHideEmptyScheduleDays),
+    StudySetting("Средневзвешенный балл", "вес оценок", vm.showWeightedGpa, vm::toggleShowWeightedGpa),
+    StudySetting("Скрывать полученные награды", "задания за звёзды", vm.hideCompletedQuests, vm::toggleHideCompletedQuests),
+    StudySetting("Шкала расписания", "время урока", vm.scheduleTimeline, vm::setScheduleTimeline)
+)

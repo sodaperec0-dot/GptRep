@@ -286,32 +286,6 @@ fun MeshMainApp(
             }
         }
     }
-    var lastBreakOpened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(updateLifecycleOwner, useSavedStartTab) {
-        if (!useSavedStartTab) return@LaunchedEffect
-        updateLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            kotlinx.coroutines.delay(150)
-            val startingTab = viewModel.currentTab.value
-            if (startingTab == MainTab.AUTH || viewModel.selectedLessonForDetails.value != null ||
-                viewModel.selectedHomeworkForDetails.value != null || viewModel.calculatorSubject.value != null) return@repeatOnLifecycle
-            val schedule = kotlinx.coroutines.withTimeoutOrNull(2500) {
-                viewModel.scheduleToday.first { it.isNotEmpty() }
-            }.orEmpty()
-            val now = java.time.LocalDateTime.now()
-            val today = now.toLocalDate().toString()
-            val pause = ru.mesh.expressive.util.currentLessonBreak(
-                schedule.filter { it.date.isBlank() || it.date.substringBefore('T') == today },
-                now.toLocalTime()
-            )
-            if (pause != null && viewModel.currentTab.value == startingTab) {
-                val key = "$today:${pause.lesson.id}:${pause.lesson.startTime}"
-                if (key != lastBreakOpened) {
-                    lastBreakOpened = key
-                    viewModel.selectTab(MainTab.DASHBOARD)
-                }
-            }
-        }
-    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
     val globalOptions = LocalUiCustomization.current
@@ -484,7 +458,7 @@ fun MeshMainApp(
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        if (!useSavedStartTab) return@LaunchedEffect
+        if (!useSavedStartTab || !viewModel.isLoggedIn || viewModel.currentTab.value != MainTab.DASHBOARD) return@LaunchedEffect
         val savedTabStr = viewModel.sessionManager.startTab
         val savedTab = try { MainTab.valueOf(savedTabStr) } catch (_: Exception) { MainTab.DASHBOARD }
         if (savedTab != MainTab.DASHBOARD) {
