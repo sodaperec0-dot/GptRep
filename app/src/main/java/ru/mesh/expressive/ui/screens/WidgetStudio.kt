@@ -102,6 +102,15 @@ internal fun WidgetStudio(close: () -> Unit) {
                     Box {
                         IconButton({ actions = true }) { Icon(ReMeshIcons.MoreHoriz,"Действия") }
                         DropdownMenu(actions,{ actions=false }) {
+                            listOf("private" to "Скрыть предмет и кабинет", "end" to "Показывать конец занятий").forEach { (key, label) ->
+                                val active = WidgetAppearanceStore.flag(context,target.provider,target.id,key)
+                                DropdownMenuItem({ Text(if (active) "✓ $label" else label) }, {
+                                    prefs.edit().putBoolean("${target.provider}/${target.id}/$key",!active).apply()
+                                    actions = false
+                                    refresh()
+                                    message = label + if (active) " · выключено" else " · включено"
+                                })
+                            }
                             DropdownMenuItem({ Text("Копировать на другой виджет") },{ actions=false;copyTo=true })
                             DropdownMenuItem({ Text("Применить ко всем") },{
                                 actions=false;targets.forEach { save(it,look) };refresh();message="Стиль применён к выбранной теме всех виджетов"

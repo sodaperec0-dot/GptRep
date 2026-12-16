@@ -99,6 +99,12 @@ class BreakWidget : AppWidgetProvider() {
                 setViewVisibility(R.id.widget_clock, if (showClock) View.VISIBLE else View.GONE)
                 setChronometerCountDown(R.id.widget_clock, true)
                 setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + (timer?.remainingSeconds ?: 0) * 1000, null, showClock)
+                val privateMode = WidgetAppearanceStore.flag(context,"timer", id, "private")
+                val finish = if (WidgetAppearanceStore.flag(context,"timer", id, "end"))
+                    lessons.filterNot { it.isCanceled }.mapNotNull { ru.mesh.expressive.util.parseLessonTime(it.endTime) }.maxOrNull()
+                    else null
+                val summary = if (privateMode && timer != null) "До " + timer.lesson.endTime else detail
+                setTextViewText(R.id.widget_detail, if (finish == null) summary else "$summary · Конец $finish")
                 applyStudio(context, "timer", id, options, width, height)
                 setOnClickPendingIntent(R.id.widget_root, lessonIntent(context, session, timer?.lesson ?: current, 4204))
             }

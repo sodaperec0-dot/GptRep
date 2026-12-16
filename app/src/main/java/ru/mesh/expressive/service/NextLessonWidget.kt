@@ -59,6 +59,13 @@ class NextLessonWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_label, if (date > day.plusDays(1)) "Следующий урок · " + date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) else next?.label ?: "Следующий урок")
                 setTextViewText(R.id.widget_title, next?.lesson?.subject ?: if (week.isEmpty()) "Нет расписания" else "Ближайших уроков нет")
                 setTextViewText(R.id.widget_detail, text)
+                val privateMode = WidgetAppearanceStore.flag(context,"lesson", id, "private")
+                val finish = if (WidgetAppearanceStore.flag(context,"lesson", id, "end"))
+                    visible(date).filterNot { it.isCanceled }.mapNotNull { ru.mesh.expressive.util.parseLessonTime(it.endTime) }.maxOrNull()
+                    else null
+                if (privateMode && next != null) setTextViewText(R.id.widget_title, "Занятие")
+                val summary = if (privateMode && next != null) next.lesson.startTime else text
+                setTextViewText(R.id.widget_detail, if (finish == null) summary else "$summary · Конец $finish")
                 applyStudio(context, "lesson", id, options, width, height)
                 setOnClickPendingIntent(R.id.widget_root, open)
             }

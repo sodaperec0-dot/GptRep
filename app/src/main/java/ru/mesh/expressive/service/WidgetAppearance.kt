@@ -65,6 +65,10 @@ internal data class WidgetAppearance(
 }
 
 internal object WidgetAppearanceStore {
+    fun flag(context: Context, provider: String, id: Int, option: String): Boolean {
+        val prefs = prefs(context)
+        return prefs.getBoolean("$provider/$id/$option", prefs.getBoolean("$provider/0/$option",false))
+    }
     fun prefs(context: Context) = context.getSharedPreferences("remesh_widget_studio", Context.MODE_PRIVATE)
     fun read(context: Context, provider: String, id: Int, dark: Boolean): WidgetAppearance? {
         val prefs = prefs(context)
@@ -76,7 +80,7 @@ internal object WidgetAppearanceStore {
     }
     fun remove(context: Context, provider: String, ids: IntArray) {
         val editor = prefs(context).edit()
-        ids.forEach { editor.remove("$provider/$it/true").remove("$provider/$it/false") }
+        ids.forEach { editor.remove("$provider/$it/true").remove("$provider/$it/false").remove("$provider/$it/private").remove("$provider/$it/end") }
         editor.apply()
     }
 }
