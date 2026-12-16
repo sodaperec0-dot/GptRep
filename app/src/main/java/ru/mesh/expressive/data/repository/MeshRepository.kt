@@ -1370,7 +1370,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                                     description = hwDesc,
                                     date = dateKey,
                                     dueDate = formattedDate,
-                                    isDone = (ev.homework.executeCount ?: 0) >= (ev.homework.totalCount ?: 1),
+                                    isDone = calendarHomeworkDone(ev.homework.executeCount, ev.homework.totalCount),
                                     hasDigitalTest = executeMatCount > 0,
                                     rawDueDate = dateKey,
                                     rawTargetDate = dateKey,
@@ -1406,79 +1406,82 @@ class MeshRepository(val sessionManager: SessionManager) {
         // 3. Домашние задания (Mobile API + EventCalendar)
         try {
             if (dynamicStudentId > 0) {
-                val hwResp = MeshNetworkClient.familyMobileApi.getHomeworksShort(
-                    currentRawAndBearer().second,
-                    dynamicProfileId,
-                    RegionRegistry.currentRegion.mesSubsystem,
-                    "diary-mobile",
-                    dynamicStudentId,
-                    weekAgoStr,
-                    twoWeeksAheadStr
-                )
-                val primaryHwList = if (hwResp.isSuccessful && hwResp.body() != null) {
-                    val payload = hwResp.body()!!.payload.orEmpty()
-                    payload.mapIndexed { idx, item ->
-                        val dateAssigned = item.dateAssignedOn ?: ""
-                        val dueDate = item.date ?: ""
-                        val lessonDateTime = item.lessonDateTime ?: ""
-                        val rawTargetDate = if (lessonDateTime.length >= 10) lessonDateTime.take(10) else dueDate
-                        val formattedDueDate = formatApiDateToReadable(dueDate, todayStr, tomorrowStr)
-                        val formattedTargetDate = formatApiDateToReadable(rawTargetDate, todayStr, tomorrowStr)
-                        val (parsedHasDigitalTest, parsedMaterialRefs, parsedMatUuidsCount) =
-                            parseHomeworkMaterialsAmount(item.materialsAmount, item.homeworkEntryStudentId)
-                        HomeworkItem(
-                            id = item.homeworkEntryStudentId?.toString()
-                                ?: "hw_${item.lessonId ?: 0}_${item.subjectId ?: 0}_${dueDate}_${idx}",
-                            homeworkEntryStudentId = item.homeworkEntryStudentId,
-                            lessonId = item.lessonId,
-                            subject = item.subjectName ?: "Предмет",
-                            subjectId = item.subjectId ?: 0L,
-                            description = item.description ?: "Задание",
-                            date = dateAssigned,
-                            dueDate = formattedDueDate,
-                            isDone = item.isDone == true,
-                            hasDigitalTest = parsedHasDigitalTest,
-                            createdAt = dateAssigned,
-                            attachments = item.attachments.orEmpty().map { a ->
-                                val baseSchoolUrl = RegionRegistry.currentRegion.apiSchoolUrl.trimEnd('/')
-                                val downloadUrl = when {
-                                    !a.url.isNullOrBlank() -> RegionRegistry.rewriteUrl(a.url)
-                                    !a.link.isNullOrBlank() -> RegionRegistry.rewriteUrl(a.link)
-                                    a.fileId != null && item.homeworkEntryStudentId != null ->
-                                        "$baseSchoolUrl/api/family/mobile/v1/homeworks/${item.homeworkEntryStudentId}/attachment/${a.fileId}"
-                                    a.id != null && item.homeworkEntryStudentId != null ->
-                                        "$baseSchoolUrl/api/family/mobile/v1/homeworks/${item.homeworkEntryStudentId}/attachment/${a.id}"
-                                    else -> ""
-                                }
-                                HomeworkAttachmentItem(
-                                    id = a.id,
-                                    fileId = a.fileId ?: a.id,
-                                    name = a.name ?: a.fileName ?: "Файл",
-                                    url = downloadUrl
-                                )
-                            },
-                            materialRefs = parsedMaterialRefs,
-                            rawDueDate = dueDate,
-                            rawTargetDate = rawTargetDate,
-                            targetDate = formattedTargetDate,
-                            assignedDate = dateAssigned,
-                            materialsCount = parsedMatUuidsCount + (item.attachments?.size ?: 0)
-                        )
-                    }
-                } else emptyList()
+                val payload = try {
+                    MeshNetworkClient.familyMobileApi.getHomeworksShort(
+                        currentRawAndBearer().second,
+                        dynamicProfileId,
+                        RegionRegistry.currentRegion.mesSubsystem,
+                        "diary-mobile",
+                        dynamicStudentId,
+                        weekAgoStr,
+                        twoWeeksAheadStr
+                    ).takeIf { it.isSuccessful && it.code() != 202 }?.body()?.payload
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                val primaryHwList = payload?.mapIndexed { idx, item ->
+                    val dateAssigned = item.dateAssignedOn ?: ""
+                    val dueDate = item.date ?: ""
+                    val lessonDateTime = item.lessonDateTime ?: ""
+                    val rawTargetDate = if (lessonDateTime.length >= 10) lessonDateTime.take(10) else dueDate
+                    val formattedDueDate = formatApiDateToReadable(dueDate, todayStr, tomorrowStr)
+                    val formattedTargetDate = formatApiDateToReadable(rawTargetDate, todayStr, tomorrowStr)
+                    val (parsedHasDigitalTest, parsedMaterialRefs, parsedMatUuidsCount) =
+                        parseHomeworkMaterialsAmount(item.materialsAmount, item.homeworkEntryStudentId)
+                    HomeworkItem(
+                        id = item.homeworkEntryStudentId?.toString()
+                            ?: "hw_${item.lessonId ?: 0}_${item.subjectId ?: 0}_${dueDate}_${idx}",
+                        homeworkEntryStudentId = item.homeworkEntryStudentId,
+                        lessonId = item.lessonId,
+                        subject = item.subjectName ?: "Предмет",
+                        subjectId = item.subjectId ?: 0L,
+                        description = item.description ?: "Задание",
+                        date = dateAssigned,
+                        dueDate = formattedDueDate,
+                        isDone = item.isDone == true,
+                        hasDigitalTest = parsedHasDigitalTest,
+                        createdAt = dateAssigned,
+                        attachments = item.attachments.orEmpty().map { a ->
+                            val baseSchoolUrl = RegionRegistry.currentRegion.apiSchoolUrl.trimEnd('/')
+                            val downloadUrl = when {
+                                !a.url.isNullOrBlank() -> RegionRegistry.rewriteUrl(a.url)
+                                !a.link.isNullOrBlank() -> RegionRegistry.rewriteUrl(a.link)
+                                a.fileId != null && item.homeworkEntryStudentId != null ->
+                                    "$baseSchoolUrl/api/family/mobile/v1/homeworks/${item.homeworkEntryStudentId}/attachment/${a.fileId}"
+                                a.id != null && item.homeworkEntryStudentId != null ->
+                                    "$baseSchoolUrl/api/family/mobile/v1/homeworks/${item.homeworkEntryStudentId}/attachment/${a.id}"
+                                else -> ""
+                            }
+                            HomeworkAttachmentItem(
+                                id = a.id,
+                                fileId = a.fileId ?: a.id,
+                                name = a.name ?: a.fileName ?: "Файл",
+                                url = downloadUrl
+                            )
+                        },
+                        materialRefs = parsedMaterialRefs,
+                        rawDueDate = dueDate,
+                        rawTargetDate = rawTargetDate,
+                        targetDate = formattedTargetDate,
+                        assignedDate = dateAssigned,
+                        materialsCount = parsedMatUuidsCount + (item.attachments?.size ?: 0)
+                    )
+                }
 
-                val combinedHw = mergeHomeworkLists(primaryHwList, extraHwList)
+                val combinedHw = refreshedHomework(_homeworkList.value, primaryHwList, extraHwList)
                     .sortedWith(
                         compareBy<HomeworkItem> { it.isDone }
                             .thenBy { if (it.rawTargetDate.isNotBlank()) it.rawTargetDate else if (it.rawDueDate.isNotBlank()) it.rawDueDate else "9999-99-99" }
                             .thenBy { if (it.rawDueDate.isNotBlank()) it.rawDueDate else "9999-99-99" }
                             .thenBy { it.subject }
                     )
-                val homeworkLoaded = hwResp.isSuccessful && hwResp.body() != null
+                val homeworkLoaded = primaryHwList != null
                 if (homeworkLoaded) sessionManager.recordDiaryCoverage("homework", weekAgoStr, twoWeeksAheadStr)
-                if (homeworkLoaded || combinedHw.isNotEmpty()) {
+                if (homeworkLoaded || extraHwList.isNotEmpty()) {
                     sessionManager.cachedHomeworkList = combinedHw
-                    _completion.value = emptyMap()
+                    if (homeworkLoaded) _completion.value = emptyMap()
                     _homeworkList.value = combinedHw
                 }
             }
