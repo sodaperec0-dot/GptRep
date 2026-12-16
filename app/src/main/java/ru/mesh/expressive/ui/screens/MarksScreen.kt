@@ -325,6 +325,16 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                         key = { index, it -> "${index}_${it.subjectId}_${it.subject}" },
                         contentType = { _, _ -> "subject" }
                     ) { _, subject ->
+                        if (viewModel.isLoggedIn && viewModel.sessionManager.getActiveRegion() == ru.mesh.expressive.data.remote.RegionRegistry.MOSCOW &&
+                            selectedPeriod.id != "all" && selectedPeriod.startDate.isNotBlank()) {
+                            subject.periods.singleOrNull { it.startDate == selectedPeriod.startDate &&
+                                it.endDate == selectedPeriod.endDate }?.average?.takeIf { it > 0 }?.let { official ->
+                                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                    Text("${subject.subject} · МЭШ за период  " + String.format("%.2f", official),
+                                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
                         SubjectMarksCard(
                             roundingLimits = roundingLimits,
                             subjectSummary = subject,

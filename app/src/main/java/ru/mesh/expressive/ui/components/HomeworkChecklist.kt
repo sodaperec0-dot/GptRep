@@ -20,6 +20,7 @@ internal fun HomeworkChecklist(viewModel: MeshMainViewModel, id: String) {
     var input by rememberSaveable(id) { mutableStateOf("") }
     fun save(value: List<HomeworkStep>) {
         val all = session.homeworkSteps
+        viewModel.studyNotesRevision.value++
         session.homeworkSteps = if (value.isEmpty()) all - id else all + (id to value)
         steps = value
     }

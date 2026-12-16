@@ -201,7 +201,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
         if (!hideEmptyScheduleDays) weekDays
         else {
             weekDays.filter { day ->
-                day.isToday || (weekSchedule[day.dateStr]?.isNotEmpty() == true)
+                day.isToday || weekSchedule[day.dateStr]?.isEmpty() != true
             }.ifEmpty { weekDays }
         }
     }
