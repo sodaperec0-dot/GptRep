@@ -113,6 +113,19 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLink(intent: android.content.Intent?) {
         val vm = viewModelRef ?: return
+        intent?.getStringExtra("widget_lesson")?.let { key ->
+            intent.removeExtra("widget_lesson")
+            if (!vm.isLoggedIn || vm.switchingChild.value) return
+            val lesson = vm.weekSchedule.value.values.flatten().singleOrNull {
+                !it.isCanceled && ru.mesh.expressive.service.lessonKey(vm.sessionManager.vipHistoryScope, it) == key
+            }
+            vm.closeLessonDetails()
+            vm.closeHomeworkDetails()
+            vm.closeMarkDetails()
+            vm.selectTab(MainTab.SCHEDULE)
+            if (lesson != null) vm.openLessonDetails(lesson)
+            return
+        }
         if (intent?.getBooleanExtra("mesh_open_study_notes", false) == true) {
             intent.removeExtra("mesh_open_study_notes")
             vm.selectTab(MainTab.NOTES)
@@ -164,7 +177,8 @@ class MainActivity : ComponentActivity() {
             val quickPreview by mainViewModel.quickGlassPreview.collectAsState()
             val customization = quickPreview?.options ?: savedCustomization
             val hasLaunchDestination = remember {
-                intent?.getBooleanExtra("mesh_open_tomorrow", false) == true ||
+                intent?.hasExtra("widget_lesson") == true ||
+                    intent?.getBooleanExtra("mesh_open_tomorrow", false) == true ||
                     intent?.getBooleanExtra("mesh_open_study_notes", false) == true
             }
             val density = LocalDensity.current

@@ -43,9 +43,12 @@ class NextLessonWidget : AppWidgetProvider() {
             val now = LocalDateTime.now()
             val day = now.toLocalDate()
             val week = if (session.isLoggedIn) session.cachedWeekSchedule.orEmpty() else emptyMap()
-            val next = upcomingLesson(week[day.toString()].orEmpty(), week[day.plusDays(1).toString()].orEmpty(), now.toLocalTime())
-            val intent = Intent(context, MainActivity::class.java).putExtra("mesh_open_tomorrow", true)
-            val open = PendingIntent.getActivity(context, 4203, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val future = ru.mesh.expressive.util.nextLessonDate(day, week)
+            fun visible(date: java.time.LocalDate) = week[date.toString()].orEmpty()
+                .filterNot { session.hideExtraActivities && it.isExtraActivity }
+            val next = upcomingLesson(visible(day), visible(future), now.toLocalTime())
+            val date = if (next?.label == "Первый урок завтра") future else day
+            val open = lessonIntent(context, session, next?.lesson, 4203)
             val room = next?.lesson?.roomLabel().orEmpty().takeIf { options[UiOption.WIDGET_ROOM] == 0 }
             val text = if (next != null) listOfNotNull(next.lesson.startTime, room).filter(String::isNotBlank).joinToString(" · ")
                 else if (week.containsKey(day.toString()) && week.containsKey(day.plusDays(1).toString())) "Сегодня и завтра"
@@ -53,7 +56,7 @@ class NextLessonWidget : AppWidgetProvider() {
             for (id in ids) {
             val view = sizedWidgetViews(manager, id) { width, height ->
                 RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
-                setTextViewText(R.id.widget_label, next?.label ?: "Следующий урок")
+                setTextViewText(R.id.widget_label, if (date > day.plusDays(1)) "Следующий урок · " + date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) else next?.label ?: "Следующий урок")
                 setTextViewText(R.id.widget_title, next?.lesson?.subject ?: if (week.isEmpty()) "Нет расписания" else "Ближайших уроков нет")
                 setTextViewText(R.id.widget_detail, text)
                 applyStudio(context, "lesson", id, options, width, height)
@@ -64,4 +67,18 @@ class NextLessonWidget : AppWidgetProvider() {
             }
         }
     }
+}
+
+internal fun lessonKey(owner: String?, lesson: ru.mesh.expressive.data.model.LessonScheduleItem): String {
+    val key = listOf(owner, lesson.id, lesson.date, lesson.startTime, lesson.subject).joinToString("\u0000")
+    return android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256")
+        .digest(key.toByteArray()), android.util.Base64.NO_WRAP)
+}
+
+internal fun lessonIntent(context: Context, session: SessionManager,
+    lesson: ru.mesh.expressive.data.model.LessonScheduleItem?, request: Int): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java).putExtra("widget_lesson",
+        lesson?.let { lessonKey(session.vipHistoryScope, it) }.orEmpty())
+    return PendingIntent.getActivity(context, request, intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }

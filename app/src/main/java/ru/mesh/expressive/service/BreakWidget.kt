@@ -64,7 +64,7 @@ class BreakWidget : AppWidgetProvider() {
             val now = ZonedDateTime.now()
             val day = now.toLocalDate()
             val week = if (session.isLoggedIn) session.cachedWeekSchedule.orEmpty() else emptyMap()
-            val lessons = week[day.toString()].orEmpty().filterNot { it.isCanceled || it.isExtraActivity }
+            val lessons = week[day.toString()].orEmpty().filterNot { it.isCanceled || (session.hideExtraActivities && it.isExtraActivity) }
             val time = now.toLocalTime()
             val timer = schoolCountdown(lessons, time)
             val pause = timer?.takeUnless { it.duringLesson }
@@ -100,8 +100,7 @@ class BreakWidget : AppWidgetProvider() {
                 setChronometerCountDown(R.id.widget_clock, true)
                 setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + (timer?.remainingSeconds ?: 0) * 1000, null, showClock)
                 applyStudio(context, "timer", id, options, width, height)
-                setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 4204,
-                    Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+                setOnClickPendingIntent(R.id.widget_root, lessonIntent(context, session, timer?.lesson ?: current, 4204))
             }
             }
             manager.updateAppWidget(id, views)
