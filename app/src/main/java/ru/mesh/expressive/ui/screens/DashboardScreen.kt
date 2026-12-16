@@ -1,6 +1,9 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.util.HomeworkListState
+import ru.mesh.expressive.util.listState
+import ru.mesh.expressive.data.model.HomeworkCoverage
 import ru.mesh.expressive.util.datesOn
 import ru.mesh.expressive.data.model.HomeworkSync
 import ru.mesh.expressive.ui.components.label
@@ -98,6 +101,7 @@ fun DashboardScreen(
     val scheduleToday by viewModel.scheduleToday.collectAsState()
     val scheduleTomorrow by viewModel.scheduleTomorrow.collectAsState()
     val homeworkList by viewModel.homeworkList.collectAsState()
+    val homeworkCoverage by viewModel.homeworkCoverage.collectAsState()
     val meals by viewModel.mealsBalance.collectAsState()
     val dashboardDay by viewModel.dashboardDay.collectAsState()
     val isCompactSchedule by viewModel.isCompactSchedule.collectAsState()
@@ -181,6 +185,7 @@ fun DashboardScreen(
         scheduleToday = filteredToday,
         scheduleTomorrow = filteredTomorrow,
         homeworkList = homeworkList,
+        homeworkCoverage = homeworkCoverage,
         meals = meals,
         dashboardDay = dashboardDay,
         isCompactSchedule = isCompactSchedule,
@@ -232,6 +237,7 @@ fun DashboardContent(
     recentMarks: List<Pair<String, MarkItem>> = emptyList(),
     week: Map<String,List<LessonScheduleItem>> = emptyMap(),
     completions: Map<String, HomeworkSync> = emptyMap(),
+    homeworkCoverage: HomeworkCoverage = HomeworkCoverage(),
     adaptive: Boolean = false,
     parent: Boolean = false,
     switchMode: ((Boolean) -> Unit)? = null,
@@ -287,6 +293,13 @@ fun DashboardContent(
     val next = ru.mesh.expressive.util.nextLessonDate(today, week)
     val dayTitle = "к " + next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
     val tomorrowHw = homeworkList.filter { !it.isDone && it.forDay(next) }
+    val homeworkState = homeworkCoverage.listState(today, homeworkList.isNotEmpty(), isRefreshing, !isLoggedIn)
+    val nextState = homeworkCoverage.listState(today, tomorrowHw.isNotEmpty(), isRefreshing, !isLoggedIn, listOf(next))
+    val preparation = when {
+        nextState == HomeworkListState.READY -> "осталось ${tomorrowHw.size}"
+        tomorrowHw.isNotEmpty() -> "известно заданий · ${tomorrowHw.size}"
+        else -> nextState.hint
+    }
 
     val order = when {
         !adaptive -> dashboardLayout.order
@@ -341,7 +354,7 @@ fun DashboardContent(
                             "Замен · " + actualToday.count { it.isReplacement && !it.isCanceled }).joinToString("   "))
                         if (parent) TextButton({ onNavigate(MainTab.ATTENDANCE) }) { Text("Посещаемость и проходы") }
                     }
-                    TextButton({ onNavigate(MainTab.TOMORROW) }) { Text("Подготовка $dayTitle · осталось ${tomorrowHw.size}  ›") }
+                    TextButton({ onNavigate(MainTab.TOMORROW) }) { Text("Подготовка $dayTitle · $preparation  ›") }
                 }
             }
             val notices = completions.filterValues { it == HomeworkSync.SENDING || it == HomeworkSync.UNCONFIRMED }
@@ -475,7 +488,7 @@ fun DashboardContent(
                         scheduleTomorrow.filter { it.date.isBlank() || it.date.substringBefore('T') == today.plusDays(1).toString() },
                         now.toLocalTime()
                     ),
-                    homeworkCount = tomorrowHw.size,
+                    homeworkSummary = "Задания $dayTitle · $preparation",
                     evening = evening,
                     size = blockSize,
                     onSchedule = { onNavigate(MainTab.SCHEDULE) },
@@ -496,7 +509,8 @@ fun DashboardContent(
             item(key = "quick_summary") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 val stats: @Composable (Modifier) -> Unit = { width ->
                     MeshQuickStat("Среднее · ReMesh", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", gradePeriod, ReMeshIcons.Grade, width, compact = blockSize == 0) { onSelectGradePeriod?.invoke() ?: onNavigate(MainTab.MARKS) }
-                    MeshQuickStat("Домашние задания", homeworkList.count { !it.isDone }.toString(), "Не выполнено", ReMeshIcons.EditNote, width, compact = blockSize == 0) { onNavigate(MainTab.HOMEWORK) }
+                    MeshQuickStat("Домашние задания", homeworkState.count(homeworkList.count { !it.isDone }),
+                        homeworkState.hint.ifEmpty { "Не выполнено" }, ReMeshIcons.EditNote, width, compact = blockSize == 0) { onNavigate(MainTab.HOMEWORK) }
                 }
                 if (blockSize == 2) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     stats(Modifier.fillMaxWidth())
@@ -555,11 +569,27 @@ fun DashboardContent(
                     }
                     "HOMEWORK" -> {
             item(key = "homework_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
-                MeshSectionTitle(sectionTitle, "Все") { onNavigate(MainTab.HOMEWORK) }
+                Column {
+                    MeshSectionTitle(sectionTitle, "Все") { onNavigate(MainTab.HOMEWORK) }
+                    if (displayedHw.isNotEmpty() && homeworkState != HomeworkListState.READY) {
+                        Text(homeworkState.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
              }}
             if (displayedHw.isEmpty()) {
                 item(key = "homework_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
-                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Нет заданий", if (homeworkList.isEmpty()) "Домашних заданий не найдено" else "Все задания выполнены", ReMeshIcons.CheckCircleOutline)
+                    if (homeworkState != HomeworkListState.READY) {
+                        MeshCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(homeworkState.hint, style = MaterialTheme.typography.titleMedium)
+                                if (!isRefreshing) TextButton(onRefresh) { Text("Обновить задания") }
+                            }
+                        }
+                    } else {
+                        ru.mesh.expressive.ui.components.ExpressiveEmptyState(
+                            "Нет активных заданий", if (homeworkList.isEmpty()) "Домашних заданий не найдено" else "Все задания отмечены выполненными",
+                            ReMeshIcons.CheckCircleOutline)
+                    }
                  }}
             } else {
                 itemsIndexed(items = if (blockSize == 0) displayedHw.take(1) else if (blockSize == 2) (if (hasTomorrowHw) tomorrowHw else homeworkList.filterNot { it.isDone }).take(5) else displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->

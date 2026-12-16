@@ -240,7 +240,8 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
     val tomorrowLessons by viewModel.scheduleTomorrow.collectAsState()
     val homework by viewModel.homeworkList.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
-    val next = ru.mesh.expressive.util.nextLessonDate(LocalDate.now(), schedule)
+    val coverage by viewModel.homeworkCoverage.collectAsState()
+    val next = ru.mesh.expressive.util.nextLessonDate(ru.mesh.expressive.ui.components.currentDiaryDate(), schedule)
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val date = picked?.let { LocalDate.parse(it) } ?: next
     val revision by viewModel.studyNotesRevision.collectAsState()
@@ -300,8 +301,11 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
         }
         item {
             Text("Задания к этому дню", style = MaterialTheme.typography.titleMedium)
-            if (assignments.isEmpty()) Text(if (homeworkSaved != null) "Заданий нет"
-                else "Задания на эту дату ещё не загружены")
+            if (assignments.isEmpty()) Text(when {
+                coverage.covers(date) -> "Заданий нет"
+                homeworkSaved != null -> "В сохранённом списке заданий нет"
+                else -> "Задания на эту дату ещё не загружены"
+            })
         }
         items(assignments) { item ->
             val description = listOfNotNull(

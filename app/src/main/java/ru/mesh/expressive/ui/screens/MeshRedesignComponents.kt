@@ -169,7 +169,7 @@ internal fun MeshDailyHero(
     name: String,
     date: String,
     upcoming: ru.mesh.expressive.util.UpcomingLesson?,
-    homeworkCount: Int,
+    homeworkSummary: String,
     evening: Boolean = false,
     size: Int = 1,
     onSchedule: () -> Unit,
@@ -210,7 +210,7 @@ internal fun MeshDailyHero(
             }
             HorizontalDivider(color = color.onPrimaryContainer.copy(alpha = 0.18f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (evening) "Осталось подготовить: $homeworkCount" else "Задания на завтра: $homeworkCount", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(homeworkSummary, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = onSchedule) { Text("Расписание", color = color.onPrimaryContainer) }
             }
         }

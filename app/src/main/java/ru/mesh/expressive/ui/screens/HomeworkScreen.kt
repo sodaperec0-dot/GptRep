@@ -1,6 +1,8 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.util.HomeworkListState
+import ru.mesh.expressive.util.listState
 import ru.mesh.expressive.util.datesOn
 import ru.mesh.expressive.data.model.HomeworkSync
 import ru.mesh.expressive.ui.components.label
@@ -98,6 +100,16 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     }
 
     val totalCount = homeworkList.size
+    val coverage by viewModel.homeworkCoverage.collectAsState()
+    val totalState = coverage.listState(today, totalCount > 0, isRefreshing, !viewModel.isLoggedIn)
+    val filterDays = when (filter) {
+        "Сегодня" -> listOf(today)
+        "На завтра" -> listOf(nextDay)
+        "Неделя" -> List(7) { today.plusDays(it.toLong()) }
+        else -> emptyList()
+    }
+    val filterState = coverage.listState(today, totalCount > 0, isRefreshing, !viewModel.isLoggedIn, filterDays)
+    val hasSearch = query.isNotBlank() || subject.isNotBlank()
 
     ExpressivePullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -113,7 +125,18 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
         ) {
             item(key = "homework_header") {
                 val remaining = homeworkList.count { !it.isDone }
-                MeshProgressHero("Домашние задания", "${totalCount - remaining} из $totalCount", if (totalCount == 0) "Заданий пока нет" else "Осталось выполнить: $remaining", if (totalCount > 0) (totalCount - remaining).toFloat() / totalCount else 0f)
+                val complete = totalState == HomeworkListState.READY
+                val headline = if (totalCount == 0 && !complete) "—" else "${totalCount - remaining} из $totalCount"
+                val subtitle = when {
+                    !complete -> totalState.hint
+                    totalCount == 0 -> "Заданий пока нет"
+                    else -> "Осталось выполнить · $remaining"
+                }
+                MeshProgressHero("Домашние задания", headline, subtitle,
+                    if (totalCount > 0) (totalCount - remaining).toFloat() / totalCount else 0f)
+                if (!isRefreshing && !complete) {
+                    TextButton(onClick = { viewModel.refreshData() }) { Text("Обновить задания") }
+                }
             }
 
             item(key = "homework_filters") {
@@ -137,7 +160,23 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                             FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(if (option == "На завтра") "К " + nextDay.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) else if (option == "Невыполненные") "Активные" else option) })
                         }
                     }
-                    TextButton({ more = !more }) { Text(if (more) "Свернуть" else "Все фильтры · $filter") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({ more = !more }, modifier = Modifier.weight(1f, fill = false)) {
+                            Text(when {
+                                more -> "Свернуть"
+                                filter in filters.take(4) -> "Ещё фильтры"
+                                else -> "Ещё фильтры · $filter"
+                            })
+                        }
+                        if (hasSearch || filter != initialFilter) {
+                            TextButton({
+                                query = ""
+                                subject = ""
+                                filter = initialFilter
+                                more = false
+                            }) { Text("Сбросить") }
+                        }
+                    }
                     if (more) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         filters.drop(4).forEach { option ->
                             FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
@@ -149,17 +188,29 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
             // List of Homework Items
             if (filteredList.isEmpty()) {
                 item {
-                    val emptySubtitle = when (filter) {
-                        "На завтра" -> "На ближайший учебный день заданий не найдено"
-                        "Невыполненные" -> "Нет активных заданий по выбранным фильтрам"
-                        "с ЦДЗ" -> "Заданий с ЦДЗ не найдено"
-                        else -> "Домашние задания отсутствуют"
+                    val unverified = filterState != HomeworkListState.READY
+                    val emptySubtitle = when {
+                        unverified -> "Полного списка за этот период пока нет"
+                        hasSearch -> "Попробуйте другой запрос или сбросьте фильтры"
+                        filter == "На завтра" -> "К выбранному дню заданий не найдено"
+                        filter == "Невыполненные" -> "Нет активных заданий"
+                        filter == "с ЦДЗ" -> "Заданий с ЦДЗ не найдено"
+                        hideCompletedHomework && filter != "Выполненные" && totalCount > 0 -> "Выполненные задания скрыты настройкой"
+                        else -> "Нет заданий по выбранному фильтру"
                     }
                     ExpressiveEmptyState(
-                        title = "Здесь ничего нет",
+                        title = when {
+                            unverified -> filterState.hint
+                            hasSearch -> "Совпадений нет"
+                            else -> "Здесь ничего нет"
+                        },
                         subtitle = emptySubtitle,
-                        icon = if (filter == "Невыполненные") ReMeshIcons.CheckCircleOutline else ReMeshIcons.Inbox
+                        icon = if (!unverified && !hasSearch && filter == "Невыполненные")
+                            ReMeshIcons.CheckCircleOutline else ReMeshIcons.Inbox
                     )
+                    if (unverified && totalState == HomeworkListState.READY && !isRefreshing) {
+                        TextButton({ viewModel.refreshData() }) { Text("Обновить задания") }
+                    }
                 }
             } else {
                 itemsIndexed(filteredList, key = { index, it -> "${index}_${it.id}" }) { index, hw ->
