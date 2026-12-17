@@ -141,6 +141,12 @@ class MeshMainViewModel(
         return true
     }
 
+    internal fun openScheduleOn(date: java.time.LocalDate) {
+        if (changingAccount.value || switchingChild.value) return
+        scheduleTarget.value = date.toString()
+        selectTab(MainTab.SCHEDULE)
+    }
+
     internal fun showWidgetSchedule(key: String): Boolean {
         if (!isLoggedIn || changingAccount.value || switchingChild.value) return false
         val lesson = ru.mesh.expressive.service.findWidgetLesson(sessionManager.navigationOwner, key, weekSchedule.value)

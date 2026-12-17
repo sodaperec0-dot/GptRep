@@ -25,6 +25,13 @@ internal fun LessonScheduleItem.runningFraction(day: LocalDate, now: LocalDateTi
     return (time.toNanoOfDay() - start.toNanoOfDay()).toFloat() / (end.toNanoOfDay() - start.toNanoOfDay())
 }
 
+internal fun Int.lessonCountLabel(): String = when {
+    this % 100 in 11..14 -> "$this уроков"
+    this % 10 == 1 -> "$this урок"
+    this % 10 in 2..4 -> "$this урока"
+    else -> "$this уроков"
+}
+
 internal data class DayAgenda(
     val lessons: List<LessonScheduleItem>,
     val focus: LessonScheduleItem?,

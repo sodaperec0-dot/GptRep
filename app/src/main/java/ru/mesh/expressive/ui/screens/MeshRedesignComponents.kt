@@ -1,6 +1,5 @@
 package ru.mesh.expressive.ui.screens
 
-import ru.mesh.expressive.ui.components.reMeshEntrance
 import ru.mesh.expressive.ui.components.reMeshMotionEnabled
 import ru.mesh.expressive.ui.components.reMeshTween
 import androidx.compose.animation.AnimatedContent
@@ -19,7 +18,6 @@ import ru.mesh.expressive.util.roomLabel
 import ru.mesh.expressive.util.absenceLabel
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import ru.mesh.expressive.util.SchoolCountdown
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -102,44 +100,6 @@ internal fun subjectAccent(subject: String): Color {
 }
 
 @Composable
-internal fun MeshCountdownHero(timer: SchoolCountdown, onLesson: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val elapsed = 1f - timer.remainingSeconds.toFloat() / timer.durationSeconds.coerceAtLeast(1)
-    val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
-        elapsed.coerceIn(0f, 1f), ru.mesh.expressive.ui.components.reMeshTween(350,
-            ru.mesh.expressive.ui.components.reMeshMotionEnabled()), label = "breakProgress"
-    )
-    Column(Modifier.reMeshEntrance(timer.lesson.startTime), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.primary, contentColor = colors.onPrimary) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(timer.label, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                    style = MaterialTheme.typography.headlineSmall)
-                Text("%d:%02d".format(java.util.Locale.ROOT, timer.remainingSeconds / 60, timer.remainingSeconds % 60),
-                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Medium)
-                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(15.dp)) {
-                    val count = (size.width / 8.dp.toPx()).toInt().coerceAtLeast(1)
-                    for (tick in 0..count) {
-                        val x = tick * size.width / count
-                        drawLine(colors.onPrimary.copy(alpha = if (tick <= animatedProgress * count) 1f else .35f),
-                            Offset(x, if (tick % 5 == 0) 0f else size.height * .4f), Offset(x, size.height), 2.dp.toPx())
-                    }
-                }
-                Text("Звонок в ${timer.bellTime}", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        Surface(onClick = onLesson, shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (timer.duringLesson) "Сейчас идёт" else "Следующий урок", style = MaterialTheme.typography.labelMedium)
-                Text(listOf(timer.lesson.subject, timer.lesson.roomLabel()).filter(String::isNotBlank).joinToString(" · "),
-                    style = MaterialTheme.typography.titleLarge)
-                LessonStatusBadges(timer.lesson)
-            }
-        }
-    }
-}
-
-@Composable
 internal fun MeshTodayPriority(label: String, red: Boolean, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
@@ -156,11 +116,13 @@ internal fun MeshTodayPriority(label: String, red: Boolean, onOpen: () -> Unit) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MeshSectionTitle(title: String, action: String, onAction: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        TextButton(onClick = onAction) { Text(action) }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.CenterVertically))
+        TextButton(onClick = onAction, modifier = Modifier.align(Alignment.CenterVertically)) { Text(action) }
     }
 }
 

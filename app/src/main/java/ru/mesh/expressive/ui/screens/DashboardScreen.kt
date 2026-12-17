@@ -3,6 +3,8 @@ package ru.mesh.expressive.ui.screens
 import ru.mesh.expressive.util.forDay
 import ru.mesh.expressive.util.lessonsOn
 import ru.mesh.expressive.util.runningFraction
+import ru.mesh.expressive.util.dayAgenda
+import ru.mesh.expressive.ui.components.StudySwitch
 import ru.mesh.expressive.util.upcomingAt
 import ru.mesh.expressive.util.restoredHomeDay
 import ru.mesh.expressive.util.dashboardSelection
@@ -15,9 +17,6 @@ import ru.mesh.expressive.util.datesOn
 import ru.mesh.expressive.data.model.HomeworkSync
 import ru.mesh.expressive.ui.components.label
 import ru.mesh.expressive.ui.components.completionAction
-import ru.mesh.expressive.ui.components.auroraGlass
-import ru.mesh.expressive.ui.components.reactiveGlass
-import androidx.compose.ui.graphics.Brush
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -26,7 +25,6 @@ import androidx.compose.ui.platform.LocalView
 import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.LocalFloatingDockClearance
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -62,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.data.model.*
-import ru.mesh.expressive.ui.components.ExpressiveChipSegmentedToggle
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
 import ru.mesh.expressive.ui.components.expressiveBounceClick
 import ru.mesh.expressive.ui.theme.*
@@ -80,7 +77,7 @@ private fun DashboardBlockLook(style: ru.mesh.expressive.ui.layout.DashboardBloc
     val background = style.rgb?.let { Color(0xFF000000 or it.toLong()) }
     val custom = background?.let {
         val foreground = readableOn(it)
-        colors.copy(surfaceContainerLow = it, surfaceContainer = it, surface = it, primaryContainer = it,
+        colors.copy(surfaceContainerLow = it, surfaceContainer = it, surfaceContainerHigh = it, surface = it, primaryContainer = it,
             onSurface = foreground, onSurfaceVariant = foreground, onPrimaryContainer = foreground,
             primary = foreground, onPrimary = it)
     } ?: colors
@@ -202,6 +199,7 @@ fun DashboardScreen(
         adaptive = adaptive,
         parent = children.isNotEmpty(),
         switchMode = viewModel::setAdaptiveHome,
+        onScheduleDay = viewModel::openScheduleOn,
         week = week,
         profile = profile,
         scheduleToday = filteredToday,
@@ -233,7 +231,6 @@ fun DashboardScreen(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardContent(
     profile: StudentProfile,
@@ -268,6 +265,8 @@ fun DashboardContent(
     parent: Boolean = false,
     switchMode: ((Boolean) -> Unit)? = null,
     openRecent: (MarkItem) -> Unit = {},
+    onScheduleDay: (java.time.LocalDate) -> Unit = { onNavigate(MainTab.SCHEDULE) },
+    clock: State<java.time.LocalDateTime> = rememberSchoolClock(week, active),
     vacationsCard: @Composable (Int) -> Unit = {}
 ) {
     val focusMode = LocalUiCustomization.current[UiOption.FOCUS_MODE] == 1
@@ -276,7 +275,6 @@ fun DashboardContent(
     if (showLayoutEditor && onLayoutChanged != null) {
         DashboardLayoutEditor(layoutSpec, onLayoutChanged) { showLayoutEditor = false }
     }
-    val clock = rememberSchoolClock(week, active)
     val now by remember(clock) { derivedStateOf { clock.value.withSecond(0).withNano(0) } }
     val today = now.toLocalDate()
     val visibleWeek = remember(week, hiddenExtra) {
@@ -304,15 +302,14 @@ fun DashboardContent(
             }
         }
     }
-    val dayBreak = timerMode?.takeUnless { it.second }?.first
-    val endOfDay = remember(actualToday) {
-        actualToday.filterNot { it.isCanceled || it.isExtraActivity }.mapNotNull {
-            ru.mesh.expressive.util.parseLessonTime(it.endTime)
-        }.maxOrNull()
+    val agenda = remember(actualToday, now, timerMode) {
+        dayAgenda(actualToday, now, if (timerMode != null) ru.mesh.expressive.util.schoolCountdown(actualToday, clock.value.toLocalTime()) else null)
     }
+    val endOfDay = agenda.lastBell
     val evening = endOfDay?.let { now.toLocalTime() >= it } == true
     val priorityLesson = actualToday.filter {
-        !it.isCanceled && it != dayBreak && (it.isReplacement || it.isControlWork ||
+        !it.isCanceled && (!(adaptive || timerMode != null) || (it != agenda.focus && it != agenda.following)) &&
+            (it.isReplacement || it.isControlWork ||
             it.lessonFormName?.contains("контрольн", ignoreCase = true) == true) &&
             ru.mesh.expressive.util.parseLessonTime(it.endTime)?.let { end -> end > now.toLocalTime() } == true
     }.minByOrNull { it.startTime }
@@ -322,13 +319,15 @@ fun DashboardContent(
     val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
     val next = ru.mesh.expressive.util.nextLessonDate(today, week)
     val dayTitle = "к " + next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
-    val tomorrowHw = homeworkList.filter { !it.isDone && it.forDay(next) }
+    val allNext = homeworkList.filter { it.forDay(next) }
+    val tomorrowHw = allNext.filterNot { it.isDone }
     val homeworkState = homeworkCoverage.listState(today, homeworkList.isNotEmpty(), isRefreshing, !isLoggedIn)
-    val nextState = homeworkCoverage.listState(today, tomorrowHw.isNotEmpty(), isRefreshing, !isLoggedIn, listOf(next))
+    val nextState = homeworkCoverage.listState(today, allNext.isNotEmpty(), isRefreshing, !isLoggedIn, listOf(next))
     val preparation = when {
-        nextState == HomeworkListState.READY -> "осталось ${tomorrowHw.size}"
-        tomorrowHw.isNotEmpty() -> "известно заданий · ${tomorrowHw.size}"
-        else -> nextState.hint
+        nextState != HomeworkListState.READY -> nextState.hint
+        allNext.isEmpty() -> "заданий нет"
+        tomorrowHw.isEmpty() -> "все задания отмечены"
+        else -> "осталось ${tomorrowHw.size} из ${allNext.size}"
     }
 
     val order = when {
@@ -357,60 +356,39 @@ fun DashboardContent(
             contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + LocalFloatingDockClearance.current)
         ) {
             if (switchMode != null) item(key = "mode") {
-                val palette = MaterialTheme.colorScheme
-                val shape = meshCardShape()
-                val options = LocalUiCustomization.current
-                val effects = options.allowsGlassEffects && ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
-                val motion = effects && ru.mesh.expressive.ui.components.reMeshMotionEnabled()
-                val glass = LocalMeshGlass.current && effects
-                val accent by animateColorAsState(
-                    when {
-                        options[UiOption.HIGH_CONTRAST] == 1 -> palette.surface
-                        evening -> palette.tertiaryContainer
-                        else -> palette.primaryContainer
-                    },
-                    animationSpec = ru.mesh.expressive.ui.components.reMeshTween(480, motion), label = "daylight")
-                Column(Modifier.fillMaxWidth().clip(shape).auroraGlass(shape, enabled = glass)
-                    .reactiveGlass(glass && options[UiOption.REACTIVE_GLASS] != 1).background(Brush.linearGradient(listOf(
-                        accent.copy(alpha = if (glass) .88f else 1f),
-                        palette.surface.copy(alpha = if (glass) .93f else 1f))))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(adaptive, { switchMode(true) }, { Text("По времени") })
-                        FilterChip(!adaptive, { switchMode(false) }, { Text("Вручную") })
-                    }
-                    if (adaptive) {
-                        val title = when {
-                            parent -> "День · " + profile.firstName
-                            evening -> "После уроков"
-                            timerMode?.second == true -> "Сейчас на уроке"
-                            else -> "План дня"
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StudySwitch(listOf(true, false), adaptive, { if (it) "По времени" else "Вручную" },
+                        switchMode, Modifier.weight(1f), icon = { if (it) ReMeshIcons.Schedule else ReMeshIcons.Dashboard })
+                    if (!adaptive && onLayoutChanged != null) {
+                        FilledTonalIconButton({ showLayoutEditor = true }) {
+                            Icon(ReMeshIcons.Tune, "Настроить карточки главной")
                         }
-                        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        val lessons = actualToday.count { !it.isCanceled && !it.isExtraActivity }
-                        if (lessons == 0) Text(when {
-                            actualToday.any { it.isCanceled } -> "Уроки отменены"
-                            actualToday.any { it.isExtraActivity } -> "Сегодня только дополнительные занятия"
-                            else -> dayMessage(today)
-                        }) else Text(listOfNotNull("Уроков в расписании · $lessons",endOfDay?.let { "до $it" },
-                            "Замен · " + actualToday.count { it.isReplacement && !it.isCanceled }).joinToString("   "))
-                        if (parent) TextButton({ onNavigate(MainTab.ATTENDANCE) }) { Text("Посещаемость и проходы") }
                     }
-                    TextButton({ onNavigate(MainTab.TOMORROW) }) { Text("Подготовка $dayTitle · $preparation  ›") }
                 }
+            }
+            if (switchMode != null || timerMode != null) item(key = "day_agenda") {
+                val timer = if (timerMode != null) ru.mesh.expressive.util.schoolCountdown(actualToday, clock.value.toLocalTime()) else null
+                HomeAgenda(
+                    today, agenda, timer, nextLesson,
+                    emptyText = when {
+                        actualToday.isNotEmpty() && actualToday.all { it.isCanceled } -> "Уроки отменены"
+                        actualToday.any { !it.isCanceled && it.isExtraActivity } && agenda.lessons.isEmpty() -> "Только дополнительные занятия"
+                        agenda.lessons.isNotEmpty() -> "Уточните время уроков"
+                        else -> dayMessage(today)
+                    },
+                    adaptive = adaptive, childName = profile.firstName.takeIf { parent },
+                    preparationTitle = "Подготовка $dayTitle", preparation = preparation.replaceFirstChar { it.titlecase() },
+                    onOpen = { onOpenLessonDetails(it, null) },
+                    onSchedule = { onScheduleDay(today) },
+                    onPrepare = { onNavigate(MainTab.TOMORROW) },
+                    onAttendance = { onNavigate(MainTab.ATTENDANCE) }
+                )
             }
             val notices = completions.filterValues { it == HomeworkSync.SENDING || it == HomeworkSync.UNCONFIRMED }
             if (notices.isNotEmpty()) item(key = "completion") {
                 Column {
                     homeworkList.filter { it.id in notices }.forEach { task ->
                         TextButton({ onOpenHomeworkDetails(task) }) { Text(task.subject + " · " + notices[task.id]?.label()) }
-                    }
-                }
-            }
-            if (timerMode != null) {
-                item(key = "school_countdown") {
-                    ru.mesh.expressive.util.schoolCountdown(actualToday, clock.value.toLocalTime())?.let { remaining ->
-                        MeshCountdownHero(remaining) { onOpenLessonDetails(remaining.lesson, null) }
                     }
                 }
             }
@@ -509,21 +487,11 @@ fun DashboardContent(
                 }
             }
 
-            if (!adaptive && onLayoutChanged != null) {
-                item(key = "customize_dashboard") {
-                    DashboardHeading {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Моя главная", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { showLayoutEditor = true }) { Text("Настроить") }
-                        }
-                    }
-                }
-            }
             ru.mesh.expressive.shared.AuroraFluid.focusBlocks(order,focusMode).filter { adaptive || it in dashboardLayout.visible }.forEach { blockId ->
                 val blockSize = dashboardLayout.size(blockId)
                 when (blockId) {
                     "DAY" -> {
-            if (dayBreak == null) item(key = "daily_overview") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+            if (timerMode == null) item(key = "daily_overview") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 MeshDailyHero(
                     name = profile.firstName,
                     date = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("ru"))),
@@ -535,7 +503,7 @@ fun DashboardContent(
                     },
                     homeworkSummary = "Задания $dayTitle · $preparation",
                     size = blockSize,
-                    onSchedule = { onNavigate(MainTab.SCHEDULE) },
+                    onSchedule = { onScheduleDay(today) },
                     onLesson = onOpenLessonDetails
                 )
                 if (evening && tomorrowHw.isNotEmpty()) {
@@ -589,16 +557,20 @@ fun DashboardContent(
                         } }
                     }
                     "SCHEDULE" -> {
+            val selectedDate = when (selectedDay) {
+                DashboardDay.TODAY -> today
+                DashboardDay.TOMORROW -> today.plusDays(1)
+                DashboardDay.NEXT -> next
+            }
             item(key = "schedule_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MeshSectionTitle("Расписание", "Вся неделя") { onNavigate(MainTab.SCHEDULE) }
-                        ExpressiveChipSegmentedToggle(
-                            items = if (next > today.plusDays(1)) DashboardDay.entries.toList()
+                        MeshSectionTitle("Расписание", "Вся неделя") { onScheduleDay(selectedDate) }
+                        StudySwitch(
+                            values = if (next > today.plusDays(1)) DashboardDay.entries.toList()
                                 else listOf(DashboardDay.TODAY, DashboardDay.TOMORROW),
-                            selectedItem = selectedDay,
-                            onItemSelected = onSelectDashboardDay,
-                            modifier = Modifier.align(Alignment.End),
+                            selected = selectedDay,
+                            onSelect = onSelectDashboardDay,
                             label = { when (it) {
                                 DashboardDay.TODAY -> "Сегодня"
                                 DashboardDay.TOMORROW -> "Завтра"
@@ -608,11 +580,6 @@ fun DashboardContent(
                     }
                 }
              }}
-            val selectedDate = when (selectedDay) {
-                DashboardDay.TODAY -> today
-                DashboardDay.TOMORROW -> today.plusDays(1)
-                DashboardDay.NEXT -> next
-            }
             val currentSchedule = if (week.isNotEmpty()) visibleWeek.lessonsOn(selectedDate)
                 else if (selectedDay == DashboardDay.TODAY) actualToday else scheduleTomorrow
             if (currentSchedule.isEmpty()) {
@@ -779,12 +746,11 @@ fun LessonCard(
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (isOngoing) {
-                    val progress = elapsed ?: 0f
                     Box(modifier = Modifier.matchParentSize()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(fraction = progress)
+                                .fillMaxWidth(fraction = elapsed)
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
                         )
                     }
@@ -801,7 +767,7 @@ fun LessonCard(
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .fillMaxWidth(fraction = progress)
+                                    .fillMaxWidth(fraction = elapsed)
                                     .background(
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                                         shape = RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)
@@ -913,12 +879,11 @@ fun LessonCard(
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (isOngoing) {
-                    val progress = elapsed ?: 0f
                     Box(modifier = Modifier.matchParentSize()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(fraction = progress)
+                                .fillMaxWidth(fraction = elapsed)
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
                         )
                     }
@@ -935,7 +900,7 @@ fun LessonCard(
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .fillMaxWidth(fraction = progress)
+                                    .fillMaxWidth(fraction = elapsed)
                                     .background(
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                                         shape = RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)

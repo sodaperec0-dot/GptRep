@@ -14,6 +14,11 @@ class SchoolCalendarTest {
         id = "a", date = day.toString(), subject = "Алгебра", startTime = "9:10", endTime = "9:55"
     )
 
+    @Test fun lessonCountUsesRussianFormsInTheDaySummary() {
+        assertEquals(listOf("0 уроков", "1 урок", "2 урока", "5 уроков", "11 уроков", "12 уроков", "21 урок", "24 урока"),
+            listOf(0, 1, 2, 5, 11, 12, 21, 24).map { it.lessonCountLabel() })
+    }
+
     @Test fun aMisdatedCachedLessonCannotTurnSaturdayIntoASchoolDay() {
         val week = mapOf(saturday.toString() to listOf(lesson(friday)), monday.toString() to listOf(lesson(monday)))
         assertEquals(monday, nextLessonDate(friday, week))
