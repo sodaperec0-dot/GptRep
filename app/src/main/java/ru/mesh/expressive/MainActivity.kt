@@ -1558,7 +1558,7 @@ private fun TabScreenContent(
             viewModel = viewModel,
             onAuthSuccess = { viewModel.selectTab(MainTab.DASHBOARD) }
         )
-        MainTab.TOMORROW -> TomorrowBrief(viewModel)
+        MainTab.TOMORROW -> TomorrowBrief(viewModel, acceptTarget = active)
         MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
         MainTab.NOTES -> ru.mesh.expressive.ui.components.PersonalNotesList(viewModel)
         MainTab.GLOBAL_SEARCH -> DiarySearch(viewModel)

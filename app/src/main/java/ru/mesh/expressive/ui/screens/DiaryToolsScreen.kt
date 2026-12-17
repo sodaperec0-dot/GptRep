@@ -27,13 +27,8 @@ import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import ru.mesh.expressive.util.diarySearchMatches
 import ru.mesh.expressive.util.homeworkDueDay
-import ru.mesh.expressive.util.homeworkDeadline
-import ru.mesh.expressive.util.roomLabel
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private enum class DiaryKind(val label: String) {
     LESSON("Уроки"), HOMEWORK("Задания"), MARK("Оценки"), FILE("Файлы"), NOTES("Заметки"), SETTINGS("Настройки"), CLUB("Кружки"), NAVIGATION("Разделы")
@@ -48,13 +43,11 @@ private data class DiaryHit(
     val open: () -> Unit
 )
 
-private val diaryDateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru"))
-private val cacheDateFormat = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.forLanguageTag("ru"))
 
 @Composable
 internal fun DiaryToolsScreen(viewModel: MeshMainViewModel) {
     val page by viewModel.diaryToolPage.collectAsState()
-    val pages = listOf("Поиск", "Завтра", "Отметки", "Разборы")
+    val pages = listOf("Поиск", "Подготовка", "Отметки", "Разборы")
     val pageState = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
         MeshScrollableTabs(page, Modifier.padding(horizontal = 12.dp)) {
@@ -230,91 +223,6 @@ internal fun DiarySearch(viewModel: MeshMainViewModel) {
                     hit.open()
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun TomorrowBrief(viewModel: MeshMainViewModel) {
-    val schedule by viewModel.weekSchedule.collectAsState()
-    val tomorrowLessons by viewModel.scheduleTomorrow.collectAsState()
-    val homework by viewModel.homeworkList.collectAsState()
-    val isOffline by viewModel.isOffline.collectAsState()
-    val coverage by viewModel.homeworkCoverage.collectAsState()
-    val next = ru.mesh.expressive.util.nextLessonDate(ru.mesh.expressive.ui.components.currentDiaryDate(), schedule)
-    var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    val date = picked?.let { LocalDate.parse(it) } ?: next
-    val revision by viewModel.studyNotesRevision.collectAsState()
-    val notes = remember(revision, date, viewModel.sessionManager.vipHistoryScope) {
-        viewModel.sessionManager.studyNotes.filter { it.target.lessonDate == date.toString() }
-    }
-    val day = date.toString()
-    val lessons = (schedule[day] ?: tomorrowLessons.filter { it.date.substringBefore('T') == day })
-        .sortedBy { it.lessonNumber }
-    val steps = remember(revision, viewModel.sessionManager.vipHistoryScope, homework) { viewModel.sessionManager.homeworkSteps }
-    val assignments = homework.filter { homeworkDueDay(it) == date || homeworkDeadline(it) == date }
-    val session = viewModel.sessionManager
-    val zone = ZoneId.systemDefault()
-    val scheduleSaved = session.diaryCoverage("schedule", day)
-    val homeworkSaved = session.diaryCoverage("homework", day)
-    fun timestamp(value: Long?) = if (value != null && value > 0) {
-        Instant.ofEpochMilli(value).atZone(zone).format(cacheDateFormat)
-    } else "нет отметки"
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            Text("Подготовка", style = MaterialTheme.typography.headlineMedium)
-            Row {
-                TextButton({ picked = date.minusDays(1).toString() }) { Text("‹ День") }
-                TextButton({ picked = null }) { Text("Ближайший урок") }
-                TextButton({ picked = date.plusDays(1).toString() }) { Text("День ›") }
-            }
-            Text(date.format(diaryDateFormat).replaceFirstChar { it.titlecase() },
-                style = MaterialTheme.typography.headlineSmall)
-            Text(if (isOffline) "Офлайн · сохранённые данные" else "Сохранённые данные",
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (session.isLoggedIn) {
-                Text("На эту дату · уроки: ${timestamp(scheduleSaved)} · задания: ${timestamp(homeworkSaved)}",
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        item {
-            Text("Уроки", style = MaterialTheme.typography.titleMedium)
-            if (lessons.isEmpty()) Text(if (scheduleSaved != null || (!session.isLoggedIn && schedule.containsKey(day))) "Занятий нет"
-                else "Расписание на эту дату ещё не загружено")
-        }
-        items(notes) { note ->
-            DiaryResultCard(note.target.subject, note.text) {
-                viewModel.noteTarget.value = note.target.key
-                viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.NOTES)
-            }
-        }
-        items(lessons) { lesson ->
-            val subtitle = listOfNotNull(lesson.startTime.takeIf(String::isNotBlank),
-                lesson.roomLabel().takeIf(String::isNotBlank),
-                "Отменён".takeIf { lesson.isCanceled }, lesson.teacherName.takeIf(String::isNotBlank)
-            ).joinToString(" · ")
-            DiaryResultCard("${lesson.lessonNumber}. ${lesson.subject}", subtitle) { viewModel.openLessonDetails(lesson) }
-        }
-        item {
-            Text("Задания к этому дню", style = MaterialTheme.typography.titleMedium)
-            if (assignments.isEmpty()) Text(when {
-                coverage.covers(date) -> "Заданий нет"
-                homeworkSaved != null -> "В сохранённом списке заданий нет"
-                else -> "Задания на эту дату ещё не загружены"
-            })
-        }
-        items(assignments) { item ->
-            val description = listOfNotNull(
-                if (item.isDone) "Выполнено" else null,
-                steps[item.id]?.takeIf { it.isNotEmpty() }?.let { list -> "Шаги ${list.count { it.done }}/${list.size}" },
-                if (homeworkDeadline(item) == date) "Срок сдачи" else "К уроку",
-                item.description
-            ).joinToString(" · ")
-            DiaryResultCard(item.subject, description) { viewModel.openHomeworkDetails(item) }
         }
     }
 }

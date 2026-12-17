@@ -5,6 +5,7 @@ import ru.mesh.expressive.util.HomeworkFilter
 import ru.mesh.expressive.util.lessonsOn
 import ru.mesh.expressive.util.runningFraction
 import ru.mesh.expressive.util.dayAgenda
+import ru.mesh.expressive.util.withAttendance
 import ru.mesh.expressive.ui.components.StudySwitch
 import ru.mesh.expressive.util.upcomingAt
 import ru.mesh.expressive.util.restoredHomeDay
@@ -104,12 +105,7 @@ fun DashboardScreen(
     val profile by viewModel.studentProfile.collectAsState()
     val rawWeek by viewModel.weekSchedule.collectAsState()
     val attendance by viewModel.attendance.collectAsState()
-    val week = remember(rawWeek, attendance.days) {
-        val byDay = attendance.days.associateBy { it.rawDate }
-        rawWeek.mapValues { (day, lessons) ->
-            ru.mesh.expressive.util.applyScheduleAttendance(lessons, byDay[day])
-        }
-    }
+    val week = remember(rawWeek, attendance.days) { rawWeek.withAttendance(attendance.days) }
     val today = currentDiaryDate()
     var manualDay by rememberSaveable(profile.id) { mutableStateOf<String?>(null) }
     val dashboardDay = restoredHomeDay(today, manualDay)
@@ -190,6 +186,7 @@ fun DashboardScreen(
         parent = children.isNotEmpty(),
         switchMode = viewModel::setAdaptiveHome,
         onScheduleDay = viewModel::openScheduleOn,
+        onPreparation = viewModel::openPreparationOn,
         week = week,
         profile = profile,
         scheduleToday = filteredToday,
@@ -256,6 +253,7 @@ fun DashboardContent(
     switchMode: ((Boolean) -> Unit)? = null,
     openRecent: (MarkItem) -> Unit = {},
     onScheduleDay: (java.time.LocalDate) -> Unit = { onNavigate(MainTab.SCHEDULE) },
+    onPreparation: (java.time.LocalDate) -> Unit = { onNavigate(MainTab.TOMORROW) },
     clock: State<java.time.LocalDateTime> = rememberSchoolClock(week, active),
     vacationsCard: @Composable (Int) -> Unit = {}
 ) {
@@ -382,7 +380,7 @@ fun DashboardContent(
                     preparationTitle = "Подготовка $dayTitle", preparation = preparation.replaceFirstChar { it.titlecase() },
                     onOpen = { onOpenLessonDetails(it, null) },
                     onSchedule = { onScheduleDay(today) },
-                    onPrepare = { onNavigate(MainTab.TOMORROW) },
+                    onPrepare = { onPreparation(next) },
                     onAttendance = { onNavigate(MainTab.ATTENDANCE) }
                 )
             }

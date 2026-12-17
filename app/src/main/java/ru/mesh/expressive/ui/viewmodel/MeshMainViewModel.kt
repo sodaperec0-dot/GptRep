@@ -128,6 +128,7 @@ class MeshMainViewModel(
     }
 
     internal val scheduleTarget = MutableStateFlow<String?>(null)
+    internal val preparationTarget = MutableStateFlow<String?>(null)
 
     internal fun showDiaryNotification(tabName: String, owner: String?, markKey: String): Boolean {
         if (switchingChild.value || changingAccount.value || owner == null) return false
@@ -139,6 +140,12 @@ class MeshMainViewModel(
             ru.mesh.expressive.util.findNotificationMark(owner, markKey, marks)?.let { openMarkDetails(it) }
         }
         return true
+    }
+
+    internal fun openPreparationOn(date: java.time.LocalDate) {
+        if (changingAccount.value || switchingChild.value) return
+        preparationTarget.value = date.toString()
+        selectTab(MainTab.TOMORROW)
     }
 
     internal fun openScheduleOn(date: java.time.LocalDate) {
@@ -159,6 +166,7 @@ class MeshMainViewModel(
 
     private fun closeDiaryDetails() {
         scheduleTarget.value = null
+        preparationTarget.value = null
         closeLessonDetails()
         closeHomeworkDetails()
         closeMarkDetails()

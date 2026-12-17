@@ -35,7 +35,8 @@ import ru.mesh.expressive.util.roomLabel
 @Composable
 internal fun LessonCard(
     lesson: LessonScheduleItem, isCompact: Boolean = false, emphasized: Boolean = false,
-    elapsed: Float? = null, showTime: Boolean = true, onClick: ((Offset?) -> Unit)? = null
+    elapsed: Float? = null, showTime: Boolean = true, preparation: Boolean = false,
+    onClick: ((Offset?) -> Unit)? = null
 ) {
     val view = LocalView.current
     val clipboard = LocalClipboardManager.current
@@ -113,8 +114,11 @@ internal fun LessonCard(
                     if (score != null) LessonScoreBadge(score, lesson.markWeight, center)
                 }
             }
+            if (preparation && lesson.teacherName.isNotBlank()) {
+                Text(lesson.teacherName, style = MaterialTheme.typography.bodySmall, color = secondary)
+            }
             LessonStatusBadges(lesson)
-            if (!lesson.homework.isNullOrBlank()) {
+            if (!preparation && !lesson.homework.isNullOrBlank()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Icon(ReMeshIcons.EditNote, "Домашнее задание", Modifier.size(17.dp), tint = secondary)
                     Text(lesson.homework, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
