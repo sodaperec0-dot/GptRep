@@ -1049,10 +1049,12 @@ fun MeshMainApp(
         val backdropOptions = LocalUiCustomization.current
         val backdropGlass = LocalMeshGlass.current
         val wallpaper = ru.mesh.expressive.ui.screens.AuroraWallpaperStore.read(LocalContext.current, "app")
-        val backdropMotion = !detailOpen && wallpaper.name.isBlank() && wallpaper.preset.isBlank() && backdropGlass && backdropOptions[UiOption.GLASS_MOTION] != 2 && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current && android.animation.ValueAnimator.areAnimatorsEnabled()
+        val backdropMotion = !detailOpen && wallpaper.name.isBlank() && wallpaper.preset.isBlank() &&
+            backdropGlass && backdropOptions.allowsGlassEffects && backdropOptions[UiOption.GLASS_MOTION] != 2 &&
+            ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current &&
+            ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current && android.animation.ValueAnimator.areAnimatorsEnabled()
         val opticalBackdrop = rememberAuroraBackdrop(
-            backdropGlass && currentTab != MainTab.AUTH && backdropOptions[UiOption.HIGH_CONTRAST] == 0 &&
-                backdropOptions[UiOption.GLASS_QUALITY] != 1 &&
+            backdropGlass && currentTab != MainTab.AUTH && backdropOptions.allowsGlassEffects &&
                 ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
         )
         Box(Modifier.fillMaxSize().blur(if (aboutOpen) 12.dp else 0.dp)) {
@@ -1283,7 +1285,7 @@ fun MeshMainApp(
             val topPad = if (currentTab == MainTab.AUTH) 0.dp else paddingValues.calculateTopPadding()
             val uiOptions = LocalUiCustomization.current
             val glass = LocalMeshGlass.current
-            val glassMotion = glass && uiOptions[UiOption.GLASS_MOTION] != 2 && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current &&
+            val glassMotion = glass && uiOptions.allowsGlassEffects && uiOptions[UiOption.GLASS_MOTION] != 2 && ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current &&
                 android.animation.ValueAnimator.areAnimatorsEnabled()
             Box(
                 modifier = Modifier.fillMaxSize().padding(top = topPad)

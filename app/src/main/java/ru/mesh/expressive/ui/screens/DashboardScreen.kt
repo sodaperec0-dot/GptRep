@@ -77,20 +77,37 @@ private fun DashboardBlockLook(style: ru.mesh.expressive.ui.layout.DashboardBloc
         return
     }
     val colors = MaterialTheme.colorScheme
-    val background = style.rgb?.let { androidx.compose.ui.graphics.Color(0xFF000000 or it.toLong()) }
+    val background = style.rgb?.let { Color(0xFF000000 or it.toLong()) }
     val custom = background?.let {
-        val foreground = if (ru.mesh.expressive.shared.AuroraGlass.useDarkText(it.luminance())) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+        val foreground = readableOn(it)
         colors.copy(surfaceContainerLow = it, surfaceContainer = it, surface = it, primaryContainer = it,
-            onSurface = foreground, onSurfaceVariant = foreground, onPrimaryContainer = foreground)
+            onSurface = foreground, onSurfaceVariant = foreground, onPrimaryContainer = foreground,
+            primary = foreground, onPrimary = it)
     } ?: colors
-    val inherited = LocalMeshGlassOpacity.current
-    val options = ru.mesh.expressive.ui.theme.LocalUiCustomization.current
+    val options = LocalUiCustomization.current.update(UiOption.GLASS_CARD, 0)
+    val requested = style.opacity / 100f * LocalMeshGlassOpacity.current
+    val opacity = remember(options, background, requested) {
+        if (background == null) requested else options.readingAlpha(
+            background, readableOn(background), requested.coerceAtLeast(.5f), wallpaper = true)
+    }
     CompositionLocalProvider(
-        LocalMeshGlassOpacity provides style.opacity / 100f * inherited,
-        ru.mesh.expressive.ui.theme.LocalUiCustomization provides options.update(ru.mesh.expressive.ui.theme.UiOption.GLASS_CARD, 0)
+        LocalMeshGlassOpacity provides opacity,
+        LocalUiCustomization provides if (background == null) options else options.update(UiOption.GLASS_MATERIAL, 0)
     ) {
         MaterialTheme(colorScheme = custom) { content() }
     }
+}
+
+@Composable
+private fun DashboardHeading(tinted: Boolean = false, content: @Composable () -> Unit) {
+    val options = LocalUiCustomization.current
+    val protect = options[UiOption.HIGH_CONTRAST] == 1 ||
+        (LocalHasWallpaper.current && options[UiOption.GLASS_AUTO_CONTRAST] == 0)
+    if (tinted || protect) {
+        MeshCard(Modifier.fillMaxWidth(), level = ru.mesh.expressive.ui.components.MeshCardLevel.FLAT) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { content() }
+        }
+    } else content()
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -216,6 +233,7 @@ fun DashboardScreen(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardContent(
     profile: StudentProfile,
@@ -341,17 +359,23 @@ fun DashboardContent(
             if (switchMode != null) item(key = "mode") {
                 val palette = MaterialTheme.colorScheme
                 val shape = meshCardShape()
-                val motion = ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
-                val glass = LocalMeshGlass.current && motion
+                val options = LocalUiCustomization.current
+                val effects = options.allowsGlassEffects && ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
+                val motion = effects && ru.mesh.expressive.ui.components.reMeshMotionEnabled()
+                val glass = LocalMeshGlass.current && effects
                 val accent by animateColorAsState(
-                    if (evening) palette.tertiaryContainer else palette.primaryContainer,
+                    when {
+                        options[UiOption.HIGH_CONTRAST] == 1 -> palette.surface
+                        evening -> palette.tertiaryContainer
+                        else -> palette.primaryContainer
+                    },
                     animationSpec = ru.mesh.expressive.ui.components.reMeshTween(480, motion), label = "daylight")
                 Column(Modifier.fillMaxWidth().clip(shape).auroraGlass(shape, enabled = glass)
-                    .reactiveGlass(glass && LocalUiCustomization.current[UiOption.REACTIVE_GLASS] != 1).background(Brush.linearGradient(listOf(
+                    .reactiveGlass(glass && options[UiOption.REACTIVE_GLASS] != 1).background(Brush.linearGradient(listOf(
                         accent.copy(alpha = if (glass) .88f else 1f),
                         palette.surface.copy(alpha = if (glass) .93f else 1f))))
                     .padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(adaptive, { switchMode(true) }, { Text("По времени") })
                         FilterChip(!adaptive, { switchMode(false) }, { Text("Вручную") })
                     }
@@ -487,9 +511,11 @@ fun DashboardContent(
 
             if (!adaptive && onLayoutChanged != null) {
                 item(key = "customize_dashboard") {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Моя главная", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { showLayoutEditor = true }) { Text("Настроить") }
+                    DashboardHeading {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Моя главная", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { showLayoutEditor = true }) { Text("Настроить") }
+                        }
                     }
                 }
             }
@@ -540,14 +566,18 @@ fun DashboardContent(
                     "RECENT_MARKS" -> {
                         item(key = "recent_marks") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                MeshSectionTitle("Последние оценки", "Все") { onNavigate(MainTab.MARKS) }
-                                if (recentMarks.isEmpty()) Text("Пока нет загруженных оценок", style = MaterialTheme.typography.bodyMedium)
+                                DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
+                                    MeshSectionTitle("Последние оценки", "Все") { onNavigate(MainTab.MARKS) }
+                                    if (recentMarks.isEmpty()) Text("Пока нет загруженных оценок", style = MaterialTheme.typography.bodyMedium)
+                                }
                                 recentMarks.take(listOf(3, 5, 8)[blockSize]).forEach { (subject, mark) ->
                                     MeshCard(Modifier.fillMaxWidth().clickable { openRecent(mark) }) {
                                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(subject, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(mark.rawValue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge,
-                                                color = when (mark.rawValue) {
+                                                color = if (dashboardLayout.style(blockId)?.rgb != null ||
+                                                    LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1)
+                                                    MaterialTheme.colorScheme.onSurface else when (mark.rawValue) {
                                                     "5" -> if (MaterialTheme.colorScheme.surface.luminance() < .4f) Color(0xFFBDF7D9) else Color(0xFF196442)
                                                     "4" -> if (MaterialTheme.colorScheme.surface.luminance() < .4f) Color(0xFFFFD28A) else Color(0xFF835000)
                                                     else -> MaterialTheme.colorScheme.onSurface
@@ -560,20 +590,22 @@ fun DashboardContent(
                     }
                     "SCHEDULE" -> {
             item(key = "schedule_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MeshSectionTitle("Расписание", "Вся неделя") { onNavigate(MainTab.SCHEDULE) }
-                    ExpressiveChipSegmentedToggle(
-                        items = if (next > today.plusDays(1)) DashboardDay.entries.toList()
-                            else listOf(DashboardDay.TODAY, DashboardDay.TOMORROW),
-                        selectedItem = selectedDay,
-                        onItemSelected = onSelectDashboardDay,
-                        modifier = Modifier.align(Alignment.End),
-                        label = { when (it) {
-                            DashboardDay.TODAY -> "Сегодня"
-                            DashboardDay.TOMORROW -> "Завтра"
-                            DashboardDay.NEXT -> next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
-                        } }
-                    )
+                DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MeshSectionTitle("Расписание", "Вся неделя") { onNavigate(MainTab.SCHEDULE) }
+                        ExpressiveChipSegmentedToggle(
+                            items = if (next > today.plusDays(1)) DashboardDay.entries.toList()
+                                else listOf(DashboardDay.TODAY, DashboardDay.TOMORROW),
+                            selectedItem = selectedDay,
+                            onItemSelected = onSelectDashboardDay,
+                            modifier = Modifier.align(Alignment.End),
+                            label = { when (it) {
+                                DashboardDay.TODAY -> "Сегодня"
+                                DashboardDay.TOMORROW -> "Завтра"
+                                DashboardDay.NEXT -> next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+                            } }
+                        )
+                    }
                 }
              }}
             val selectedDate = when (selectedDay) {
@@ -600,10 +632,12 @@ fun DashboardContent(
                     }
                     "HOMEWORK" -> {
             item(key = "homework_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
-                Column {
-                    MeshSectionTitle(sectionTitle, "Все") { onNavigate(MainTab.HOMEWORK) }
-                    if (displayedHw.isNotEmpty() && homeworkState != HomeworkListState.READY) {
-                        Text(homeworkState.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
+                    Column {
+                        MeshSectionTitle(sectionTitle, "Все") { onNavigate(MainTab.HOMEWORK) }
+                        if (displayedHw.isNotEmpty() && homeworkState != HomeworkListState.READY) {
+                            Text(homeworkState.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
              }}
@@ -632,7 +666,11 @@ fun DashboardContent(
             }
                     }
                     "SERVICES" -> {
-            item(key = "services_header") { DashboardBlockLook(dashboardLayout.style(blockId)) { Text("Школьные сервисы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)  }}
+            item(key = "services_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+                DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
+                    Text("Школьные сервисы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+            }}
             item(key = "services") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 val stats: @Composable (Modifier) -> Unit = { width ->
                     MeshQuickStat("Москвёнок", String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub), "Баланс питания", ReMeshIcons.Restaurant, width, compact = blockSize == 0) { onNavigate(MainTab.MEALS) }

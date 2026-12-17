@@ -42,6 +42,7 @@ import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
 import ru.mesh.expressive.ui.theme.UiCustomization
+import ru.mesh.expressive.ui.theme.allowsGlassEffects
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import ru.mesh.expressive.util.countdownAt
 import kotlinx.coroutines.delay
@@ -55,7 +56,8 @@ internal val LocalFluidEffectsAllowed = staticCompositionLocalOf { true }
 /** Observe touch only; never consume it or replace the original click/scroll gesture. */
 @Composable
 internal fun Modifier.reactiveGlass(enabled: Boolean): Modifier {
-    if (!enabled || !LocalFluidEffectsAllowed.current || !reMeshMotionEnabled()) return this
+    if (!enabled || !LocalFluidEffectsAllowed.current || !reMeshMotionEnabled() ||
+        !LocalUiCustomization.current.allowsGlassEffects) return this
     var point by remember { mutableStateOf(Offset.Zero) }
     var down by remember { mutableStateOf(false) }
     val options = LocalUiCustomization.current

@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.luminance
 
 internal val LocalHasWallpaper = staticCompositionLocalOf { false }
 
+internal val UiCustomization.allowsGlassEffects: Boolean
+    get() = get(UiOption.HIGH_CONTRAST) == 0 && get(UiOption.GLASS_QUALITY) != 1
+
 /** Bound contrast using the brightest or darkest possible frame, without reading back video pixels. */
 internal fun UiCustomization.readingAlpha(
     fill: Color, ink: Color, requested: Float, wallpaper: Boolean

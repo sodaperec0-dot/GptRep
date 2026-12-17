@@ -9,6 +9,23 @@ import org.junit.Test
 class GlassReadabilityTest {
     private val options = UiCustomization()
 
+    @Test fun contrastAndBatterySaverDisableLiveGlassWithoutChangingTheChosenStyle() {
+        val glass = options.update(UiOption.GLASS_MATERIAL, 4)
+        assertTrue(glass.allowsGlassEffects)
+        assertFalse(glass.update(UiOption.GLASS_QUALITY, 1).allowsGlassEffects)
+        val high = glass.update(UiOption.HIGH_CONTRAST, 1)
+        assertFalse(high.allowsGlassEffects)
+        assertEquals(glass, high.update(UiOption.HIGH_CONTRAST, 0))
+    }
+
+    @Test fun customPreviewChoosesReadableTextAfterBlending() {
+        val tint = Color(0xFF271355)
+        val blended = tint.copy(alpha = .5f).compositeOver(Color.White)
+        assertEquals(Color.White, readableOn(tint))
+        assertEquals(Color.Black, readableOn(blended))
+        assertEquals(Color.White, readableOn(tint.copy(alpha = .5f).compositeOver(Color.Black)))
+    }
+
     @Test fun contrastsLightAndDarkTextAgainstChangingWallpaper() {
         val pairs = listOf(
             Color(0xFF51466F) to Color(0xFFEAE3FF),

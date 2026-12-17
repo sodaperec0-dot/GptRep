@@ -19,6 +19,11 @@ import ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.style.TextOverflow
+import ru.mesh.expressive.ui.theme.LocalUiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
+import ru.mesh.expressive.ui.theme.readableOn
 import ru.mesh.expressive.ui.layout.DashboardBlockStyle
 import ru.mesh.expressive.ui.theme.AppColorRole
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,10 +55,12 @@ internal fun DashboardLayoutEditor(encoded: String, onSave: (String) -> Unit, on
     var confirmClose by rememberSaveable(encoded) { mutableStateOf(false) }
     var studio by rememberSaveable { mutableStateOf(false) }
     var editingStyle by rememberSaveable { mutableStateOf<String?>(null) }
-    var hexOpen by remember { mutableStateOf(false) }
+    var hexOpen by rememberSaveable { mutableStateOf(false) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var translation by remember { mutableFloatStateOf(0f) }
-    val rowHeight = with(LocalDensity.current) { 104.dp.toPx() }
+    val cardHeight = 96.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val rowHeight = with(LocalDensity.current) { (cardHeight + 8.dp).toPx() }
+    val contrast = LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1
     val colors = MaterialTheme.colorScheme
     val motion = reMeshMotionEnabled()
     val haptic = LocalHapticFeedback.current
@@ -79,15 +86,26 @@ internal fun DashboardLayoutEditor(encoded: String, onSave: (String) -> Unit, on
                     val active = dragging == id
                     val style = draft.style(id)
                     val lift by animateFloatAsState(if (active) 1.025f else 1f, reMeshTween(190, motion), label = "cardLift")
-                    Surface(Modifier.fillMaxWidth().height(96.dp).zIndex(if (active) 1f else 0f)
+                    val preview = when {
+                        active -> colors.primaryContainer
+                        style?.rgb != null -> Color(0xFF000000 or requireNotNull(style.rgb).toLong())
+                            .copy(alpha = if (contrast) 1f else style.opacity / 100f)
+                            .compositeOver(colors.background)
+                        else -> colors.surfaceContainerLow
+                    }
+                    val ink = readableOn(preview)
+                    val action = if (active || style?.rgb != null || contrast) ink else colors.primary
+                    Surface(Modifier.fillMaxWidth().height(cardHeight).zIndex(if (active) 1f else 0f)
                         .graphicsLayer { if (active) translationY = translation; scaleX = lift; scaleY = lift },
-                        shape = MaterialTheme.shapes.large, color = if (active) colors.primaryContainer else style?.rgb?.let { Color(0xFF000000 or it.toLong()) }?.copy(alpha = style.opacity / 100f) ?: colors.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.large, color = preview, contentColor = ink,
                         border = BorderStroke(1.dp, colors.outlineVariant)) {
                         Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(blockIcons.getValue(id), null, tint = colors.primary)
+                            Icon(blockIcons.getValue(id), null, tint = action)
                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(layoutLabels.getValue(id), style = MaterialTheme.typography.titleMedium)
-                                TextButton({ draft = draft.resize(id) }, contentPadding = PaddingValues(0.dp)) {
+                                Text(layoutLabels.getValue(id), style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                TextButton({ draft = draft.resize(id) }, contentPadding = PaddingValues(0.dp),
+                                    colors = ButtonDefaults.textButtonColors(contentColor = action)) {
                                     Text(listOf("Компактный", "Обычный", "Крупный")[draft.size(id)])
                                 }
                             }
@@ -110,7 +128,8 @@ internal fun DashboardLayoutEditor(encoded: String, onSave: (String) -> Unit, on
                                     onDrag = { change, delta -> change.consume(); translation += delta.y }
                                 )
                             }, contentAlignment = Alignment.Center) {
-                                IconButton({ options = true }) { Icon(ReMeshIcons.MoreHoriz, "Действия карточки") }
+                                IconButton({ options = true }) { Icon(ReMeshIcons.MoreHoriz,
+                                    "Действия карточки «${layoutLabels.getValue(id)}»", tint = ink) }
                                 DropdownMenu(options, { options = false }) {
                                     DropdownMenuItem(text = { Text("Оформить карточку") }, onClick = {
                                         editingStyle = id; options = false
