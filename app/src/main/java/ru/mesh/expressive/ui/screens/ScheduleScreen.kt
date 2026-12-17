@@ -46,6 +46,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import ru.mesh.expressive.ui.components.onScreenPosition
 import ru.mesh.expressive.util.inProgressAt
+import ru.mesh.expressive.util.lessonsOn
+import ru.mesh.expressive.util.selectedScheduleDate
+import ru.mesh.expressive.util.scheduleWeek
 import ru.mesh.expressive.util.applyScheduleAttendance
 import ru.mesh.expressive.util.attendanceFromMark
 import ru.mesh.expressive.util.parseLessonTime
@@ -72,8 +75,6 @@ import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
     val haptic = LocalHapticFeedback.current
     val weekSchedule by viewModel.weekSchedule.collectAsState()
-    val scheduleToday by viewModel.scheduleToday.collectAsState()
-    val scheduleTomorrow by viewModel.scheduleTomorrow.collectAsState()
     val scheduleTimeline by viewModel.scheduleTimeline.collectAsState()
     val attendance by viewModel.attendance.collectAsState()
     val attendanceByDate = remember(attendance.days) { attendance.days.associateBy { it.rawDate } }
@@ -88,12 +89,6 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
     val preferredMode = options[UiOption.SCHEDULE_VIEW]
     val scheduleMode = if (preferredMode > 0) preferredMode - 1 else if (scheduleTimeline) 0 else 1
     val setScheduleMode: (Int) -> Unit = { viewModel.setUiCustomization(options.update(UiOption.SCHEDULE_VIEW, it + 1)) }
-    fun emptyDay(day: String, hidden: Boolean) = when {
-        hidden -> "Занятия скрыты фильтром"
-        viewModel.isLoggedIn && viewModel.sessionManager.diaryCoverage("schedule", day) == null ->
-            "Нет загруженных данных · обновите расписание"
-        else -> "Нет занятий"
-    }
     val listState = rememberLazyListState()
     var dayHeaderHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -108,153 +103,65 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
         val isToday: Boolean
     )
 
-    val sdf = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()) }
-    val todayCal = java.util.Calendar.getInstance()
-    val todayDow = todayCal.get(java.util.Calendar.DAY_OF_WEEK)
-    val todayDateStr = now.toLocalDate().toString()
-
-    val isSunday = todayDow == java.util.Calendar.SUNDAY
-    val isNextWeekAuto = remember(todayDateStr, weekSchedule) {
-        if (isSunday) {
-            true
-        } else if (todayDow == java.util.Calendar.SATURDAY) {
-            val saturdayLessons = weekSchedule[todayDateStr]
-            saturdayLessons.isNullOrEmpty()
-        } else {
-            false
+    val today = now.toLocalDate()
+    var pinnedDate by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedDate = selectedScheduleDate(now, weekSchedule, hideExtraActivities, pinnedDate)
+    val selectedDayIndex = selectedDate.dayOfWeek.value - 1
+    val monday = selectedDate.with(java.time.DayOfWeek.MONDAY)
+    val dates = remember(monday) { scheduleWeek(monday) }
+    val weekDays = remember(dates, today) {
+        val names = listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС")
+        dates.mapIndexed { i, date ->
+            DaySelectorItem(i, names[i], date.dayOfMonth.toString(), date.toString(), date == today)
         }
     }
-
-    var weekOffset by rememberSaveable { mutableIntStateOf(if (isNextWeekAuto) 1 else 0) }
-
-    val weekDays = remember(weekOffset, todayDateStr) {
-        val cal = java.util.Calendar.getInstance()
-        val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
-        // Точный математический сдвиг до понедельника текущей недели
-        val daysSinceMonday = if (dow == java.util.Calendar.SUNDAY) 6 else dow - java.util.Calendar.MONDAY
-        cal.add(java.util.Calendar.DAY_OF_MONTH, -daysSinceMonday)
-        if (weekOffset != 0) {
-            cal.add(java.util.Calendar.DAY_OF_MONTH, weekOffset * 7)
-        }
-        val dayNames = listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС")
-        val curDateStr = sdf.format(java.util.Calendar.getInstance().time)
-
-        (0 until 7).map { i ->
-            val dateStr = sdf.format(cal.time)
-            val dayNum = cal.get(java.util.Calendar.DAY_OF_MONTH).toString()
-            val item = DaySelectorItem(
-                dayIndex = i,
-                dayName = dayNames[i],
-                dayNumber = dayNum,
-                dateStr = dateStr,
-                isToday = dateStr == curDateStr
-            )
-            cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
-            item
+    val weekWithAttendance = remember(dates, weekSchedule, attendanceByDate) {
+        dates.associate { date ->
+            val day = date.toString()
+            day to applyScheduleAttendance(weekSchedule.lessonsOn(date), attendanceByDate[day])
         }
     }
-
-    val weekWithAttendance = remember(weekDays, weekSchedule, scheduleToday, scheduleTomorrow, attendanceByDate, todayDateStr) {
-        val tomorrow = java.time.LocalDate.parse(todayDateStr).plusDays(1).toString()
-        weekDays.associate { day ->
-            val date = day.dateStr
-            val lessons = weekSchedule[date] ?: when (date) {
-                todayDateStr -> scheduleToday
-                tomorrow -> scheduleTomorrow
-                else -> emptyList()
-            }
-            date to applyScheduleAttendance(lessons, attendanceByDate[date])
+    val range = dates.first().toString() to dates.last().toString()
+    val reads by viewModel.scheduleReads.collectAsState()
+    val weekLoading = range in reads
+    val covered = remember(dates, weekSchedule, weekLoading, isRefreshing, viewModel.isLoggedIn) {
+        weekDays.mapNotNullTo(mutableSetOf()) { day ->
+            day.dateStr.takeIf { it in weekSchedule &&
+                (!viewModel.isLoggedIn || viewModel.sessionManager.diaryCoverage("schedule", it) != null) }
         }
     }
-
-    // Автоматическая подгрузка расписания уроков для выбранной недели, если данных еще нет в кэше
-    LaunchedEffect(weekOffset, todayDateStr, active) {
-        if (!active) return@LaunchedEffect
-        val firstDate = weekDays.firstOrNull()?.dateStr ?: return@LaunchedEffect
-        val lastDate = weekDays.lastOrNull()?.dateStr ?: return@LaunchedEffect
-        val isAlreadyCached = weekDays.all { weekSchedule.containsKey(it.dateStr) }
-        if (!isAlreadyCached) {
-            viewModel.loadScheduleForDates(firstDate, lastDate)
-        }
+    fun reloadWeek() = viewModel.loadScheduleForDates(range.first, range.second)
+    fun emptyDay(day: String, hidden: Boolean) = when {
+        hidden -> "Занятия скрыты фильтром"
+        day in covered -> "Нет занятий"
+        weekLoading || isRefreshing -> "Загружаем расписание…"
+        else -> "Расписание на эту дату не загружено"
     }
-
-    val currentMonthYear = remember(weekDays) {
-        val firstDateStr = weekDays.firstOrNull()?.dateStr ?: ""
-        val parsed = try { sdf.parse(firstDateStr) } catch (_: Exception) { null }
-        if (parsed != null) {
-            val month = java.text.SimpleDateFormat("LLLL", java.util.Locale("ru")).format(parsed)
-                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale("ru")) else it.toString() }
-            val year = java.text.SimpleDateFormat("yyyy", java.util.Locale.getDefault()).format(parsed)
-            "$month $year"
-        } else {
-            val cal = java.util.Calendar.getInstance()
-            val month = java.text.SimpleDateFormat("LLLL", java.util.Locale("ru")).format(cal.time)
-                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale("ru")) else it.toString() }
-            val year = cal.get(java.util.Calendar.YEAR)
-            "$month $year"
-        }
+    LaunchedEffect(range, active) {
+        if (active && covered.size < dates.size) reloadWeek()
     }
-
+    val currentMonthYear = remember(selectedDate) {
+        selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale.forLanguageTag("ru")))
+    }
     val hideEmptyScheduleDays by viewModel.hideEmptyScheduleDays.collectAsState()
-
-    val displayedWeekDays = remember(weekDays, weekSchedule, hideEmptyScheduleDays) {
-        if (!hideEmptyScheduleDays) weekDays
-        else {
-            weekDays.filter { day ->
-                day.isToday || weekSchedule[day.dateStr]?.isEmpty() != true
-            }.ifEmpty { weekDays }
-        }
+    val displayedWeekDays = weekDays.filter { day ->
+        !hideEmptyScheduleDays || day.isToday || day.dayIndex == selectedDayIndex ||
+            day.dateStr !in covered || weekSchedule[day.dateStr]?.isNotEmpty() == true
     }
-
-    val daysDates = remember(weekDays) {
-        weekDays.map { it.dateStr }
-    }
-
-    val todayDayOfWeekIndex = remember(todayDateStr) {
-        val cal = java.util.Calendar.getInstance()
-        val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
-        when (dow) {
-            java.util.Calendar.MONDAY -> 0
-            java.util.Calendar.TUESDAY -> 1
-            java.util.Calendar.WEDNESDAY -> 2
-            java.util.Calendar.THURSDAY -> 3
-            java.util.Calendar.FRIDAY -> 4
-            java.util.Calendar.SATURDAY -> 5
-            else -> 0
-        }
-    }
-
-    val defaultSelectedDayIndex = remember(weekOffset, scheduleToday, isSunday, todayDayOfWeekIndex) {
-        if (isSunday) {
-            0 // В воскресенье всегда выбираем понедельник
-        } else if (weekOffset == 0) {
-            val isTomorrow = viewModel.computeSmartDefaultDay(scheduleToday) == ru.mesh.expressive.ui.viewmodel.DashboardDay.TOMORROW
-            if (isTomorrow && todayDayOfWeekIndex < 5) {
-                todayDayOfWeekIndex + 1
-            } else {
-                todayDayOfWeekIndex
-            }
-        } else {
-            0
-        }
-    }
-
-    var selectedDayIndex by rememberSaveable { mutableIntStateOf(defaultSelectedDayIndex) }
-    var userManuallySelectedDay by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(todayDateStr, isNextWeekAuto) {
-        if (!userManuallySelectedDay) weekOffset = if (isNextWeekAuto) 1 else 0
-    }
-
-    LaunchedEffect(defaultSelectedDayIndex) {
-        if (!userManuallySelectedDay) {
-            selectedDayIndex = defaultSelectedDayIndex
-        }
+    fun moveWeek(shift: Long) {
+        val first = monday.plusWeeks(shift)
+        val destination = if (hideEmptyScheduleDays) scheduleWeek(first).firstOrNull {
+            it == today || weekSchedule[it.toString()]?.isEmpty() != true
+        } ?: first else first
+        pinnedDate = destination.toString()
     }
 
     ExpressivePullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = { viewModel.refreshData() },
+        isRefreshing = isRefreshing || weekLoading,
+        onRefresh = {
+            val currentMonday = today.with(java.time.DayOfWeek.MONDAY)
+            if (monday in currentMonday..currentMonday.plusWeeks(2)) viewModel.refreshData() else reloadWeek()
+        },
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
@@ -266,19 +173,27 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
             contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
         ) {
             item(key = "week_calendar") {
-                val isCurrentWeek = weekOffset == (if (isNextWeekAuto) 1 else 0)
-                val isCurrentDay = if (isSunday) selectedDayIndex == 0 else selectedDayIndex == todayDayOfWeekIndex
                 val hapticsEnabled = ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled.current
                 Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(currentMonthYear.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
-                            IconButton(onClick = { weekOffset--; userManuallySelectedDay = true; selectedDayIndex = 0 }) { Icon(ReMeshIcons.ChevronLeft, contentDescription = "Предыдущая неделя") }
-                            IconButton(onClick = { weekOffset++; userManuallySelectedDay = true; selectedDayIndex = 0 }) { Icon(ReMeshIcons.ChevronRight, contentDescription = "Следующая неделя") }
+                            IconButton(onClick = { moveWeek(-1) }) { Icon(ReMeshIcons.ChevronLeft, contentDescription = "Предыдущая неделя") }
+                            IconButton(onClick = { moveWeek(1) }) { Icon(ReMeshIcons.ChevronRight, contentDescription = "Следующая неделя") }
                         }
-                        if (!isCurrentWeek || !isCurrentDay) {
-                            OutlinedButton(onClick = { weekOffset = if (isNextWeekAuto) 1 else 0; userManuallySelectedDay = false; selectedDayIndex = defaultSelectedDayIndex }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) { Text(if (isSunday) "К следующему понедельнику" else "К сегодняшнему дню") }
+                        if (selectedDate != today || pinnedDate != null) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (selectedDate != today) OutlinedButton(
+                                    onClick = { pinnedDate = today.toString() }, modifier = Modifier.weight(1f)
+                                ) { Text("Сегодня") }
+                                if (pinnedDate != null) TextButton(
+                                    onClick = { pinnedDate = null }, modifier = Modifier.weight(1f)
+                                ) { Text("Автовыбор") }
+                            }
+                        }
+                        if (viewModel.isLoggedIn && covered.size < dates.size && !weekLoading && !isRefreshing) {
+                            TextButton(onClick = ::reloadWeek) { Text("Загрузить пропущенные дни недели") }
                         }
                         ru.mesh.expressive.ui.components.ExpressiveChipSegmentedToggle(
                             items = listOf(0, 1, 2), selectedItem = scheduleMode, onItemSelected = setScheduleMode,
@@ -289,7 +204,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
                             displayedWeekDays.forEach { day ->
                                 val selected = day.dayIndex == selectedDayIndex
                                 val colors = MaterialTheme.colorScheme
-                                Surface(onClick = { if (!selected) { if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); userManuallySelectedDay = true; selectedDayIndex = day.dayIndex } },
+                                Surface(onClick = { if (!selected) { if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pinnedDate = day.dateStr } },
                                     modifier = Modifier.weight(1f).heightIn(min = 60.dp), shape = RoundedCornerShape(12.dp),
                                     color = if (selected) colors.primary else if (day.isToday) colors.primaryContainer else colors.surfaceContainerHigh,
                                     contentColor = if (selected) colors.onPrimary else if (day.isToday) colors.onPrimaryContainer else colors.onSurface) {
@@ -309,15 +224,14 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
                 item(key = "weekly_schedule_grid") {
                     FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 2,
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        weekDays.forEach { day ->
+                        displayedWeekDays.forEach { day ->
                             val entries = weekWithAttendance[day.dateStr].orEmpty()
                             val weekLessons = if (hideExtraActivities) entries.filterNot { it.isExtraActivity } else entries
                             MeshCard(Modifier.fillMaxWidth(.48f), containerColor = if (day.isToday) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.surfaceContainerLow) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     TextButton(onClick = {
-                                        selectedDayIndex = day.dayIndex
-                                        userManuallySelectedDay = true
+                                        pinnedDate = day.dateStr
                                         setScheduleMode(1)
                                     }, contentPadding = PaddingValues(0.dp)) { Text("${day.dayName} ${day.dayNumber}") }
                                     if (weekLessons.isEmpty()) Text(emptyDay(day.dateStr, entries.isNotEmpty()), style = MaterialTheme.typography.bodySmall)
@@ -336,7 +250,7 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
                 return@LazyColumn
             }
             // Lessons List for Selected Day
-            val selectedDateStr = daysDates.getOrNull(selectedDayIndex) ?: ""
+            val selectedDateStr = selectedDate.toString()
             val rawLessons = weekWithAttendance[selectedDateStr].orEmpty()
             val visibleLessons = if (hideExtraActivities) rawLessons.filterNot { it.isExtraActivity } else rawLessons
             val lessons = if (scheduleMode == 0) visibleLessons.sortedWith(
@@ -367,8 +281,13 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
             if (lessons.isEmpty()) {
                 item(key = "schedule_empty_$selectedDayIndex") {
                     ru.mesh.expressive.ui.components.ExpressiveEmptyState(
-                        title = "Здесь ничего нет",
-                        subtitle = emptyDay(selectedDateStr, rawLessons.isNotEmpty()),
+                        title = emptyDay(selectedDateStr, rawLessons.isNotEmpty()),
+                        subtitle = when {
+                            rawLessons.isNotEmpty() -> "Проверьте фильтр дополнительных занятий"
+                            selectedDateStr in covered -> "На этот день уроков в расписании нет"
+                            weekLoading || isRefreshing -> "Проверяем выбранную неделю"
+                            else -> "Потяните вниз для обновления"
+                        },
                         icon = ReMeshIcons.CalendarToday
                     )
                 }

@@ -1783,11 +1783,23 @@ class MeshMainViewModel(
         }
     }
 
+    private val _scheduleReads = MutableStateFlow<Set<Pair<String, String>>>(emptySet())
+    internal val scheduleReads = _scheduleReads.asStateFlow()
+
     fun loadScheduleForDates(beginDate: String, endDate: String) {
+        val range = beginDate to endDate
+        if (!isLoggedIn || changingAccount.value || switchingChild.value || range in _scheduleReads.value) return
         diaryScope.launch {
+            _scheduleReads.value += range
             try {
                 repository.loadScheduleForDateRange(beginDate, endDate)
-            } catch (_: Exception) {}
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the last readable week. Unconfirmed days offer a retry.
+            } finally {
+                _scheduleReads.value -= range
+            }
         }
     }
 

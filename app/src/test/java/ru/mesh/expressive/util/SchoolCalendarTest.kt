@@ -1,0 +1,58 @@
+package ru.mesh.expressive.util
+
+import org.junit.Assert.*
+import org.junit.Test
+import ru.mesh.expressive.data.model.LessonScheduleItem
+import java.time.LocalDate
+
+class SchoolCalendarTest {
+    private val friday = LocalDate.of(2026, 12, 18)
+    private val saturday = friday.plusDays(1)
+    private val monday = friday.plusDays(3)
+    private fun lesson(day: LocalDate) = LessonScheduleItem(
+        id = "a", date = day.toString(), subject = "Алгебра", startTime = "9:10", endTime = "9:55"
+    )
+
+    @Test fun aMisdatedCachedLessonCannotTurnSaturdayIntoASchoolDay() {
+        val week = mapOf(saturday.toString() to listOf(lesson(friday)), monday.toString() to listOf(lesson(monday)))
+        assertEquals(monday, nextLessonDate(friday, week))
+    }
+
+    @Test fun selectionFollowsTheBellButNeverOverridesManualToday() {
+        val week = mapOf(friday.toString() to listOf(lesson(friday)), monday.toString() to listOf(lesson(monday)))
+        val bell = friday.atTime(9, 55)
+        assertEquals(friday, selectedScheduleDate(bell.minusNanos(1), week, false, null))
+        assertEquals(monday, selectedScheduleDate(bell, week, false, null))
+        assertEquals(friday, selectedScheduleDate(bell, week, false, friday.toString()))
+        assertEquals(monday, selectedScheduleDate(bell, week, false, "invalid"))
+    }
+
+    @Test fun sundayLessonsAndUnknownOrCancelledDaysStayVisible() {
+        val sunday = monday.minusDays(1)
+        val active = mapOf(sunday.toString() to listOf(lesson(sunday)), monday.toString() to listOf(lesson(monday)))
+        assertEquals(sunday, selectedScheduleDate(sunday.atTime(8, 0), active, true, null))
+        assertEquals(sunday, selectedScheduleDate(sunday.atTime(12, 0), active - sunday.toString(), true, null))
+        val cancelled = active + (sunday.toString() to listOf(lesson(sunday).copy(isCanceled = true)))
+        assertEquals(sunday, selectedScheduleDate(sunday.atTime(8, 0), cancelled, true, null))
+        val free = active + (sunday.toString() to emptyList())
+        assertEquals(monday, selectedScheduleDate(sunday.atTime(8, 0), free, true, null))
+    }
+
+    @Test fun manualDateSurvivesWeekAndYearRollover() {
+        val date = LocalDate.of(2026, 12, 31)
+        val pinned = selectedScheduleDate(date.plusWeeks(1).atStartOfDay(), emptyMap(), true, date.toString())
+        assertEquals(date, pinned)
+        val dates = scheduleWeek(pinned)
+        assertEquals(LocalDate.of(2026, 12, 28), dates.first())
+        assertEquals(LocalDate.of(2027, 1, 3), dates.last())
+    }
+
+    @Test fun hiddenExtraDoesNotDelayNextDayAndUncertainTimeDoesNotHideLesson() {
+        val week = mapOf(friday.toString() to listOf(lesson(friday).copy(source = "AE")),
+            saturday.toString() to listOf(lesson(saturday)))
+        assertEquals(saturday, selectedScheduleDate(friday.atTime(8, 0), week, true, null))
+        assertEquals(friday, selectedScheduleDate(friday.atTime(8, 0), week, false, null))
+        val noEnd = week + (friday.toString() to listOf(lesson(friday).copy(endTime = "")))
+        assertEquals(friday, selectedScheduleDate(friday.atTime(18, 0), noEnd, false, null))
+    }
+}
