@@ -548,6 +548,21 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         }
         set(value) = saveJson("cached_schedule_tomorrow", value)
 
+    internal data class WidgetSchedule(
+        val owner: String? = null,
+        val days: Map<String, List<LessonScheduleItem>> = emptyMap(),
+        val covered: Set<String> = emptySet(),
+        val hideExtra: Boolean = false
+    )
+
+    /** Capture the owner, cache and coverage under the same lock used for family switches. */
+    internal fun widgetSchedule(): WidgetSchedule = synchronized(familyIdentityLock) {
+        val owner = navigationOwner ?: return@synchronized WidgetSchedule()
+        val days = cachedWeekSchedule.orEmpty()
+        val dates = getJson<Map<String, Long>>("diary_coverage_schedule").orEmpty().keys.intersect(days.keys)
+        WidgetSchedule(owner, days, dates, hideExtraActivities)
+    }
+
     internal fun saveSchedule(
         schedule: Map<String, List<LessonScheduleItem>>,
         received: Set<String>,

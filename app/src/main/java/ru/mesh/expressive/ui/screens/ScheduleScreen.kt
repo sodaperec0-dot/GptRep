@@ -105,7 +105,15 @@ fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
 
     val today = now.toLocalDate()
     var pinnedDate by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedDate = selectedScheduleDate(now, weekSchedule, hideExtraActivities, pinnedDate)
+    val target by viewModel.scheduleTarget.collectAsState()
+    val selectedDate = selectedScheduleDate(now, weekSchedule, hideExtraActivities, target ?: pinnedDate)
+    LaunchedEffect(active, target) {
+        val day = target ?: return@LaunchedEffect
+        if (!active) return@LaunchedEffect
+        pinnedDate = day
+        listState.scrollToItem(0)
+        viewModel.scheduleTarget.compareAndSet(day, null)
+    }
     val selectedDayIndex = selectedDate.dayOfWeek.value - 1
     val monday = selectedDate.with(java.time.DayOfWeek.MONDAY)
     val dates = remember(monday) { scheduleWeek(monday) }

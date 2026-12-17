@@ -132,15 +132,11 @@ class MainActivity : ComponentActivity() {
         val vm = mainViewModel
         intent?.getStringExtra("widget_lesson")?.let { key ->
             intent.removeExtra("widget_lesson")
-            if (!vm.isLoggedIn || vm.switchingChild.value) return
-            val lesson = vm.weekSchedule.value.values.flatten().singleOrNull {
-                !it.isCanceled && ru.mesh.expressive.service.lessonKey(vm.sessionManager.vipHistoryScope, it) == key
+            if (!vm.isLoggedIn || vm.switchingChild.value || vm.changingAccount.value) return
+            if (!vm.showWidgetSchedule(key)) {
+                android.widget.Toast.makeText(this, "Расписание изменилось. Выберите урок заново.",
+                    android.widget.Toast.LENGTH_LONG).show()
             }
-            vm.closeLessonDetails()
-            vm.closeHomeworkDetails()
-            vm.closeMarkDetails()
-            vm.selectTab(MainTab.SCHEDULE)
-            if (lesson != null) vm.openLessonDetails(lesson)
             return
         }
         if (intent?.getBooleanExtra("mesh_open_study_notes", false) == true) {
@@ -500,7 +496,8 @@ fun MeshMainApp(
     val reminderContext = LocalContext.current.applicationContext
     val widgetSchedule by viewModel.weekSchedule.collectAsState()
     val widgetOptions by viewModel.uiCustomization.collectAsState()
-    LaunchedEffect(widgetSchedule, widgetOptions, profile.id, currentTab == MainTab.AUTH) {
+    val widgetHideExtra by viewModel.hideExtraActivities.collectAsState()
+    LaunchedEffect(widgetSchedule, widgetOptions, widgetHideExtra, owner, profile.id, currentTab == MainTab.AUTH) {
         ru.mesh.expressive.service.NextLessonWidget.refresh(reminderContext)
         if (ru.mesh.expressive.service.StudyReminderJob.reconcile(reminderContext, viewModel.sessionManager, widgetSchedule)) {
             viewModel.studyNotesRevision.value++

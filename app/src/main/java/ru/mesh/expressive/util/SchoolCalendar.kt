@@ -43,3 +43,21 @@ internal fun selectedScheduleDate(
     val next = nextLessonDate(today, week)
     return if (week.lessonsOn(next, true).any { !it.isCanceled }) next else today
 }
+
+internal data class DatedLesson(val day: LocalDate, val upcoming: UpcomingLesson)
+
+/** Pick a date from the schedule itself. Display text is never used to route a click. */
+internal fun DiarySchedule.upcomingAt(now: LocalDateTime, hideExtra: Boolean): DatedLesson? {
+    val today = now.toLocalDate()
+    val current = upcomingLesson(lessonsOn(today, hideExtra), emptyList(), now.toLocalTime())
+    if (current != null) return DatedLesson(today, current)
+    val future = keys.asSequence().filter { it > today.toString() && !get(it).isNullOrEmpty() }
+        .mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.sorted()
+    for (day in future) {
+        val next = upcomingLesson(emptyList(), lessonsOn(day, hideExtra), now.toLocalTime()) ?: continue
+        val label = if (day == today.plusDays(1)) next.label
+            else "Следующий урок · " + day.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+        return DatedLesson(day, next.copy(label = label))
+    }
+    return null
+}

@@ -126,7 +126,20 @@ class MeshMainViewModel(
         }
     }
 
+    internal val scheduleTarget = MutableStateFlow<String?>(null)
+
+    internal fun showWidgetSchedule(key: String): Boolean {
+        if (!isLoggedIn || changingAccount.value || switchingChild.value) return false
+        val lesson = ru.mesh.expressive.service.findWidgetLesson(sessionManager.navigationOwner, key, weekSchedule.value)
+        closeDiaryDetails()
+        scheduleTarget.value = lesson?.date?.substringBefore('T') ?: java.time.LocalDate.now().toString()
+        selectTab(MainTab.SCHEDULE)
+        if (lesson != null) openLessonDetails(lesson)
+        return lesson != null || key.isEmpty()
+    }
+
     private fun closeDiaryDetails() {
+        scheduleTarget.value = null
         closeLessonDetails()
         closeHomeworkDetails()
         closeMarkDetails()

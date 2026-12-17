@@ -14,7 +14,9 @@ import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.ui.theme.UiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
 import ru.mesh.expressive.util.roomLabel
-import ru.mesh.expressive.util.upcomingLesson
+import ru.mesh.expressive.util.lessonsOn
+import ru.mesh.expressive.util.upcomingAt
+import ru.mesh.expressive.util.parseLessonTime
 import java.time.LocalDateTime
 
 class NextLessonWidget : AppWidgetProvider() {
@@ -42,50 +44,53 @@ class NextLessonWidget : AppWidgetProvider() {
             val options = UiCustomization.decode(session.uiCustomizationSpec)
             val now = LocalDateTime.now()
             val day = now.toLocalDate()
-            val week = if (session.isLoggedIn) session.cachedWeekSchedule.orEmpty() else emptyMap()
-            val future = ru.mesh.expressive.util.nextLessonDate(day, week)
-            fun visible(date: java.time.LocalDate) = week[date.toString()].orEmpty()
-                .filterNot { session.hideExtraActivities && it.isExtraActivity }
-            val next = upcomingLesson(visible(day), visible(future), now.toLocalTime())
-            val date = if (next?.label == "Первый урок завтра") future else day
-            val open = lessonIntent(context, session, next?.lesson, 4203)
-            val room = next?.lesson?.roomLabel().orEmpty().takeIf { options[UiOption.WIDGET_ROOM] == 0 }
-            val text = if (next != null) listOfNotNull(next.lesson.startTime, room).filter(String::isNotBlank).joinToString(" · ")
-                else if (week.containsKey(day.toString()) && week.containsKey(day.plusDays(1).toString())) "Сегодня и завтра"
-                else "Откройте ReMesh, чтобы обновить расписание"
+            val calendar = session.widgetSchedule()
+            val target = calendar.days.upcomingAt(now, calendar.hideExtra)
+            val next = target?.upcoming
+            val lesson = next?.lesson
+            val open = lessonIntent(context, calendar.owner, lesson, 4203)
+            val known = day.toString() in calendar.covered && day.plusDays(1).toString() in calendar.covered
+            val end = target?.let { calendar.days.lessonsOn(it.day, calendar.hideExtra) }
+                .orEmpty().filterNot { it.isCanceled }.mapNotNull { parseLessonTime(it.endTime) }.maxOrNull()
             for (id in ids) {
-            val view = sizedWidgetViews(manager, id) { width, height ->
-                RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
-                setTextViewText(R.id.widget_label, if (date > day.plusDays(1)) "Следующий урок · " + date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) else next?.label ?: "Следующий урок")
-                setTextViewText(R.id.widget_title, next?.lesson?.subject ?: if (week.isEmpty()) "Нет расписания" else "Ближайших уроков нет")
-                setTextViewText(R.id.widget_detail, text)
-                val privateMode = WidgetAppearanceStore.flag(context,"lesson", id, "private")
-                val finish = if (WidgetAppearanceStore.flag(context,"lesson", id, "end"))
-                    visible(date).filterNot { it.isCanceled }.mapNotNull { ru.mesh.expressive.util.parseLessonTime(it.endTime) }.maxOrNull()
-                    else null
-                if (privateMode && next != null) setTextViewText(R.id.widget_title, "Занятие")
-                val summary = if (privateMode && next != null) next.lesson.startTime else text
-                setTextViewText(R.id.widget_detail, if (finish == null) summary else "$summary · Конец $finish")
-                applyStudio(context, "lesson", id, options, width, height)
-                setOnClickPendingIntent(R.id.widget_root, open)
-            }
-            }
-            manager.updateAppWidget(id, view)
+                val privateMode = WidgetAppearanceStore.flag(context, "lesson", id, "private")
+                val showEnd = WidgetAppearanceStore.flag(context, "lesson", id, "end")
+                val title = when {
+                    lesson != null && privateMode -> "Занятие"
+                    lesson != null -> lesson.subject.ifBlank { "Занятие" }
+                    calendar.owner == null -> "Войдите в ReMesh"
+                    !known -> "Расписание неполное"
+                    else -> "Ближайших уроков нет"
+                }
+                val detail = when {
+                    lesson != null -> listOfNotNull(lesson.startTime,
+                        lesson.roomLabel().takeIf { !privateMode && options[UiOption.WIDGET_ROOM] == 0 })
+                        .filter(String::isNotBlank).joinToString(" · ")
+                    known -> "Сегодня и завтра"
+                    else -> "Откройте ReMesh, чтобы обновить расписание"
+                }
+                val view = sizedWidgetViews(manager, id) { width, height ->
+                    RemoteViews(context.packageName, R.layout.widget_next_lesson).apply {
+                        setTextViewText(R.id.widget_label, next?.label ?: "Следующий урок")
+                        setTextViewText(R.id.widget_title, title)
+                        setTextViewText(R.id.widget_detail, if (showEnd && end != null) "$detail · Конец $end" else detail)
+                        applyStudio(context, "lesson", id, options, width, height)
+                        setOnClickPendingIntent(R.id.widget_root, open)
+                    }
+                }
+                manager.updateAppWidget(id, view)
             }
         }
     }
 }
 
-internal fun lessonKey(owner: String?, lesson: ru.mesh.expressive.data.model.LessonScheduleItem): String {
-    val key = listOf(owner, lesson.id, lesson.date, lesson.startTime, lesson.subject).joinToString("\u0000")
-    return android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256")
-        .digest(key.toByteArray()), android.util.Base64.NO_WRAP)
-}
-
-internal fun lessonIntent(context: Context, session: SessionManager,
-    lesson: ru.mesh.expressive.data.model.LessonScheduleItem?, request: Int): PendingIntent {
-    val intent = Intent(context, MainActivity::class.java).putExtra("widget_lesson",
-        lesson?.let { lessonKey(session.vipHistoryScope, it) }.orEmpty())
-    return PendingIntent.getActivity(context, request, intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+internal fun lessonIntent(
+    context: Context, owner: String?, lesson: ru.mesh.expressive.data.model.LessonScheduleItem?, request: Int
+): PendingIntent {
+    val key = lesson?.let { lessonKey(owner, it) }.orEmpty()
+    // Extras alone do not distinguish PendingIntents. Old widget instances must keep their own destination.
+    val intent = Intent(context, MainActivity::class.java)
+        .setAction("${context.packageName}.OPEN_LESSON.$key")
+        .putExtra("widget_lesson", key)
+    return PendingIntent.getActivity(context, request, intent, PendingIntent.FLAG_IMMUTABLE)
 }

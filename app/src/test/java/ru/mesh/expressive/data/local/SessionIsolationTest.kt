@@ -164,4 +164,18 @@ class SessionIsolationTest {
         session.logout()
         assertNull(session.navigationOwner)
     }
+
+    @Test fun widgetSnapshotIsBoundToExactlyOneDiary() {
+        fillDiary()
+        val original = session.widgetSchedule()
+        assertEquals(session.navigationOwner, original.owner)
+        assertEquals(setOf("2026-12-18"), original.covered)
+        session.setFamilyIdentity(100, 102, 102, "b", 12)
+        val empty = session.widgetSchedule()
+        assertNotEquals(original.owner, empty.owner)
+        assertTrue(empty.days.isEmpty())
+        assertTrue(empty.covered.isEmpty())
+        session.logout()
+        assertEquals(SessionManager.WidgetSchedule(), session.widgetSchedule())
+    }
 }
