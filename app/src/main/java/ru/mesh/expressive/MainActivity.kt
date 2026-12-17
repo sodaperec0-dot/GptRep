@@ -116,7 +116,9 @@ class MainActivity : ComponentActivity() {
 
     private fun hasLaunchDestination(intent: android.content.Intent?): Boolean {
         if (intent == null) return false
-        return intent.hasExtra("widget_lesson") || intent.getBooleanExtra("mesh_open_tomorrow", false) ||
+        return ru.mesh.expressive.util.notificationTab(intent.getStringExtra("notification_owner"),
+            sessionManager.navigationOwner, intent.getStringExtra("open_tab")) != null ||
+            intent.hasExtra("widget_lesson") || intent.getBooleanExtra("mesh_open_tomorrow", false) ||
             intent.getBooleanExtra("mesh_open_study_notes", false) ||
             intent.getBooleanExtra(ru.mesh.expressive.service.SupportNotifications.OPEN_INBOX, false) ||
             intent.data?.let { ru.mesh.expressive.data.remote.authCallback(it) } != null
@@ -130,6 +132,18 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLink(intent: android.content.Intent?) {
         val vm = mainViewModel
+        intent?.getStringExtra("open_tab")?.let { name ->
+            val owner = intent.getStringExtra("notification_owner")
+            val key = intent.getStringExtra("notification_mark").orEmpty()
+            intent.removeExtra("open_tab")
+            intent.removeExtra("notification_owner")
+            intent.removeExtra("notification_mark")
+            if (!vm.showDiaryNotification(name, owner, key)) {
+                android.widget.Toast.makeText(this, "Уведомление недоступно для текущего профиля",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         intent?.getStringExtra("widget_lesson")?.let { key ->
             intent.removeExtra("widget_lesson")
             if (!vm.isLoggedIn || vm.switchingChild.value || vm.changingAccount.value) return
@@ -281,6 +295,7 @@ fun MeshMainApp(
     if (diaryUnavailable) {
         val refreshing by viewModel.isRefreshing.collectAsState()
         LaunchedEffect(Unit) {
+            ru.mesh.expressive.util.MarksNotificationManager.dismissOtherDiaries(familyContext.applicationContext, null)
             ru.mesh.expressive.service.NextLessonWidget.refresh(familyContext.applicationContext)
             ru.mesh.expressive.service.StudyReminderJob.schedule(familyContext.applicationContext, viewModel.sessionManager)
         }
@@ -523,6 +538,9 @@ fun MeshMainApp(
     val reminderContext = LocalContext.current.applicationContext
     val widgetSchedule by viewModel.weekSchedule.collectAsState()
     val widgetOptions by viewModel.uiCustomization.collectAsState()
+    LaunchedEffect(owner) {
+        ru.mesh.expressive.util.MarksNotificationManager.dismissOtherDiaries(reminderContext, owner)
+    }
     val widgetHideExtra by viewModel.hideExtraActivities.collectAsState()
     LaunchedEffect(widgetSchedule, widgetOptions, widgetHideExtra, owner, profile.id, currentTab == MainTab.AUTH) {
         ru.mesh.expressive.service.NextLessonWidget.refresh(reminderContext)

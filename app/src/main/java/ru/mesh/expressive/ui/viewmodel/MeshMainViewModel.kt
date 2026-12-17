@@ -129,6 +129,18 @@ class MeshMainViewModel(
 
     internal val scheduleTarget = MutableStateFlow<String?>(null)
 
+    internal fun showDiaryNotification(tabName: String, owner: String?, markKey: String): Boolean {
+        if (switchingChild.value || changingAccount.value || owner == null) return false
+        val tab = ru.mesh.expressive.util.notificationTab(owner, sessionManager.navigationOwner, tabName) ?: return false
+        closeDiaryDetails()
+        selectTab(tab)
+        if (tab == MainTab.MARKS && markKey.isNotBlank()) {
+            val marks = subjectSummaries.value.flatMap { it.marks }
+            ru.mesh.expressive.util.findNotificationMark(owner, markKey, marks)?.let { openMarkDetails(it) }
+        }
+        return true
+    }
+
     internal fun showWidgetSchedule(key: String): Boolean {
         if (!isLoggedIn || changingAccount.value || switchingChild.value) return false
         val lesson = ru.mesh.expressive.service.findWidgetLesson(sessionManager.navigationOwner, key, weekSchedule.value)

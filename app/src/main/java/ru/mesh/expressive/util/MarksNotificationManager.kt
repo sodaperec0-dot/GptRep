@@ -40,6 +40,33 @@ object MarksNotificationManager {
     private const val CHANNEL_UPDATES = "marks_updates"
     private const val CHANNEL_ALERTS = "marks_alerts"
     private const val JOB_ID = 4201
+    private const val DIARY_TAG = "remesh.diary."
+    private data class MarkAlert(val channel: String, val title: String, val body: String, val markKey: String = "")
+
+    internal fun openDiary(context: Context, owner: String, tab: String, markKey: String = ""): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            action = "${context.packageName}.DIARY.$owner.$tab.$markKey"
+            putExtra("open_tab", tab)
+            putExtra("notification_owner", owner)
+            putExtra("notification_mark", markKey)
+        }
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    internal fun dismissOtherDiaries(context: Context, owner: String?) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        try {
+            manager.activeNotifications.forEach { notification ->
+                val tag = notification.tag ?: return@forEach
+                if (tag.startsWith(DIARY_TAG) && tag != DIARY_TAG + owner) manager.cancel(tag, notification.id)
+            }
+        } catch (_: SecurityException) {
+            // The system may deny notification access. Taps still require the current owner.
+        }
+    }
+
+    internal fun tag(owner: String) = DIARY_TAG + owner
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -222,16 +249,7 @@ object MarksNotificationManager {
                 }
                 ensureChannels(context)
                 val nm = NotificationManagerCompat.from(context)
-                val intent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra("open_tab", "MARKS")
-                }
-                val pi = PendingIntent.getActivity(
-                    context,
-                    0,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                val pi = openDiary(context, owner, "MARKS")
                 eventsToShow.take(8).forEachIndexed { idx, (channel, title, bodyText) ->
                     val notif = NotificationCompat.Builder(context, channel)
                         .setSmallIcon(R.drawable.ic_remesh_notification)
@@ -244,7 +262,7 @@ object MarksNotificationManager {
                         .build()
                     try {
                         sessionManager.deliverForDiary(owner) {
-                            if (sessionManager.marksNotifyEnabled) nm.notify(6000 + idx + (System.currentTimeMillis() % 1000).toInt(), notif)
+                            if (sessionManager.marksNotifyEnabled) nm.notify(tag(owner), 6000 + idx + (System.currentTimeMillis() % 1000).toInt(), notif)
                         }
                     } catch (_: SecurityException) {}
                 }
@@ -346,16 +364,8 @@ object MarksNotificationManager {
             "Сегодня день рождения у: ${names.joinToString(", ")}"
         }
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("open_tab", "CLASSMATES")
-        }
-        val pi = PendingIntent.getActivity(
-            context,
-            5900,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val owner = sessionManager.navigationOwner ?: return
+        val pi = openDiary(context, owner, "CLASSMATES")
 
         val notif = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_remesh_notification)
@@ -367,7 +377,9 @@ object MarksNotificationManager {
             .setContentIntent(pi)
             .build()
         try {
-            NotificationManagerCompat.from(context).notify(5900, notif)
+            sessionManager.deliverForDiary(owner) {
+                NotificationManagerCompat.from(context).notify(tag(owner), 5900, notif)
+            }
         } catch (_: SecurityException) {}
     }
 
@@ -401,7 +413,8 @@ object MarksNotificationManager {
         val showGpaDelta = sessionManager.marksNotifyShowGpaDelta
         val showWeighted = sessionManager.showWeightedGpa
 
-        val events = mutableListOf<Triple<String, String, String>>() // channel, title, body
+        val owner = sessionManager.navigationOwner ?: return
+        val events = mutableListOf<MarkAlert>()
 
         for (newSubj in newSummaries) {
             val oldSubj = oldBySubj[newSubj.subject]
@@ -438,13 +451,13 @@ object MarksNotificationManager {
                             val deadline = mark.pointDate?.takeIf { it.isNotBlank() }?.let { " (до ${DateUtils.formatPointDate(it)})" } ?: ""
                             val title = "${newSubj.subject}: точка $valStr$deadline"
                             val body = "Выставлена точка$gpaDeltaStr$detailPart"
-                            events.add(Triple(CHANNEL_ALERTS, title, body))
+                            events.add(MarkAlert(CHANNEL_ALERTS, title, body, markNotificationKey(owner, mark)))
                         }
                     } else if (sessionManager.marksNotifyNew) {
                         if (mark.value !in 2..5 || mark.value in allowedValues) {
                             val title = "${newSubj.subject}: оценка $valStr"
                             val body = "Новая оценка$gpaDeltaStr$detailPart"
-                            events.add(Triple(CHANNEL_UPDATES, title, body))
+                            events.add(MarkAlert(CHANNEL_UPDATES, title, body, markNotificationKey(owner, mark)))
                         }
                     }
                 } else {
@@ -456,7 +469,7 @@ object MarksNotificationManager {
                             val oldValStr = oldMark.rawValue.ifBlank { "${oldMark.value}" }
                             val title = "${newSubj.subject}: исправлено $oldValStr → $valStr"
                             val body = "Оценка изменена$gpaDeltaStr$detailPart"
-                            events.add(Triple(CHANNEL_UPDATES, title, body))
+                            events.add(MarkAlert(CHANNEL_UPDATES, title, body, markNotificationKey(owner, mark)))
                         }
                     }
                 }
@@ -466,7 +479,7 @@ object MarksNotificationManager {
             if (sessionManager.marksNotifyFinal && !newSubj.finalMark.isNullOrBlank() && newSubj.finalMark != oldSubj?.finalMark) {
                 val title = "${newSubj.subject}: итог ${newSubj.finalMark}"
                 val body = "Выставлена итоговая оценка за период$gpaDeltaStr"
-                events.add(Triple(CHANNEL_ALERTS, title, body))
+                events.add(MarkAlert(CHANNEL_ALERTS, title, body))
             }
         }
 
@@ -486,7 +499,7 @@ object MarksNotificationManager {
                     sessionManager.marksNotifyLastExpiringDate = todayStr
                     val subjectsList = expiring.map { it.subject }.distinct().take(3).joinToString(", ")
                     events.add(
-                        Triple(
+                        MarkAlert(
                             CHANNEL_ALERTS,
                             "Скоро истекают точки (${expiring.size})",
                             "Предметы: $subjectsList. Успейте сдать до дедлайна."
@@ -499,18 +512,9 @@ object MarksNotificationManager {
         if (events.isEmpty()) return
 
         val nm = NotificationManagerCompat.from(context)
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("open_tab", "MARKS")
-        }
-        val pi = PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
 
-        events.take(8).forEachIndexed { index, (channel, title, body) ->
+        events.take(8).forEachIndexed { index, (channel, title, body, key) ->
+            val pi = openDiary(context, owner, "MARKS", key)
             val notif = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_remesh_notification)
                 .setContentTitle(title)
@@ -521,7 +525,9 @@ object MarksNotificationManager {
                 .setContentIntent(pi)
                 .build()
             try {
-                nm.notify(5000 + index + (System.currentTimeMillis() % 1000).toInt(), notif)
+                sessionManager.deliverForDiary(owner) {
+                    if (sessionManager.marksNotifyEnabled) nm.notify(tag(owner), 5000 + index + (System.currentTimeMillis() % 1000).toInt(), notif)
+                }
             } catch (_: SecurityException) {}
         }
     }
@@ -530,16 +536,9 @@ object MarksNotificationManager {
         if (!hasNotificationPermission(context)) return
         ensureChannels(context)
         val nm = NotificationManagerCompat.from(context)
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("open_tab", "MARKS")
-        }
-        val pi = PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val owner = sessionManager.navigationOwner
+        val pi = owner?.let { openDiary(context, it, "MARKS") }
+            ?: PendingIntent.getActivity(context, 4999, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val detail = if (sessionManager.marksNotifyShowDetails) "\nКонтрольная работа • вес ×1.5" else ""
         val delta = if (sessionManager.marksNotifyShowGpaDelta) " • Ср. балл: 4.33 → 4.50 ↑" else ""
         val body = "Оценка изменена$delta$detail"
