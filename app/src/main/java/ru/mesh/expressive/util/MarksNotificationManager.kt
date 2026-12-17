@@ -128,6 +128,7 @@ object MarksNotificationManager {
      */
     fun pollNotificationsSearch(context: Context, sessionManager: SessionManager) {
         if (!sessionManager.marksNotifyEnabled || sessionManager.diaryUnavailable) return
+        val owner = sessionManager.navigationOwner ?: return
         val token = sessionManager.authToken?.takeIf { it.isNotBlank() } ?: return
         val studentId = sessionManager.studentId.takeIf { it > 0L } ?: return
         val profileId = sessionManager.profileId
@@ -147,9 +148,12 @@ object MarksNotificationManager {
                 .addHeader("X-Mes-Subsystem", "familymp")
                 .build()
 
-            val resp = client.newCall(req).execute()
-            val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful || body.isBlank()) return
+            if (sessionManager.navigationOwner != owner) return
+            val body = client.newCall(req).execute().use { response ->
+                if (!response.isSuccessful || response.code == 202) return
+                response.body?.string().orEmpty()
+            }
+            if (body.isBlank() || sessionManager.navigationOwner != owner) return
 
             val parsed = JsonParser.parseString(body)
             val arr = when {
@@ -159,31 +163,22 @@ object MarksNotificationManager {
                 else -> return
             }
 
-            val seen = sessionManager.marksNotifySeenIds.toMutableSet()
-            val isInitialBaseline = !sessionManager.marksNotifyBaselineInitialized
+            val rows = notificationEvents(arr, studentId)
+            val unseen = sessionManager.claimMarkEvents(owner, rows.keys)
             val allowedValues = sessionManager.marksNotifyValues
             val showDetails = sessionManager.marksNotifyShowDetails
             val eventsToShow = mutableListOf<Triple<String, String, String>>()
             var latestIslandMark: String? = null
 
-            for (el in arr) {
-                if (!el.isJsonObject) continue
-                val obj = el.asJsonObject
-                val eventId = obj.get("id")?.asString
-                    ?: obj.get("event_id")?.asString
-                    ?: "${obj.get("event_type")?.asString}_${obj.get("datetime")?.asString}_${obj.get("subject_name")?.asString}"
-                if (eventId in seen) continue
-                seen.add(eventId)
-
-                if (isInitialBaseline) continue
-
-                val eventType = obj.get("event_type")?.asString ?: continue
-                val subject = obj.get("subject_name")?.asString?.takeIf { it.isNotBlank() } ?: "Предмет"
-                val controlForm = obj.get("control_form_name")?.asString?.takeIf { it.isNotBlank() }
-                val newValStr = obj.get("new_mark_value")?.asString?.trim().orEmpty()
-                val oldValStr = obj.get("old_mark_value")?.asString?.trim().orEmpty()
-                val newWeight = obj.get("new_mark_weight")?.asDouble ?: 1.0
-                val isPt = obj.get("new_mark_is_point")?.asBoolean == true || newValStr.endsWith(".")
+            for ((id, obj) in rows) {
+                if (id !in unseen) continue
+                val eventType = obj.fieldText("event_type") ?: continue
+                val subject = obj.fieldText("subject_name") ?: "Предмет"
+                val controlForm = obj.fieldText("control_form_name")
+                val newValStr = obj.fieldText("new_mark_value").orEmpty()
+                val oldValStr = obj.fieldText("old_mark_value").orEmpty()
+                val newWeight = obj.fieldText("new_mark_weight")?.toDoubleOrNull() ?: 1.0
+                val isPt = obj.fieldText("new_mark_is_point").equals("true", ignoreCase = true) || newValStr.endsWith(".")
                 val numericVal = newValStr.removeSuffix(".").removeSuffix("*").toIntOrNull()
 
                 val detailLine = if (showDetails) {
@@ -211,22 +206,19 @@ object MarksNotificationManager {
                     }
                     "create_mark_comment", "update_mark_comment" -> {
                         if (!sessionManager.marksNotifyChanged) continue
-                        val commentText = obj.get("new_mark_comment")?.asString?.takeIf { it.isNotBlank() } ?: "Новый комментарий учителя"
+                        val commentText = if (showDetails) obj.fieldText("new_mark_comment") ?: "Новый комментарий учителя"
+                            else "Новый комментарий учителя"
                         eventsToShow.add(Triple(CHANNEL_ALERTS, "$subject: комментарий к оценке", commentText))
                     }
                 }
             }
 
-            sessionManager.marksNotifySeenIds = seen
-            if (isInitialBaseline) {
-                sessionManager.marksNotifyBaselineInitialized = true
-                return
-            }
-
             if (eventsToShow.isNotEmpty() && hasNotificationPermission(context) && !isQuietHoursNow(sessionManager)) {
                 val account = ru.mesh.expressive.ui.components.AuroraIslandEvents.account(profileId, studentId,region.rgn)
-                if (account == ru.mesh.expressive.ui.components.AuroraIslandEvents.account(sessionManager)) {
-                    latestIslandMark?.let { ru.mesh.expressive.ui.components.AuroraIslandEvents.publish(account,it) }
+                sessionManager.deliverForDiary(owner) {
+                    if (sessionManager.marksNotifyEnabled && account == ru.mesh.expressive.ui.components.AuroraIslandEvents.account(sessionManager)) {
+                        latestIslandMark?.let { ru.mesh.expressive.ui.components.AuroraIslandEvents.publish(account, it) }
+                    }
                 }
                 ensureChannels(context)
                 val nm = NotificationManagerCompat.from(context)
@@ -251,7 +243,9 @@ object MarksNotificationManager {
                         .setContentIntent(pi)
                         .build()
                     try {
-                        nm.notify(6000 + idx + (System.currentTimeMillis() % 1000).toInt(), notif)
+                        sessionManager.deliverForDiary(owner) {
+                            if (sessionManager.marksNotifyEnabled) nm.notify(6000 + idx + (System.currentTimeMillis() % 1000).toInt(), notif)
+                        }
                     } catch (_: SecurityException) {}
                 }
             }
@@ -262,7 +256,7 @@ object MarksNotificationManager {
                 .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
-            pollClassmateBirthdays(context, sessionManager, client, token, profileId)
+            pollClassmateBirthdays(context, sessionManager, client, token, profileId, owner)
         } catch (_: Exception) {}
     }
 
@@ -271,9 +265,10 @@ object MarksNotificationManager {
         sessionManager: SessionManager,
         client: OkHttpClient,
         token: String,
-        profileId: String
+        profileId: String,
+        owner: String
     ) {
-        if (!sessionManager.marksNotifyEnabled || !sessionManager.marksNotifyBirthdays) return
+        if (!sessionManager.marksNotifyEnabled || !sessionManager.marksNotifyBirthdays || sessionManager.navigationOwner != owner) return
         if (!hasNotificationPermission(context) || isQuietHoursNow(sessionManager)) return
         val classUid = sessionManager.classUid.takeIf { it.isNotBlank() } ?: return
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -299,9 +294,12 @@ object MarksNotificationManager {
             .addHeader("client-type", "diary-mobile")
             .build()
 
-        val resp = client.newCall(req).execute()
-        val body = resp.body?.string().orEmpty()
-        if (!resp.isSuccessful || body.isBlank()) return
+        if (sessionManager.navigationOwner != owner) return
+        val body = client.newCall(req).execute().use { response ->
+            if (!response.isSuccessful || response.code == 202) return
+            response.body?.string().orEmpty()
+        }
+        if (body.isBlank() || sessionManager.navigationOwner != owner) return
 
         val parsed = JsonParser.parseString(body)
         if (!parsed.isJsonArray) return
@@ -319,7 +317,9 @@ object MarksNotificationManager {
         }
 
         if (birthdayNames.isNotEmpty()) {
-            notifyClassmateBirthdaysIfNeeded(context, sessionManager, birthdayNames)
+            sessionManager.deliverForDiary(owner) {
+                notifyClassmateBirthdaysIfNeeded(context, sessionManager, birthdayNames)
+            }
         }
     }
 

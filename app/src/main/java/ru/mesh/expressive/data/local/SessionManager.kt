@@ -862,16 +862,32 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         get() = prefs.getInt("marks_notify_interval_min", 5)
         set(value) = prefs.edit().putInt("marks_notify_interval_min", value).apply()
 
-    var marksNotifySeenIds: Set<String>
+    internal val marksNotifySeenIds: Set<String>
         get() = prefs.getStringSet("marks_notify_seen_ids", emptySet()) ?: emptySet()
-        set(value) {
-            val trimmed = value.toList().takeLast(200).toSet()
-            prefs.edit().putStringSet("marks_notify_seen_ids", trimmed).apply()
+
+    internal val marksNotifyBaselineInitialized: Boolean
+        get() = prefs.getBoolean("marks_notify_baseline_init", false)
+
+    /** A poll may outlive the screen or race the periodic job. Never hold this lock over a request. */
+    internal fun claimMarkEvents(owner: String, ids: Collection<String>): Set<String> =
+        synchronized(familyIdentityLock) {
+            if (!marksNotifyEnabled || owner != navigationOwner) return@synchronized emptySet()
+            val previous = marksNotifySeenIds
+            val baseline = marksNotifyBaselineInitialized
+            val current = ids.asSequence().filter(String::isNotBlank).distinct().take(200).toSet()
+            val keep = (current + previous).take(200).toSet()
+            if (!baseline || keep != previous) {
+                prefs.edit().putStringSet("marks_notify_seen_ids", keep)
+                    .putBoolean("marks_notify_baseline_init", true).apply()
+            }
+            if (baseline) current - previous else emptySet()
         }
 
-    var marksNotifyBaselineInitialized: Boolean
-        get() = prefs.getBoolean("marks_notify_baseline_init", false)
-        set(value) = prefs.edit().putBoolean("marks_notify_baseline_init", value).apply()
+    internal fun deliverForDiary(owner: String, deliver: () -> Unit): Boolean = synchronized(familyIdentityLock) {
+        if (owner != navigationOwner) return@synchronized false
+        deliver()
+        true
+    }
 
     var marksNotifyLastExpiringDate: String?
         get() = prefs.getString("marks_notify_last_expiring_date", null)
