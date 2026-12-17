@@ -53,7 +53,7 @@ internal fun StudyPanel(
         )
         onDrawBehind { drawRect(sky); drawRect(glint) }
     }
-    MeshCard(modifier.fillMaxWidth(), shape = shape) {
+    MeshCard(modifier.fillMaxWidth(), shape = shape, raisedGlass = true) {
         Column(Modifier.fillMaxWidth().then(light).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }

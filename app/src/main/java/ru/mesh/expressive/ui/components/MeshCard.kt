@@ -34,6 +34,7 @@ internal fun MeshCard(
     containerColor: Color = Color.Unspecified,
     border: BorderStroke? = null,
     level: MeshCardLevel = MeshCardLevel.STANDARD,
+    raisedGlass: Boolean = level == MeshCardLevel.FEATURED,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val options = ru.mesh.expressive.ui.theme.LocalUiCustomization.current
@@ -67,7 +68,10 @@ internal fun MeshCard(
     }
     val lens = glass && opacity < 1f
     Surface(
-        modifier = modifier.auroraGlass(shape, enabled = lens, rim = border == null && outline == 0 && level != MeshCardLevel.FLAT),
+        modifier = modifier
+            .reactiveGlass(shape, enabled = glass && !contrast)
+            .auroraGlass(shape, enabled = lens, rim = border == null && outline == 0 && level != MeshCardLevel.FLAT,
+                raised = raisedGlass),
         shape = shape,
         color = panel.copy(alpha = opacity),
         contentColor = ink,
@@ -76,6 +80,6 @@ internal fun MeshCard(
             colors.outlineVariant.copy(alpha = if (contrast || outline == 1) 1f else 0.55f)
         )
     ) {
-        Column(modifier = Modifier.reactiveGlass(glass && !contrast && options[ru.mesh.expressive.ui.theme.UiOption.REACTIVE_GLASS] != 1), content = content)
+        Column(content = content)
     }
 }

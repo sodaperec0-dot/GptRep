@@ -6,9 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -18,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -26,7 +23,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -42,7 +38,6 @@ import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
 import ru.mesh.expressive.ui.theme.UiCustomization
-import ru.mesh.expressive.ui.theme.allowsGlassEffects
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import ru.mesh.expressive.util.countdownAt
 import kotlinx.coroutines.delay
@@ -52,42 +47,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 internal val LocalFluidEffectsAllowed = staticCompositionLocalOf { true }
-
-/** Observe touch only; never consume it or replace the original click/scroll gesture. */
-@Composable
-internal fun Modifier.reactiveGlass(enabled: Boolean): Modifier {
-    if (!enabled || !LocalFluidEffectsAllowed.current || !reMeshMotionEnabled() ||
-        !LocalUiCustomization.current.allowsGlassEffects) return this
-    var point by remember { mutableStateOf(Offset.Zero) }
-    var down by remember { mutableStateOf(false) }
-    val options = LocalUiCustomization.current
-    val strength = (if (options[UiOption.REACTIVE_GLASS] == 2) .24f else .14f) * (options.motionTuning.depth/25f).coerceIn(0f,1.5f)
-    val alpha = animateFloatAsState(if (down) strength else 0f, reMeshTween(AuroraFluid.duration(if (down) 100 else 240,options.motionSpeed)), label = "glassTouch")
-    return pointerInput(enabled) {
-        awaitEachGesture {
-            val touch = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            point = touch.position; down = true
-            try {
-                do {
-                    // Observe the next event at Initial (not the same down at Final, which a child button consumes).
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == touch.id }
-                    if (change == null || !change.pressed || event.changes.count { it.pressed } > 1 ||
-                        (change.position-touch.position).getDistance() > viewConfiguration.touchSlop) break
-                    point = change.position
-                } while (true)
-            } finally { down = false }
-        }
-    }.drawBehind {
-        if (alpha.value > .001f && size.width > 0f && size.height > 0f) {
-            val center = Offset(point.x.coerceIn(0f,size.width), point.y.coerceIn(0f,size.height))
-            val radius = (size.maxDimension * .65f).coerceAtLeast(1f)
-            drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = alpha.value), Color.White.copy(alpha=0f)), center, radius))
-            // A smaller bright core and a cool reflected halo add depth without blurring content.
-            drawRect(Brush.radialGradient(listOf(Color(0xFFD8C9FF).copy(alpha=alpha.value*.45f), Color.Transparent), center, radius*.36f))
-        }
-    }
-}
 
 internal data class RadialAction(
     val title: String,
@@ -171,7 +130,7 @@ internal fun RadialActionsDialog(
                             shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=if (ru.mesh.expressive.ui.theme.LocalMeshGlass.current && LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 0) .88f else 1f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha=.5f))) {
                             Column(Modifier.fillMaxSize()
-                                .reactiveGlass(ru.mesh.expressive.ui.theme.LocalMeshGlass.current)
+                                .reactiveGlass(shape, ru.mesh.expressive.ui.theme.LocalMeshGlass.current)
                                 .combinedClickable(
                                     enabled = !actionTaken && phase.value >= .95f,
                                     role = Role.Button,

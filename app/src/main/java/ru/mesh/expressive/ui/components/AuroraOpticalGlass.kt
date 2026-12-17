@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
@@ -114,7 +113,8 @@ internal class BackdropNode {
 internal fun Modifier.auroraGlass(
     shape: Shape,
     enabled: Boolean = LocalMeshGlass.current,
-    rim: Boolean = true
+    rim: Boolean = true,
+    raised: Boolean = false
 ): Modifier {
     val spec = LocalUiCustomization.current
     if (!enabled || spec[UiOption.HIGH_CONTRAST] == 1) return this
@@ -145,27 +145,16 @@ internal fun Modifier.auroraGlass(
         )
         val blur = spec.glassBlur.dp.toPx() * material.diffusion * .62f
         val dispersion = if (quality == 4 || (quality >= 3 && material == GlassMaterial.PRISM)) material.dispersion.dp.toPx() else 0f
+        val profile = glassProfile(size.minDimension, bend.dp.toPx(), material.bevel.dp.toPx(), dispersion)
         val optics = if (source != null && Build.VERSION.SDK_INT >= 31 && size.minDimension >= 1f) {
             GlassOptics(
                 size.width.roundToInt(), size.height.roundToInt(), radii, blur,
-                bend.dp.toPx(), material.bevel.dp.toPx(),
-                dispersion, contrast, samplingScale
+                profile.bend, profile.bevel, profile.dispersion, contrast, samplingScale
             )
         } else null
-        val highlights = Brush.linearGradient(
-            0f to Color.White.copy(alpha = material.reflection * if (dark) .60f else .86f),
-            .33f to accent.copy(alpha = material.reflection * .17f),
-            .68f to Color.Black.copy(alpha = material.depth * if (dark) .50f else .19f),
-            1f to Color.White.copy(alpha = material.reflection * .52f),
-            end = Offset(size.width * .74f, size.height)
-        )
-        val sheen = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = material.reflection * if (dark) .08f else .14f),
-            .22f to Color.Transparent,
-            .80f to Color.Transparent,
-            1f to accent.copy(alpha = material.reflection * if (dark) .16f else .08f),
-            endY = size.height.coerceAtLeast(1f)
-        )
+        val edge = if (rim && size.minDimension > 0f) {
+            GlassEdge(size, density, material, dark, accent, raised, simple = quality == 1)
+        } else null
         onDrawWithContent {
             val canvas = drawContext.canvas.nativeCanvas
             if (source != null && optics != null && Build.VERSION.SDK_INT >= 31 &&
@@ -176,11 +165,8 @@ internal fun Modifier.auroraGlass(
                 val extraOffset = extra?.let { it.position - position } ?: Offset.Unspecified
                 clipPath(mask) { optics.draw(canvas, source.node, source.position - position, extra?.node, extraOffset) }
             }
-            if (rim && size.minDimension > 0) clipPath(mask) { drawRect(sheen) }
             drawContent()
-            if (rim && size.minDimension > 0) clipPath(mask) {
-                drawOutline(outline, highlights, style = Stroke(2.4.dp.toPx()))
-            }
+            if (edge != null) clipPath(mask) { edge.draw(this, outline) }
         }
     }
 }
@@ -275,19 +261,22 @@ private fun glassRefraction(
             float corner = min(radius, min(halfExtent.x, halfExtent.y));
             float2 q = abs(centered) - halfExtent + corner;
             float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
-            float edge = 1.0 - smoothstep(0.0, bevel, max(-distance, 0.0));
+            // A convex shoulder with a flat centre. Fade before adjacent corner normals meet.
+            float shoulder = corner > 0.0 ? min(bevel, corner) : bevel;
+            float edge = clamp(1.0 + distance / max(shoulder, 0.001), 0.0, 1.0);
             float2 face = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
             float2 rounded = max(q, 0.0);
             float2 normal = sign(centered) * (length(rounded) > 0.001 ? normalize(rounded) : face);
-            float2 bent = p - normal * (edge * edge * bend);
+            float slope = edge * edge;
+            float2 bent = p - normal * (slope * min(bend, shoulder));
             half4 color = backdrop.eval(bent);
-            if (dispersion > 0.0) {
-                float2 spread = normal * (edge * dispersion);
+            if (dispersion > 0.0 && slope > 0.001) {
+                float2 spread = normal * (slope * dispersion);
                 color.r = min(backdrop.eval(bent + spread).r, color.a);
                 color.b = min(backdrop.eval(bent - spread).b, color.a);
             }
             float lighting = dot(normal, float2(-0.56, -0.83));
-            float fresnel = edge * edge;
+            float fresnel = slope * slope;
             float3 rgb = color.rgb;
             float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));
             rgb += (color.a - rgb) * fresnel * max(lighting, 0.0) * (0.18 + 0.24 * (1.0 - luma));
