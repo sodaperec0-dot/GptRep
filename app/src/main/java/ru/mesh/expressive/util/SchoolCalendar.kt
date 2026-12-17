@@ -8,11 +8,18 @@ import java.time.LocalDateTime
 
 internal typealias DiarySchedule = Map<String, List<LessonScheduleItem>>
 
+private fun LessonScheduleItem.matchesDay(key: String) =
+    date.isBlank() || date.substringBefore('T') == key
+
+/** A stored timestamp cannot replace a missing day or rows belonging to another date. */
+internal fun DiarySchedule.hasDayData(day: LocalDate): Boolean {
+    val key = day.toString()
+    return get(key)?.all { it.matchesDay(key) } == true
+}
+
 internal fun DiarySchedule.lessonsOn(day: LocalDate, hideExtra: Boolean = false): List<LessonScheduleItem> {
-    val date = day.toString()
-    return get(date).orEmpty().filter {
-        (it.date.isBlank() || it.date.substringBefore('T') == date) && (!hideExtra || !it.isExtraActivity)
-    }
+    val key = day.toString()
+    return get(key).orEmpty().filter { it.matchesDay(key) && (!hideExtra || !it.isExtraActivity) }
 }
 
 /** A cached server flag may outlive the bell or refer to yesterday. */
@@ -77,7 +84,7 @@ internal fun selectedScheduleDate(
 ): LocalDate {
     pinned?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { return it }
     val today = now.toLocalDate()
-    if (today.toString() !in week) return today
+    if (!week.hasDayData(today)) return today
     val visible = week.lessonsOn(today, hideExtra)
     val active = visible.filterNot { it.isCanceled }
     if (visible.isNotEmpty() && active.isEmpty()) return today

@@ -75,7 +75,7 @@ internal fun TomorrowBrief(viewModel: MeshMainViewModel, acceptTarget: Boolean =
         session.diaryCoverage("schedule", date.toString()) to session.diaryCoverage("homework", date.toString())
     }
     val demo = !session.isLoggedIn
-    val covered = saved.first != null || (demo && date.toString() in schedule)
+    val covered = (demo || saved.first != null) && schedule.hasDayData(date)
     val state = coverage.listState(today, assignments.isNotEmpty(), refreshing,
         demo && (covered || assignments.isNotEmpty()), listOf(date))
     PreparationContent(

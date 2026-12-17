@@ -40,7 +40,7 @@ internal fun DiarySchedule.weekPage(
     hideEmpty: Boolean, hideExtra: Boolean, timeline: Boolean
 ): List<ScheduleDay> = scheduleWeek(selected).mapNotNull { date ->
     val rows = lessonsOn(date)
-    val known = date.toString() in covered && this[date.toString()]?.size == rows.size
+    val known = date.toString() in covered && hasDayData(date)
     if (hideEmpty && known && rows.isEmpty() && date != selected && date != today) return@mapNotNull null
     val visible = if (hideExtra) rows.filterNot { it.isExtraActivity } else rows
     val sorted = if (timeline) visible.sortedWith(

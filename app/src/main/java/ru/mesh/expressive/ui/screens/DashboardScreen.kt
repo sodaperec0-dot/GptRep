@@ -3,6 +3,7 @@ package ru.mesh.expressive.ui.screens
 import ru.mesh.expressive.util.buildHomeworkBoard
 import ru.mesh.expressive.util.HomeworkFilter
 import ru.mesh.expressive.util.lessonsOn
+import ru.mesh.expressive.util.hasDayData
 import ru.mesh.expressive.util.runningFraction
 import ru.mesh.expressive.util.dayAgenda
 import ru.mesh.expressive.util.withAttendance
@@ -278,9 +279,10 @@ fun DashboardContent(
         if (week.isEmpty()) ru.mesh.expressive.util.upcomingLesson(actualToday, scheduleTomorrow, now.toLocalTime())
         else week.upcomingAt(now, hiddenExtra)?.upcoming
     }
+    fun known(day: java.time.LocalDate) = day.toString() in coveredDays && week.hasDayData(day)
     fun dayMessage(day: java.time.LocalDate): String = when {
-        hiddenExtra && week[day.toString()].orEmpty().any { it.isExtraActivity } -> "Дополнительные занятия скрыты фильтром"
-        day.toString() in coveredDays -> "На этот день уроков нет"
+        hiddenExtra && week.lessonsOn(day).any { it.isExtraActivity } -> "Дополнительные занятия скрыты фильтром"
+        known(day) -> "На этот день уроков нет"
         isRefreshing -> "Загружаем расписание…"
         else -> "Расписание на эту дату не загружено"
     }
@@ -499,8 +501,8 @@ fun DashboardContent(
                     date = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("ru"))),
                     upcoming = nextLesson,
                     emptyLabel = when {
-                        today.toString() !in coveredDays -> dayMessage(today)
-                        today.plusDays(1).toString() !in coveredDays -> "Расписание на завтра ещё не загружено"
+                        !known(today) -> dayMessage(today)
+                        !known(today.plusDays(1)) -> "Расписание на завтра ещё не загружено"
                         else -> "На сегодня и завтра больше нет уроков"
                     },
                     homeworkSummary = "Задания $dayTitle · $preparation",
@@ -587,7 +589,7 @@ fun DashboardContent(
             if (currentSchedule.isEmpty()) {
                 item(key = "schedule_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                     ru.mesh.expressive.ui.components.ExpressiveEmptyState(dayMessage(selectedDate),
-                        if (selectedDate.toString() in coveredDays) "Можно выбрать другой день" else "Потяните вниз для обновления",
+                        if (known(selectedDate)) "Можно выбрать другой день" else "Потяните вниз для обновления",
                         ReMeshIcons.EventBusy)
                  }}
             } else {

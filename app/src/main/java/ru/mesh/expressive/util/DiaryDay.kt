@@ -25,8 +25,11 @@ internal fun moveScheduleWeek(
     schedule: DiarySchedule, hideEmpty: Boolean
 ): LocalDate {
     val sameWeekday = selected.plusWeeks(delta)
-    fun visible(date: LocalDate) = date == today || date.toString() !in covered ||
-        schedule.lessonsOn(date).isNotEmpty()
+    fun visible(date: LocalDate): Boolean {
+        val key = date.toString()
+        val confirmedEmpty = key in covered && schedule[key]?.isEmpty() == true
+        return date == today || !confirmedEmpty
+    }
     if (!hideEmpty || visible(sameWeekday)) return sameWeekday
     return scheduleWeek(sameWeekday).filter(::visible)
         .minByOrNull { kotlin.math.abs(it.dayOfWeek.value - sameWeekday.dayOfWeek.value) } ?: sameWeekday
