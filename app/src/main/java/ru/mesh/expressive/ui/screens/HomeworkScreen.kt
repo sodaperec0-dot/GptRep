@@ -49,7 +49,6 @@ import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
 @Composable
 fun HomeworkScreen(viewModel: MeshMainViewModel) {
-    val haptic = LocalHapticFeedback.current
     val homeworkList by viewModel.homeworkList.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
@@ -219,134 +218,8 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
                         Text(day?.format(dateFormat) ?: "Без даты", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                             style = MaterialTheme.typography.titleMedium)
                     }
-                    val hwColor = if (hw.isDone)
-                        MaterialTheme.colorScheme.surfaceContainerLowest
-                    else
-                        MaterialTheme.colorScheme.surfaceContainerLow
-
-                    MeshCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        containerColor = hwColor
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            // Leading interactive Checkbox
-                            ExpressiveIconButton(
-                                tooltipText = hw.completionAction(),
-                                enabled = completion[hw.id] != HomeworkSync.SENDING,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.toggleHomework(hw)
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (hw.isDone) ReMeshIcons.CheckCircle else ReMeshIcons.RadioButtonUnchecked,
-                                    contentDescription = hw.completionAction(),
-                                    tint = if (hw.isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            // Main homework content
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { viewModel.openHomeworkDetails(hw) }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                val sync = completion[hw.id]
-                                if (sync != null) Text(sync.label(), style = MaterialTheme.typography.labelMedium)
-                                if (sync == HomeworkSync.UNCONFIRMED) {
-                                    TextButton({ viewModel.toggleHomework(hw) }) { Text(hw.completionAction()) }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = hw.subject,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (hw.isDone) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-
-                                    Spacer(modifier = Modifier.width(6.dp))
-
-                                    val dates = hw.datesOn(today)
-                                    val isUrgent = dates.urgent
-                                    val dateBadgeText = if (dates.different) "Срок · ${dates.due}" else dates.badge.ifBlank { "Без даты" }
-
-                                    Surface(
-                                        shape = PillShape,
-                                        color = if (isUrgent) ScoreOrangeContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    ) {
-                                        Text(
-                                            text = dateBadgeText,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isUrgent) ScoreOrange else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                Text(
-                                    text = hw.description,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = if (hw.isDone) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface
-                                )
-
-
-                                if (hw.hasDigitalTest) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Surface(
-                                        shape = PillShape,
-                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = ReMeshIcons.OpenInNew,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Тест в ЦДЗ",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    HomeworkCard(hw, today, completion[hw.id], lines = 3,
+                        onClick = { viewModel.openHomeworkDetails(hw) }, onToggle = { viewModel.toggleHomework(hw) })
                 }
             }
         }

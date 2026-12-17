@@ -14,10 +14,8 @@ import ru.mesh.expressive.ui.components.rememberSchoolClock
 import ru.mesh.expressive.util.HomeworkListState
 import ru.mesh.expressive.util.listState
 import ru.mesh.expressive.data.model.HomeworkCoverage
-import ru.mesh.expressive.util.datesOn
 import ru.mesh.expressive.data.model.HomeworkSync
 import ru.mesh.expressive.ui.components.label
-import ru.mesh.expressive.ui.components.completionAction
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1044,114 +1042,6 @@ fun LessonCard(
         }
     }
 }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun HomeworkCard(
-    homework: HomeworkItem,
-    today: java.time.LocalDate = java.time.LocalDate.now(),
-    sync: HomeworkSync? = null,
-    onClick: () -> Unit = {},
-    onToggle: () -> Unit
-) {
-    val clipboard = LocalClipboardManager.current
-    val dates = homework.datesOn(today)
-    var radialOpen by remember(homework.id) { mutableStateOf(false) }
-    val interaction = remember { MutableInteractionSource() }
-    if(radialOpen) RadialActionsDialog(buildList {
-        add(RadialAction("Открыть", ReMeshIcons.Assignment, run = onClick))
-        if(homework.description.isNotBlank()) add(RadialAction("Копировать ДЗ", ReMeshIcons.ContentCopy) { clipboard.setText(AnnotatedString(homework.description)) })
-        if (sync != HomeworkSync.SENDING) add(RadialAction(homework.completionAction(), ReMeshIcons.Check, run = onToggle))
-        val deadline = dates.due
-        if(deadline.isNotBlank()) add(RadialAction("Копировать срок", ReMeshIcons.CalendarMonth) { clipboard.setText(AnnotatedString(deadline)) })
-    }, { radialOpen=false })
-    MeshCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .reMeshPress(interaction,.98f).combinedClickable(interactionSource=interaction,indication=null,onClick=onClick,onLongClick={radialOpen=true}),
-        containerColor = if (homework.isDone)
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        else
-            MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = homework.isDone,
-                enabled = sync != HomeworkSync.SENDING,
-                onCheckedChange = { onToggle() },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = MaterialTheme.colorScheme.primary
-                )
-            )
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                if (sync == HomeworkSync.LOCAL) Text(sync.label(), style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.width(3.dp).height(18.dp).background(subjectAccent(homework.subject), MaterialTheme.shapes.small))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = homework.subject,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    val dateBadgeText = dates.badge
-                    if (dateBadgeText.isNotBlank()) {
-                        val isUrgent = dates.urgent
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            shape = PillShape,
-                            color = if (isUrgent) ScoreOrangeContainer else MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Text(
-                                text = dateBadgeText,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isUrgent) ScoreOrange else MaterialTheme.colorScheme.onSurfaceVariant,
-                                softWrap = false,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = homework.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (homework.isDone) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (homework.hasDigitalTest) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        shape = PillShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Text(
-                            text = "Цифровой тест ЦДЗ",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Preview(showBackground = true, device = "id:pixel_8")
