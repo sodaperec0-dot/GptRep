@@ -57,4 +57,20 @@ class StudyDataTest {
         assertEquals("broken", prefs.getString(key, null))
         assertEquals("broken", prefs.getString("${key}_steps", null))
     }
+
+    @Test fun manualDraftRestoresItsLessonAndRejectsBrokenState() {
+        val target = note.target.copy(lessonDate = "2026-12-21", lessonId = "event", lessonStart = "09:20")
+        assertEquals(target, restoreDraftTarget(target.saveDraftTarget()))
+        assertEquals(note.target, restoreDraftTarget(note.target.saveDraftTarget()))
+        assertNull(restoreDraftTarget(emptyList()))
+        assertNull(restoreDraftTarget(listOf("manual:a", "Урок", "x", "", "", "")))
+    }
+
+    @Test fun closingUneditedReminderDoesNotAskToDiscardButChangingItDoes() {
+        assertFalse(note.hasUnsavedChanges(true, null, note.kind, note.text, note.remindAt, false))
+        assertTrue(note.hasUnsavedChanges(true, null, note.kind, note.text, null, false))
+        assertFalse(null.hasUnsavedChanges(true, 120L, note.kind, "", 120L, false))
+        assertTrue(null.hasUnsavedChanges(true, 120L, note.kind, "Черновик", 120L, false))
+        assertTrue(note.hasUnsavedChanges(true, null, note.kind, note.text, note.remindAt, true))
+    }
 }

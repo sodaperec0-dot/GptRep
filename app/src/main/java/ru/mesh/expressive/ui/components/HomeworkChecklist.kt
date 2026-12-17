@@ -23,6 +23,7 @@ internal fun HomeworkChecklist(viewModel: MeshMainViewModel, id: String) {
     val scope = rememberCoroutineScope()
     var steps by remember(id, owner) { mutableStateOf(session.homeworkSteps[id].orEmpty()) }
     var input by rememberSaveable(id) { mutableStateOf("") }
+    var deleteTarget by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var saving by remember(id) { mutableStateOf(false) }
     var failed by remember(id) { mutableStateOf(false) }
     fun save(value: List<HomeworkStep>, clearInput: Boolean = false) {
@@ -43,6 +44,18 @@ internal fun HomeworkChecklist(viewModel: MeshMainViewModel, id: String) {
             }
         }
     }
+    steps.singleOrNull { it.id == deleteTarget }?.let { step ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Удалить шаг?") },
+            text = { Text(step.text) },
+            confirmButton = { MeshTextButton(onClick = {
+                deleteTarget = null
+                save(steps.filterNot { it.id == step.id })
+            }) { Text("Удалить") } },
+            dismissButton = { MeshTextButton(onClick = { deleteTarget = null }) { Text("Отмена") } }
+        )
+    }
     MeshCard(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Мои шаги", style = MaterialTheme.typography.titleMedium)
@@ -55,7 +68,7 @@ internal fun HomeworkChecklist(viewModel: MeshMainViewModel, id: String) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(step.done, { done -> save(steps.map { if (it.id == step.id) it.copy(done = done) else it }) }, enabled = !saving)
                     Text(step.text, Modifier.weight(1f))
-                    IconButton(enabled = !saving, onClick = { save(steps.filterNot { it.id == step.id }) }) {
+                    IconButton(enabled = !saving, onClick = { deleteTarget = step.id }) {
                         Icon(ReMeshIcons.Delete, "Удалить шаг")
                     }
                 }

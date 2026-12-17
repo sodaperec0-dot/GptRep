@@ -15,6 +15,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import ru.mesh.expressive.data.model.saveDraftTarget
+import ru.mesh.expressive.data.model.restoreDraftTarget
+import ru.mesh.expressive.data.model.hasUnsavedChanges
+import ru.mesh.expressive.service.lessonKey
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -49,6 +54,10 @@ internal fun PersonalNoteAction(viewModel: MeshMainViewModel, target: PersonalNo
     if (editing) PersonalNoteEditor(viewModel, target, existing) { editing = false }
 }
 
+private val draftTargetSaver = listSaver<PersonalNoteTarget?, String>(
+    save = { it?.saveDraftTarget().orEmpty() }, restore = ::restoreDraftTarget
+)
+
 @Composable
 internal fun PersonalNotesList(viewModel: MeshMainViewModel) {
     val notes = notesFor(viewModel)
@@ -69,20 +78,22 @@ internal fun PersonalNotesList(viewModel: MeshMainViewModel) {
             .distinctBy { listOf(it.id, it.subject, it.startTime, it.lessonNumber) }.sortedBy { it.startTime }
     }
     LaunchedEffect(creating, date) { if (creating && viewModel.isLoggedIn) viewModel.loadScheduleForDates(date, date) }
-    var chosenLesson by remember(date) { mutableStateOf<ru.mesh.expressive.data.model.LessonScheduleItem?>(null) }
-    var newTarget by remember { mutableStateOf<PersonalNoteTarget?>(null) }
-    var initialReminder by remember { mutableStateOf<Long?>(null) }
+    var chosen by rememberSaveable(date) { mutableStateOf<String?>(null) }
+    val chosenLesson = chosen?.let { key -> lessons.singleOrNull { lessonKey("draft", it) == key } }
+    var newTarget by rememberSaveable(stateSaver = draftTargetSaver) { mutableStateOf<PersonalNoteTarget?>(null) }
+    var initialReminder by rememberSaveable { mutableStateOf<Long?>(null) }
     if (creating) AlertDialog(onDismissRequest = { creating = false }, title = { Text("Новая заметка") }, text = {
         Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
             MeshTextButton(onClick = {
                 val d = LocalDate.parse(date)
                 android.app.DatePickerDialog(context, { _, y, m, day -> date = LocalDate.of(y,m+1,day).toString() }, d.year,d.monthValue-1,d.dayOfMonth).show()
             }) { Text("Дата: $date") }
-            FilterChip(selected = chosenLesson == null, onClick = { chosenLesson = null }, label = { Text("Без урока") })
-            lessons.forEach { lesson -> FilterChip(selected = chosenLesson == lesson, onClick = { chosenLesson = lesson }, label = { Text("${lesson.startTime} · ${lesson.subject}") }) }
+            FilterChip(selected = chosen == null, onClick = { chosen = null }, label = { Text("Без урока") })
+            if (chosen != null && chosenLesson == null) Text("Проверьте выбранный урок или выберите «Без урока».")
+            lessons.forEach { lesson -> FilterChip(selected = chosenLesson == lesson, onClick = { chosen = lessonKey("draft", lesson) }, label = { Text("${lesson.startTime} · ${lesson.subject}") }) }
             if (lessons.isEmpty()) Text("На выбранную дату нет загруженных уроков. Можно создать обычную заметку.")
         }
-    }, confirmButton = { MeshTextButton(onClick = {
+    }, confirmButton = { MeshTextButton(enabled = chosen == null || chosenLesson != null, onClick = {
         val lesson = chosenLesson
         newTarget = PersonalNoteTarget("manual:${java.util.UUID.randomUUID()}", lesson?.subject ?: "Заметка · $date", lesson?.subjectId ?: 0L, date, lesson?.id, lesson?.startTime)
         val time = lesson?.let { ru.mesh.expressive.util.parseLessonTime(it.startTime) } ?: java.time.LocalTime.of(8,0)
@@ -95,7 +106,7 @@ internal fun PersonalNotesList(viewModel: MeshMainViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item { MeshButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) { Text("Новая заметка") } }
+        item { MeshButton(onClick = { chosen = null; creating = true }, modifier = Modifier.fillMaxWidth()) { Text("Новая заметка") } }
         if (notes.isEmpty()) {
             item { Text("Создайте заметку или добавьте личную отметку к оценке или заданию.") }
         }
@@ -138,6 +149,13 @@ internal fun PersonalNoteEditor(
     val scope = rememberCoroutineScope()
     var saving by remember(target.key) { mutableStateOf(false) }
     var failed by remember(target.key) { mutableStateOf(false) }
+    var confirmingDelete by rememberSaveable(target.key) { mutableStateOf(false) }
+    var confirmingDiscard by rememberSaveable(target.key) { mutableStateOf(false) }
+    fun requestClose() {
+        if (saving) return
+        if (existing.hasUnsavedChanges(target.key.startsWith("manual:"), initialReminder,
+            kind, text, remindAt, followNextLesson)) confirmingDiscard = true else close()
+    }
     fun update(note: PersonalStudyNote?) {
         if (saving) return
         saving = true
@@ -161,7 +179,7 @@ internal fun PersonalNoteEditor(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!saving) close() },
+        onDismissRequest = ::requestClose,
         title = { Text(target.subject) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,13 +218,31 @@ internal fun PersonalNoteEditor(
         confirmButton = {
             MeshTextButton(enabled = !saving && (text.isNotBlank() || !target.key.startsWith("manual:")) && (remindAt == null || remindAt == existing?.remindAt || remindAt!! > System.currentTimeMillis()), onClick = {
                 update(PersonalStudyNote(target, kind, text.trim(), remindAt, followNextLesson = followNextLesson))
-            }) { Text("Сохранить") }
+            }) { Text(if (saving) "Сохраняем…" else "Сохранить") }
         },
         dismissButton = {
-            if (existing != null) MeshTextButton(onClick = { update(null) }) { Text("Удалить") }
-            else MeshTextButton(onClick = close) { Text("Отмена") }
+            if (existing != null) MeshTextButton(enabled = !saving, onClick = { confirmingDelete = true }) { Text("Удалить") }
+            else MeshTextButton(enabled = !saving, onClick = ::requestClose) { Text("Отмена") }
         }
     )
+    if (confirmingDelete || confirmingDiscard) {
+        fun keepEditing() { confirmingDelete = false; confirmingDiscard = false }
+        AlertDialog(
+            onDismissRequest = ::keepEditing,
+            title = { Text(if (confirmingDelete) "Удалить заметку?" else "Закрыть без сохранения?") },
+            text = { Text(if (confirmingDelete) "Заметка и связанное напоминание будут удалены."
+                else "Несохранённые изменения будут потеряны.") },
+            confirmButton = {
+                MeshTextButton(onClick = {
+                    if (confirmingDelete) {
+                        keepEditing()
+                        update(null)
+                    } else close()
+                }) { Text(if (confirmingDelete) "Удалить" else "Закрыть") }
+            },
+            dismissButton = { MeshTextButton(onClick = ::keepEditing) { Text("Продолжить правку") } }
+        )
+    }
 }
 
 private fun formatReminder(time: Long): String =
