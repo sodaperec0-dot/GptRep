@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
@@ -394,7 +395,7 @@ fun MeshMainApp(
         ru.mesh.expressive.ui.components.PersonalNoteEditor(viewModel, target, null) { quickNote = null }
     }
     var aboutOpen by remember { mutableStateOf(false) }
-    var studioSection by remember { mutableStateOf<StudioSection?>(null) }
+    var studioSection by rememberSaveable { mutableStateOf<StudioSection?>(null) }
     val searchStudio by viewModel.searchStudioSection.collectAsState()
     LaunchedEffect(searchStudio) {
         searchStudio?.let { studioSection = it; viewModel.searchStudioSection.value = null }

@@ -508,6 +508,13 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         get() = prefs.getString("dashboard_layout_v1", "") ?: ""
         set(value) = prefs.edit().putString("dashboard_layout_v1", value).apply()
 
+    /** A legacy layout implies manual mode only until the user has made a choice.
+     * Editing via Studio can happen before the first explicit mode switch. */
+    internal fun saveManualDashboard(layout: String) {
+        prefs.edit().putBoolean("adaptive_home", adaptiveHome)
+            .putString("dashboard_layout_v1", layout).apply()
+    }
+
     var autoDownloadUpdates: Boolean
         get() = prefs.getBoolean("auto_download_updates", false)
         set(value) = prefs.edit().putBoolean("auto_download_updates", value).apply()

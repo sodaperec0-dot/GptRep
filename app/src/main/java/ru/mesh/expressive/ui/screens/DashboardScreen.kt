@@ -102,7 +102,7 @@ fun DashboardScreen(
 ) {
     val completions by viewModel.completion.collectAsState()
     val children by viewModel.linkedChildren.collectAsState()
-    var adaptive by remember { mutableStateOf(viewModel.sessionManager.adaptiveHome) }
+    val adaptive by viewModel.adaptiveHome.collectAsState()
     val layoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
     val profile by viewModel.studentProfile.collectAsState()
     val week by viewModel.weekSchedule.collectAsState()
@@ -184,10 +184,7 @@ fun DashboardScreen(
         completions = completions,
         adaptive = adaptive,
         parent = children.isNotEmpty(),
-        switchMode = { enabled ->
-            adaptive = enabled
-            viewModel.sessionManager.adaptiveHome = enabled
-        },
+        switchMode = viewModel::setAdaptiveHome,
         week = week,
         profile = profile,
         scheduleToday = filteredToday,
@@ -257,7 +254,7 @@ fun DashboardContent(
 ) {
     val focusMode = LocalUiCustomization.current[UiOption.FOCUS_MODE] == 1
     val dashboardLayout = remember(layoutSpec, adaptive) { ru.mesh.expressive.ui.layout.DashboardLayout.decode(if (adaptive) "" else layoutSpec) }
-    var showLayoutEditor by remember { mutableStateOf(false) }
+    var showLayoutEditor by rememberSaveable { mutableStateOf(false) }
     if (showLayoutEditor && onLayoutChanged != null) {
         DashboardLayoutEditor(layoutSpec, onLayoutChanged) { showLayoutEditor = false }
     }

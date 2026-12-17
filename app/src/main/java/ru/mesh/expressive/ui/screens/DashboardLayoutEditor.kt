@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -36,11 +38,18 @@ private val blockIcons = mapOf(
     "HOMEWORK" to ReMeshIcons.EditNote, "SERVICES" to ReMeshIcons.Layers, "VACATIONS" to ReMeshIcons.Widgets
 )
 
+private val dashboardDraftSaver = Saver<DashboardLayout, String>(
+    save = { it.encode() },
+    restore = { DashboardLayout.decode(it) }
+)
+
 @Composable
 internal fun DashboardLayoutEditor(encoded: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var draft by remember(encoded) { mutableStateOf(DashboardLayout.decode(encoded)) }
-    var studio by remember { mutableStateOf(false) }
-    var editingStyle by remember { mutableStateOf<String?>(null) }
+    val original = remember(encoded) { DashboardLayout.decode(encoded) }
+    var draft by rememberSaveable(encoded, stateSaver = dashboardDraftSaver) { mutableStateOf(original) }
+    var confirmClose by rememberSaveable(encoded) { mutableStateOf(false) }
+    var studio by rememberSaveable { mutableStateOf(false) }
+    var editingStyle by rememberSaveable { mutableStateOf<String?>(null) }
     var hexOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var translation by remember { mutableFloatStateOf(0f) }
@@ -49,12 +58,21 @@ internal fun DashboardLayoutEditor(encoded: String, onSave: (String) -> Unit, on
     val motion = reMeshMotionEnabled()
     val haptic = LocalHapticFeedback.current
     val feedback = LocalHapticFeedbackEnabled.current
-    AuroraEditor("Моя главная", onDismiss, actions = {
-        TextButton({ onSave(draft.encode()); onDismiss() }) { Text("Сохранить") }
+    fun save() {
+        onSave(draft.encode())
+        onDismiss()
+    }
+    fun close() {
+        if (draft != original) confirmClose = true else onDismiss()
+    }
+    AuroraEditor("Моя главная", ::close, actions = {
+        TextButton(::save) { Text("Сохранить") }
     }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Предпросмотр", style = MaterialTheme.typography.headlineSmall)
+            Text("Ручная раскладка", style = MaterialTheme.typography.headlineSmall)
+            Text("Карточки появятся на главной в режиме «Вручную». Режим «По времени» сохранит свой порядок.",
+                color = colors.onSurfaceVariant)
             Text("Удерживай ручку справа, чтобы переставить карточку.", color = colors.onSurfaceVariant)
             draft.order.filter { it in draft.visible }.forEach { id ->
                 key(id) {
@@ -130,6 +148,13 @@ internal fun DashboardLayoutEditor(encoded: String, onSave: (String) -> Unit, on
             TextButton({ studio = true }) { Text("Настроить системные виджеты Android") }
         }
     }
+    if (confirmClose) AlertDialog(
+        onDismissRequest = { confirmClose = false },
+        title = { Text("Сохранить раскладку?") },
+        text = { Text("Если выйти без сохранения, изменения карточек будут потеряны.") },
+        confirmButton = { TextButton(::save) { Text("Сохранить") } },
+        dismissButton = { TextButton(onDismiss) { Text("Выйти без сохранения") } }
+    )
     if (studio) WidgetStudio { studio = false }
     editingStyle?.let { id ->
         val style = draft.style(id) ?: DashboardBlockStyle()

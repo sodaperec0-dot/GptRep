@@ -343,11 +343,18 @@ class MeshMainViewModel(
     private val _hideCompletedHomework = MutableStateFlow(sessionManager.hideCompletedHomework)
     val hideCompletedHomework: StateFlow<Boolean> = _hideCompletedHomework.asStateFlow()
 
+    private val _adaptiveHome = MutableStateFlow(sessionManager.adaptiveHome)
+    val adaptiveHome = _adaptiveHome.asStateFlow()
+    fun setAdaptiveHome(enabled: Boolean) {
+        sessionManager.adaptiveHome = enabled
+        _adaptiveHome.value = enabled
+    }
+
     private val _dashboardLayoutSpec = MutableStateFlow(sessionManager.dashboardLayoutSpec)
     val dashboardLayoutSpec: StateFlow<String> = _dashboardLayoutSpec.asStateFlow()
     fun setDashboardLayoutSpec(value: String) {
         val normalized = ru.mesh.expressive.ui.layout.DashboardLayout.decode(value).encode()
-        sessionManager.dashboardLayoutSpec = normalized
+        sessionManager.saveManualDashboard(normalized)
         _dashboardLayoutSpec.value = normalized
     }
     private val _autoDownloadUpdates = MutableStateFlow(sessionManager.autoDownloadUpdates)

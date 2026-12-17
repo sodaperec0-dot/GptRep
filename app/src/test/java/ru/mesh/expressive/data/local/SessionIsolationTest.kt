@@ -3,6 +3,8 @@ package ru.mesh.expressive.data.local
 import org.junit.Assert.*
 import org.junit.Test
 import ru.mesh.expressive.data.model.*
+import ru.mesh.expressive.ui.layout.DashboardBlockStyle
+import ru.mesh.expressive.ui.layout.DashboardLayout
 
 class SessionIsolationTest {
     private val prefs = VolatileSessionPreferences()
@@ -77,6 +79,31 @@ class SessionIsolationTest {
         SessionManager(prefs).adaptiveHome = false
         assertEquals("original", SessionManager(prefs).dashboardLayoutSpec)
         assertFalse(SessionManager(prefs).adaptiveHome)
+    }
+
+    @Test fun editingInStudioBeforeFirstModeSwitchKeepsTimeBasedHomeOnRestart() {
+        val customized = DashboardLayout.decode("").moveTo("SCHEDULE", "DAY")
+            .toggle("VACATIONS").resize("HOMEWORK")
+            .customize("SCHEDULE", DashboardBlockStyle(0x08102F, 67))
+        assertTrue(session.adaptiveHome)
+        session.saveManualDashboard(customized.encode())
+        val reopened = SessionManager(prefs)
+        assertTrue(reopened.adaptiveHome)
+        reopened.adaptiveHome = false
+        assertEquals(customized, DashboardLayout.decode(SessionManager(prefs).dashboardLayoutSpec))
+    }
+
+    @Test fun updatingManualLayoutAndSwitchingModesKeepsEachChoice() {
+        session.adaptiveHome = false
+        val reordered = DashboardLayout.decode("").moveTo("HOMEWORK", "DAY")
+        session.saveManualDashboard(reordered.encode())
+        val reopened = SessionManager(prefs)
+        assertFalse(reopened.adaptiveHome)
+        reopened.adaptiveHome = true
+        val draft = reordered.toggle("SERVICES").resize("RECENT_MARKS")
+        reopened.saveManualDashboard(draft.encode())
+        assertTrue(SessionManager(prefs).adaptiveHome)
+        assertEquals(draft, DashboardLayout.decode(SessionManager(prefs).dashboardLayoutSpec))
     }
 
     @Test fun replacingHomeworkWindowCannotAdvertiseObsoleteCoverage() {
