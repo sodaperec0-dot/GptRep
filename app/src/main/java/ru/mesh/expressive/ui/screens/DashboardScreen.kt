@@ -1,6 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
-import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.util.buildHomeworkBoard
+import ru.mesh.expressive.util.HomeworkFilter
 import ru.mesh.expressive.util.lessonsOn
 import ru.mesh.expressive.util.runningFraction
 import ru.mesh.expressive.util.dayAgenda
@@ -319,15 +320,18 @@ fun DashboardContent(
     val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
     val next = ru.mesh.expressive.util.nextLessonDate(today, week)
     val dayTitle = "к " + next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
-    val allNext = homeworkList.filter { it.forDay(next) }
-    val tomorrowHw = allNext.filterNot { it.isDone }
+    val nextBoard = remember(homeworkList, today, next) {
+        buildHomeworkBoard(homeworkList, today, next, HomeworkFilter.NEXT)
+    }
+    val tomorrowHw = nextBoard.rows.map { it.task }.filterNot { it.isDone }
     val homeworkState = homeworkCoverage.listState(today, homeworkList.isNotEmpty(), isRefreshing, !isLoggedIn)
-    val nextState = homeworkCoverage.listState(today, allNext.isNotEmpty(), isRefreshing, !isLoggedIn, listOf(next))
+    val nextState = homeworkCoverage.listState(today, nextBoard.total > 0, isRefreshing, !isLoggedIn, listOf(next))
     val preparation = when {
         nextState != HomeworkListState.READY -> nextState.hint
-        allNext.isEmpty() -> "заданий нет"
+        nextBoard.total == 0 -> "заданий нет"
+        nextBoard.rows.any { it.task.pendingCompletion != null } -> "проверьте синхронизацию отметок"
         tomorrowHw.isEmpty() -> "все задания отмечены"
-        else -> "осталось ${tomorrowHw.size} из ${allNext.size}"
+        else -> "осталось ${tomorrowHw.size} из ${nextBoard.total}"
     }
 
     val order = when {
@@ -340,7 +344,16 @@ fun DashboardContent(
     }
     val hasTomorrowHw = tomorrowHw.isNotEmpty()
     val sectionTitle = if (hasTomorrowHw) "Задания $dayTitle" else "Ближайшие задания"
-    val displayedHw = if (hasTomorrowHw) tomorrowHw.take(3) else homeworkList.filter { !it.isDone }.take(3)
+    val displayedHw = remember(homeworkList, today, next) {
+        if (hasTomorrowHw) tomorrowHw else {
+            val rows = buildHomeworkBoard(homeworkList, today, next, HomeworkFilter.DEADLINE).rows
+            rows.sortedBy { row -> when {
+                row.date == null -> 2
+                row.date < today -> 1
+                else -> 0
+            } }.map { it.task }
+        }
+    }
 
     ExpressivePullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -396,7 +409,7 @@ fun DashboardContent(
                 item(key = "today_priority") {
                     val label = priorityLesson?.let {
                         "${if (it.isReplacement) "Замена" else "Контрольная"} · ${it.startTime} · ${it.subject}"
-                    } ?: "Сдать сегодня · ${priorityHomework?.subject.orEmpty()}"
+                    } ?: "Срок сегодня · ${priorityHomework?.subject.orEmpty()}"
                     MeshTodayPriority(label, red = priorityLesson?.isReplacement == false) {
                         if (priorityLesson != null) onOpenLessonDetails(priorityLesson, null)
                         else if (priorityHomework != null) onOpenHomeworkDetails(priorityHomework)
@@ -630,7 +643,7 @@ fun DashboardContent(
                     }
                  }}
             } else {
-                itemsIndexed(items = if (blockSize == 0) displayedHw.take(1) else if (blockSize == 2) (if (hasTomorrowHw) tomorrowHw else homeworkList.filterNot { it.isDone }).take(5) else displayedHw, key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
+                itemsIndexed(items = displayedHw.take(listOf(1, 3, 5)[blockSize]), key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
                     DashboardBlockLook(dashboardLayout.style(blockId)) { HomeworkCard(
                         homework = hw, today = today, sync = completions[hw.id],
                         onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw) }
