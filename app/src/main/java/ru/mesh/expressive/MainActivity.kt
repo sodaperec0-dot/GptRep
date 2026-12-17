@@ -94,6 +94,9 @@ import androidx.compose.ui.unit.Density
 import ru.mesh.expressive.ui.components.meshGlassBackdrop
 import ru.mesh.expressive.ui.layout.decodeDockTabs
 import ru.mesh.expressive.ui.layout.defaultDockTabs
+import ru.mesh.expressive.ui.layout.sizeDock
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MainTab
 import ru.mesh.expressive.ui.viewmodel.MarksViewMode
@@ -1640,36 +1643,55 @@ fun ExpressiveFloatingDock(
     val horizontal = when (panelStyle) { 1 -> 0.dp; 3 -> 28.dp; else -> 10.dp }
     val minHeight = if (panelStyle == 3 || panelStyle == 5) 50.dp else 58.dp
     val colors = MaterialTheme.colorScheme
+    val fill = if (LocalMeshGlass.current) colors.background else colors.surface
+    val glass = LocalMeshGlass.current || panelStyle == 4
+    val requested = if (glass) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f
+    val wallpaper = LocalHasWallpaper.current
+    val alpha = remember(fill, colors.onSurfaceVariant, uiOptions, requested, wallpaper) {
+        uiOptions.readingAlpha(fill, colors.onSurfaceVariant, requested, wallpaper)
+    }
     Surface(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp)
             .auroraGlass(dockShape, enabled = LocalMeshGlass.current || panelStyle == 4),
         shape = dockShape,
-        color = (if (LocalMeshGlass.current) colors.background else colors.surface).copy(alpha = if (LocalMeshGlass.current || panelStyle == 4) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f),
+        color = fill.copy(alpha = alpha),
         shadowElevation = if (LocalMeshGlass.current) 8.dp else 0.dp,
         border = if (LocalMeshGlass.current) androidx.compose.foundation.BorderStroke(1.dp,
             androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.primary.copy(alpha=.62f), colors.surface, colors.tertiary.copy(alpha=.48f))))
             else androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp)) {
-            val available = maxWidth.value
-            val count = tabs.size + if (onOpenMenu != null) 1 else 0
-            val fontScale = LocalDensity.current.fontScale
-            val effectiveLabels = if (labels == 3 && (available < count * 56f || fontScale > 1.3f)) 2 else labels
+            val names = tabs.map { it.third } + if (onOpenMenu != null) listOf("Ещё") else emptyList()
+            val active = tabs.indexOfFirst { it.first == currentTab }.let {
+                if (it < 0 && onOpenMenu != null) tabs.size else it
+            }
+            val density = LocalDensity.current
+            val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val required = remember(names, measurer, style, density) {
+                names.map { measurer.measure(it, style).size.width / density.density }
+            }
+            val plan = sizeDock(labels, required, active, maxWidth.value, density.fontScale)
             val motion = reMeshMotionEnabled()
-            Row(Modifier.fillMaxWidth().heightIn(min = minHeight).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                tabs.forEach { (tab, image, label) ->
-                    key(tab) {
-                        val selected = currentTab == tab
-                        val weight by animateFloatAsState(if (effectiveLabels == 3) AuroraMotion.dockWeight(selected, available, count, fontScale) else 1f,
-                            animationSpec = reMeshTween(240, motion), label = "dockWeight")
-                        ReMeshDockItem(selected, image, label, effectiveLabels, Modifier.weight(weight)) { onTabSelected(tab) }
+            val minWidth = (names.size * 48).dp
+            val row = if (maxWidth < minWidth) Modifier.horizontalScroll(rememberScrollState()).width(minWidth)
+                else Modifier.fillMaxWidth()
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(row.heightIn(min = minHeight).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                    names.forEachIndexed { index, label ->
+                        val tab = tabs.getOrNull(index)
+                        key(tab?.first) {
+                            val width by animateFloatAsState(plan.widths[index],
+                                animationSpec = reMeshTween(240, motion && plan.labels == 3), label = "dockWidth")
+                            ReMeshDockItem(index == active, tab?.second ?: ReMeshIcons.MoreHoriz, label, plan.labels,
+                                Modifier.weight(width)) {
+                                if (tab == null) onOpenMenu?.invoke() else onTabSelected(tab.first)
+                            }
+                        }
                     }
                 }
-                if (onOpenMenu != null) {
-                    val selected = tabs.none { it.first == currentTab }
-                    val weight by animateFloatAsState(if (effectiveLabels == 3) AuroraMotion.dockWeight(selected, available, count, fontScale) else 1f,
-                        animationSpec = reMeshTween(240, motion), label = "moreWeight")
-                    ReMeshDockItem(selected, ReMeshIcons.MoreHoriz, "Ещё", effectiveLabels, Modifier.weight(weight), onOpenMenu)
+                if (plan.separateCaption) {
+                    Text(names[active], style = style, modifier = Modifier.clearAndSetSemantics {})
                 }
             }
         }
@@ -1693,11 +1715,12 @@ private fun ReMeshDockItem(selected: Boolean, image: ImageVector, label: String,
     if (labels == 3) {
         Row(interactive.padding(2.dp).background(indicator, CircleShape).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Icon(image, label, Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+            Icon(image, if (selected) null else label, Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                 tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
             AnimatedVisibility(visible = selected, enter = if (reMeshMotionEnabled()) fadeIn(reMeshTween(180)) + expandHorizontally(reMeshTween(220)) else EnterTransition.None,
                 exit = if (reMeshMotionEnabled()) fadeOut(reMeshTween(100)) + shrinkHorizontally(reMeshTween(180)) else ExitTransition.None) {
-                Text(label, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelSmall,
+                Text(label, Modifier.padding(start = 4.dp).fillMaxWidth(), style = MaterialTheme.typography.labelSmall,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
@@ -1712,7 +1735,8 @@ private fun ReMeshDockItem(selected: Boolean, image: ImageVector, label: String,
             Icon(image, if (showLabel) null else label, Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                 tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
         }
-        if (showLabel) Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+        if (showLabel) Text(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 
