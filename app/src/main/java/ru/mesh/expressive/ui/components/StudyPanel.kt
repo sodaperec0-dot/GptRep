@@ -78,11 +78,15 @@ internal fun <T> StudySwitch(
         BoxWithConstraints(Modifier.fillMaxWidth().padding(3.dp)) {
             val cell = constraints.maxWidth / values.size
             val names = values.map(label)
-            val longest = remember(names, style, sizeLabel) {
-                names.maxOf { sizeLabel.measure(it, style.copy(fontWeight = FontWeight.Bold)).size.width }
+            val widths = remember(names, style, sizeLabel, density) {
+                names.map {
+                    val text = sizeLabel.measure(it, style.copy(fontWeight = FontWeight.Bold)).size.width
+                    with(density) { maxOf(text + 14.dp.roundToPx(), 48.dp.roundToPx()) }
+                }
             }
-            val withIcons = icon != null && longest + with(density) { 36.dp.roundToPx() } <= cell
-            val stack = longest + with(density) { 12.dp.roundToPx() } > cell
+            val widest = widths.max()
+            val withIcons = icon != null && widest + with(density) { 24.dp.roundToPx() } <= cell
+            val stack = widths.sum() > constraints.maxWidth
             val button: @Composable (Int, T, Modifier) -> Unit = { index, option, width ->
                 val picked = option == selected
                 val ink = if (picked) colors.onPrimary else colors.onSurfaceVariant
@@ -110,7 +114,10 @@ internal fun <T> StudySwitch(
             if (stack) Column {
                 values.forEachIndexed { index, value -> button(index, value, Modifier.fillMaxWidth()) }
             } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                values.forEachIndexed { index, value -> button(index, value, Modifier.weight(1f).fillMaxHeight()) }
+                values.forEachIndexed { index, value ->
+                    val weight = if (widest <= cell) 1f else widths[index].toFloat()
+                    button(index, value, Modifier.weight(weight).fillMaxHeight())
+                }
             }
         }
     }

@@ -1,227 +1,272 @@
 package ru.mesh.expressive.ui.screens
 
-import ru.mesh.expressive.util.forDay
-import ru.mesh.expressive.util.HomeworkListState
-import ru.mesh.expressive.util.listState
-import ru.mesh.expressive.util.datesOn
-import ru.mesh.expressive.data.model.HomeworkSync
-import ru.mesh.expressive.ui.components.label
-import ru.mesh.expressive.ui.components.completionAction
-import androidx.compose.foundation.rememberScrollState
-
-import androidx.compose.foundation.horizontalScroll
-
-import ru.mesh.expressive.ui.icons.ReMeshIcons
-import ru.mesh.expressive.ui.components.MeshCard
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
-import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
-import ru.mesh.expressive.ui.components.MeshOutlinedButton as OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import ru.mesh.expressive.data.model.HomeworkItem
-import ru.mesh.expressive.ui.components.ExpressiveEmptyState
-import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
-import ru.mesh.expressive.ui.components.expressiveBounceClick
-import ru.mesh.expressive.ui.theme.*
-import ru.mesh.expressive.ui.components.ExpressiveIconButton
+import ru.mesh.expressive.data.model.*
+import ru.mesh.expressive.ui.components.*
+import ru.mesh.expressive.ui.icons.ReMeshIcons
+import ru.mesh.expressive.ui.theme.LocalUiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
+import ru.mesh.expressive.util.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val dayMonth = DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru"))
+private val dayYear = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("ru"))
+private val shortDate = DateTimeFormatter.ofPattern("dd.MM")
+private val quickFilters = listOf(HomeworkFilter.NEXT, HomeworkFilter.ACTIVE, HomeworkFilter.ALL)
+private val extraFilters = listOf(HomeworkFilter.DONE, HomeworkFilter.TODAY, HomeworkFilter.WEEK,
+    HomeworkFilter.DEADLINE, HomeworkFilter.OVERDUE, HomeworkFilter.DIGITAL)
+
+private fun HomeworkFilter.title(next: LocalDate) = when (this) {
+    HomeworkFilter.NEXT -> "К ${next.format(dayMonth)}"
+    HomeworkFilter.ACTIVE -> "Активные"
+    HomeworkFilter.ALL -> "Все задания"
+    HomeworkFilter.DONE -> "Выполненные"
+    HomeworkFilter.TODAY -> "Сегодня"
+    HomeworkFilter.WEEK -> "Ближайшие 7 дней"
+    HomeworkFilter.OVERDUE -> "Просроченные"
+    HomeworkFilter.DEADLINE -> "По сроку"
+    HomeworkFilter.DIGITAL -> "С ЦДЗ"
+    HomeworkFilter.PENDING -> "Синхронизация"
+}
 
 @Composable
 fun HomeworkScreen(viewModel: MeshMainViewModel) {
-    val homeworkList by viewModel.homeworkList.collectAsState()
-    val isRefreshing by viewModel.isRefreshing.collectAsState()
-
-    val completion by viewModel.completion.collectAsState()
-    val defaultFilter = ru.mesh.expressive.ui.theme.UiOption.HOMEWORK_START
-    val initialFilter = defaultFilter.choices[ru.mesh.expressive.ui.theme.LocalUiCustomization.current[defaultFilter]]
-    var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
-    val filters = listOf("Невыполненные", "На завтра", "Все", "Выполненные", "Сегодня", "Неделя", "Просроченные", "По сроку", "с ЦДЗ")
-    var query by rememberSaveable { mutableStateOf("") }
-    var subject by rememberSaveable { mutableStateOf("") }
-    var showSubjects by rememberSaveable { mutableStateOf(false) }
-
-    val today = ru.mesh.expressive.ui.components.currentDiaryDate()
-    val week by viewModel.weekSchedule.collectAsState()
-    val nextDay = ru.mesh.expressive.util.nextLessonDate(today, week)
-    val dateFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("ru")) }
-    fun groupDate(item: ru.mesh.expressive.data.model.HomeworkItem) = when (filter) {
-        "Просроченные", "По сроку" -> ru.mesh.expressive.util.homeworkDeadline(item)
-        "Сегодня" -> today
-        "На завтра" -> nextDay
-        else -> ru.mesh.expressive.util.homeworkDueDay(item)
-    }
-    var more by rememberSaveable { mutableStateOf(false) }
-    val hideCompletedHomework by viewModel.hideCompletedHomework.collectAsState()
-
-    val filteredList = remember(homeworkList, filter, nextDay, hideCompletedHomework, today, query, subject) {
-        val baseList = homeworkList.filter {
-            (!hideCompletedHomework || !it.isDone || filter == "Выполненные") &&
-                (subject.isEmpty() || it.subject == subject) &&
-                (query.isBlank() || it.description.contains(query.trim(), true) || it.subject.contains(query.trim(), true))
-        }
-        val selected = when (filter) {
-            "Сегодня" -> baseList.filter { it.forDay(today) }
-            "Неделя" -> baseList.filter {
-                val date = ru.mesh.expressive.util.homeworkDueDay(it)
-                date != null && date >= today && date < today.plusDays(7)
-            }
-            "Просроченные", "По сроку" -> baseList.filter {
-                !it.isDone && (filter == "По сроку" || ru.mesh.expressive.util.homeworkDeadline(it)?.isBefore(today) == true)
-            }
-            "Выполненные" -> baseList.filter { it.isDone }
-            "На завтра" -> baseList.filter { it.forDay(nextDay) }
-            "Невыполненные" -> baseList.filterNot { it.isDone }
-            "с ЦДЗ" -> baseList.filter { it.hasDigitalTest }
-            else -> baseList
-        }
-        selected.sortedWith(compareBy({ groupDate(it) }, { it.subject }))
-    }
-
-    val totalCount = homeworkList.size
+    val tasks by viewModel.homeworkList.collectAsState()
+    val refreshing by viewModel.isRefreshing.collectAsState()
+    val sync by viewModel.completion.collectAsState()
+    val schedule by viewModel.weekSchedule.collectAsState()
+    val hidden by viewModel.hideCompletedHomework.collectAsState()
     val coverage by viewModel.homeworkCoverage.collectAsState()
-    val totalState = coverage.listState(today, totalCount > 0, isRefreshing, !viewModel.isLoggedIn)
-    val filterDays = when (filter) {
-        "Сегодня" -> listOf(today)
-        "На завтра" -> listOf(nextDay)
-        "Неделя" -> List(7) { today.plusDays(it.toLong()) }
-        else -> emptyList()
-    }
-    val filterState = coverage.listState(today, totalCount > 0, isRefreshing, !viewModel.isLoggedIn, filterDays)
-    val hasSearch = query.isNotBlank() || subject.isNotBlank()
+    val revision by viewModel.studyNotesRevision.collectAsState()
+    val today = currentDiaryDate()
+    val session = viewModel.sessionManager
+    val steps = remember(revision, session.vipHistoryScope, tasks) { session.homeworkSteps }
+    HomeworkContent(
+        tasks, today, nextLessonDate(today, schedule), coverage, sync, hidden, refreshing, !viewModel.isLoggedIn,
+        steps = steps, onRefresh = { viewModel.refreshData() },
+        onOpen = viewModel::openHomeworkDetails, onToggle = viewModel::toggleHomework
+    )
+}
 
-    ExpressivePullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = { viewModel.refreshData() },
-        modifier = Modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 0).dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun HomeworkContent(
+    tasks: List<HomeworkItem>, today: LocalDate, next: LocalDate,
+    coverage: HomeworkCoverage, sync: Map<String, HomeworkSync>,
+    hideCompleted: Boolean, refreshing: Boolean, demo: Boolean,
+    steps: Map<String, List<HomeworkStep>>,
+    onRefresh: () -> Unit, onOpen: (HomeworkItem) -> Unit, onToggle: (HomeworkItem) -> Unit
+) {
+    val options = LocalUiCustomization.current
+    val initial = HomeworkFilter.initial(options[UiOption.HOMEWORK_START])
+    var filter by rememberSaveable(initial) { mutableStateOf(initial) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var reveal by rememberSaveable(filter, hideCompleted) { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    var focusSearch by remember { mutableStateOf(false) }
+    val changed = subject.isNotBlank() || query.isNotBlank() || filter != initial || reveal
+    val subjects = remember(tasks) { tasks.map { it.subject }.filter(String::isNotBlank).distinct().sorted() }
+    val pending = remember(tasks) { tasks.count { it.pendingCompletion != null } }
+    val board = remember(tasks, today, next, filter, subject, query, hideCompleted, reveal) {
+        buildHomeworkBoard(tasks, today, next, filter, subject, query, hideCompleted && !reveal)
+    }
+    val state = coverage.listState(today, board.total > 0, refreshing, demo, board.days)
+    val complete = state == HomeworkListState.READY
+    fun choose(choice: HomeworkFilter) {
+        focus.clearFocus()
+        filter = choice
+        expanded = false
+        reveal = false
+    }
+    fun clear(choice: HomeworkFilter) {
+        query = ""
+        subject = ""
+        searching = false
+        choose(choice)
+    }
+    ExpressivePullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy((options.spacing + 2).dp)
         ) {
             item(key = "homework_header") {
-                val remaining = homeworkList.count { !it.isDone }
-                val complete = totalState == HomeworkListState.READY
-                val headline = if (totalCount == 0 && !complete) "—" else "${totalCount - remaining} из $totalCount"
-                val subtitle = when {
-                    !complete -> totalState.hint
-                    totalCount == 0 -> "Заданий пока нет"
-                    else -> "Осталось выполнить · $remaining"
-                }
-                MeshProgressHero("Домашние задания", headline, subtitle,
-                    if (totalCount > 0) (totalCount - remaining).toFloat() / totalCount else 0f)
-                if (!isRefreshing && !complete) {
-                    TextButton(onClick = { viewModel.refreshData() }) { Text("Обновить задания") }
-                }
-            }
-
-            item(key = "homework_filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val colors = MaterialTheme.colorScheme
-                    OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        shape = MaterialTheme.shapes.large, label = { Text("Поиск заданий") })
-                    Box {
-                        TextButton(onClick = { showSubjects = true }) {
-                            Text(subject.ifEmpty { "Все предметы" } + " ▾", color = colors.primary)
+                StudyPanel {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(filter.title(next), Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = {
+                            searching = !searching
+                            focusSearch = searching
+                            if (!searching) query = ""
+                        }) {
+                            Icon(if (searching) ReMeshIcons.Close else ReMeshIcons.Search,
+                                if (searching) "Закрыть поиск и очистить запрос" else "Поиск заданий")
                         }
-                        DropdownMenu(showSubjects, { showSubjects = false }) {
-                            (listOf("") + homeworkList.map { it.subject }.filter(String::isNotBlank).distinct().sorted()).forEach { option ->
-                                DropdownMenuItem(text = { Text(option.ifEmpty { "Все предметы" }) },
-                                    onClick = { subject = option; showSubjects = false })
+                        FilledTonalIconButton({ expanded = !expanded }) {
+                            Icon(if (expanded) ReMeshIcons.ExpandLess else ReMeshIcons.Tune,
+                                if (expanded) "Свернуть фильтры" else "Фильтры и предметы")
+                        }
+                    }
+                    if (searching) {
+                        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth().focusRequester(requester),
+                            singleLine = true, label = { Text("Предмет или задание") },
+                            shape = MaterialTheme.shapes.medium, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                            trailingIcon = if (query.isEmpty()) null else ({
+                                IconButton({ query = "" }) { Icon(ReMeshIcons.Clear, "Очистить запрос") }
+                            }))
+                        LaunchedEffect(focusSearch) {
+                            if (focusSearch) {
+                                requester.requestFocus()
+                                focusSearch = false
                             }
                         }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        filters.take(4).forEach { option ->
-                            FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(if (option == "На завтра") "К " + nextDay.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) else if (option == "Невыполненные") "Активные" else option) })
+                    if (board.total > 0) {
+                        when (filter) {
+                            HomeworkFilter.ACTIVE, HomeworkFilter.OVERDUE, HomeworkFilter.DEADLINE,
+                            HomeworkFilter.PENDING, HomeworkFilter.DONE ->
+                                Text("Заданий · ${board.total}", style = MaterialTheme.typography.titleSmall)
+                            else -> HomeworkProgress(board.marked, board.total, complete)
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({ more = !more }, modifier = Modifier.weight(1f, fill = false)) {
-                            Text(when {
-                                more -> "Свернуть"
-                                filter in filters.take(4) -> "Ещё фильтры"
-                                else -> "Ещё фильтры · $filter"
-                            })
+                    StudySwitch(quickFilters, filter, {
+                        when (it) {
+                            HomeworkFilter.NEXT -> "К ${next.format(shortDate)}"
+                            HomeworkFilter.ALL -> "Все"
+                            else -> it.title(next)
                         }
-                        if (hasSearch || filter != initialFilter) {
-                            TextButton({
-                                query = ""
-                                subject = ""
-                                filter = initialFilter
-                                more = false
-                            }) { Text("Сбросить") }
+                    }, ::choose)
+                    ReMeshVisibility(expanded) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                MeshOutlinedButton({ menu = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(subject.ifBlank { "Все предметы" }, Modifier.weight(1f))
+                                    Icon(ReMeshIcons.ExpandMore, null)
+                                }
+                                DropdownMenu(menu, { menu = false }) {
+                                    (listOf("") + subjects).forEach { option ->
+                                        DropdownMenuItem(text = { Text(option.ifBlank { "Все предметы" }) },
+                                            onClick = { subject = option; menu = false; expanded = false })
+                                    }
+                                }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                extraFilters.forEach { choice ->
+                                    FilterChip(filter == choice, { choose(choice) }, label = { Text(choice.title(next)) })
+                                }
+                            }
                         }
                     }
-                    if (more) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        filters.drop(4).forEach { option ->
-                            FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
+                    if (changed) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            if (subject.isNotEmpty() && !expanded) {
+                                InputChip(true, { subject = "" }, label = { Text(subject) },
+                                    trailingIcon = { Icon(ReMeshIcons.Close, "Убрать предмет", Modifier.size(18.dp)) })
+                            }
+                            MeshTextButton({ clear(initial) }, colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Сбросить фильтры") }
                         }
+                    }
+                    if (!complete) {
+                        CoverageNotice(state.hint, refreshing, "Обновить задания", onRefresh)
+                    }
+                    if (board.hidden > 0) {
+                        MeshTextButton({ reveal = true }, colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Показать отмеченные · ${board.hidden}") }
                     }
                 }
             }
+            if (pending > 0 && filter != HomeworkFilter.PENDING) item(key = "pending") {
+                StudyLink(ReMeshIcons.Sync, "Синхронизация · $pending",
+                    if (sync.values.any { it == HomeworkSync.UNCONFIRMED }) "Есть неподтверждённые отметки" else "Отправляем отметки") {
+                    clear(HomeworkFilter.PENDING)
+                }
+            }
+            if (board.total == 0 && complete) item(key = "empty") {
+                val search = subject.isNotBlank() || query.isNotBlank()
+                val empty = when {
+                    search -> "Совпадений нет"
+                    filter == HomeworkFilter.ACTIVE -> "Активных заданий нет"
+                    filter == HomeworkFilter.PENDING -> "Нет ожидающих отметок"
+                    filter == HomeworkFilter.OVERDUE -> "Просроченных заданий нет"
+                    filter == HomeworkFilter.DONE -> "Отмеченных заданий нет"
+                    else -> "Заданий нет"
+                }
+                ExpressiveEmptyState(empty, if (search) "Измените запрос или сбросьте фильтры" else filter.title(next),
+                    if (search) ReMeshIcons.Search else ReMeshIcons.CheckCircleOutline)
+            }
+            itemsIndexed(board.rows, key = { index, row -> "task_${index}_${row.task.id}" }, contentType = { _, _ -> "task" }) { index, row ->
+                val date = row.date
+                val hw = row.task
+                if (board.days.size != 1 && (index == 0 || date != board.rows[index - 1].date)) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.padding(bottom = 6.dp).semantics { heading() }) {
+                        Text(date?.format(if (date.year == today.year) dayMonth else dayYear) ?: "Без даты",
+                            Modifier.padding(horizontal = 14.dp, vertical = 7.dp), style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+                HomeworkCard(hw, today, sync[hw.id], steps[hw.id].orEmpty(), lines = 3, showDate = false,
+                    onClick = { onOpen(hw) }, onToggle = { onToggle(hw) })
+            }
+        }
+    }
+}
 
-            // List of Homework Items
-            if (filteredList.isEmpty()) {
-                item {
-                    val unverified = filterState != HomeworkListState.READY
-                    val emptySubtitle = when {
-                        unverified -> "Полного списка за этот период пока нет"
-                        hasSearch -> "Попробуйте другой запрос или сбросьте фильтры"
-                        filter == "На завтра" -> "К выбранному дню заданий не найдено"
-                        filter == "Невыполненные" -> "Нет активных заданий"
-                        filter == "с ЦДЗ" -> "Заданий с ЦДЗ не найдено"
-                        hideCompletedHomework && filter != "Выполненные" && totalCount > 0 -> "Выполненные задания скрыты настройкой"
-                        else -> "Нет заданий по выбранному фильтру"
-                    }
-                    ExpressiveEmptyState(
-                        title = when {
-                            unverified -> filterState.hint
-                            hasSearch -> "Совпадений нет"
-                            else -> "Здесь ничего нет"
-                        },
-                        subtitle = emptySubtitle,
-                        icon = if (!unverified && !hasSearch && filter == "Невыполненные")
-                            ReMeshIcons.CheckCircleOutline else ReMeshIcons.Inbox
-                    )
-                    if (unverified && totalState == HomeworkListState.READY && !isRefreshing) {
-                        TextButton({ viewModel.refreshData() }) { Text("Обновить задания") }
-                    }
-                }
-            } else {
-                itemsIndexed(filteredList, key = { index, it -> "${index}_${it.id}" }) { index, hw ->
-                    val day = groupDate(hw)
-                    if (index == 0 || day != groupDate(filteredList[index - 1])) {
-                        Text(day?.format(dateFormat) ?: "Без даты", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
-                            style = MaterialTheme.typography.titleMedium)
-                    }
-                    HomeworkCard(hw, today, completion[hw.id], lines = 3,
-                        onClick = { viewModel.openHomeworkDetails(hw) }, onToggle = { viewModel.toggleHomework(hw) })
-                }
-            }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun HomeworkProgress(marked: Int, total: Int, complete: Boolean) {
+    val fraction by animateFloatAsState(if (total == 0) 0f else marked.toFloat() / total,
+        reMeshTween(250, reMeshMotionEnabled()), label = "checkedTasks")
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (complete) "Отмечено $marked из $total" else "Из загруженных отмечено $marked из $total",
+                style = MaterialTheme.typography.titleSmall)
+            if (complete && marked < total) Text("Осталось ${total - marked}",
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        LinearProgressIndicator(progress = { fraction }, Modifier.fillMaxWidth().height(7.dp).clip(MaterialTheme.shapes.small),
+            color = colors.primary, trackColor = colors.onSurface.copy(alpha = .13f))
+    }
+}
+
+@Composable
+internal fun CoverageNotice(hint: String, refreshing: Boolean, action: String, onRefresh: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        if (!refreshing) MeshOutlinedButton(onRefresh,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+            Icon(ReMeshIcons.Refresh, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(action)
         }
     }
 }
