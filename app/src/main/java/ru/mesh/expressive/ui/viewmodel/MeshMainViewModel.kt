@@ -127,7 +127,7 @@ class MeshMainViewModel(
         }
     }
 
-    internal val scheduleTarget = MutableStateFlow<String?>(null)
+    internal val scheduleTarget = MutableStateFlow<ru.mesh.expressive.util.ScheduleTarget?>(null)
     internal val preparationTarget = MutableStateFlow<String?>(null)
 
     internal fun showDiaryNotification(tabName: String, owner: String?, markKey: String): Boolean {
@@ -148,9 +148,9 @@ class MeshMainViewModel(
         selectTab(MainTab.TOMORROW)
     }
 
-    internal fun openScheduleOn(date: java.time.LocalDate) {
+    internal fun openScheduleOn(date: java.time.LocalDate, week: Boolean = false) {
         if (changingAccount.value || switchingChild.value) return
-        scheduleTarget.value = date.toString()
+        scheduleTarget.value = ru.mesh.expressive.util.ScheduleTarget(date, week)
         selectTab(MainTab.SCHEDULE)
     }
 
@@ -158,7 +158,8 @@ class MeshMainViewModel(
         if (!isLoggedIn || changingAccount.value || switchingChild.value) return false
         val lesson = ru.mesh.expressive.service.findWidgetLesson(sessionManager.navigationOwner, key, weekSchedule.value)
         closeDiaryDetails()
-        scheduleTarget.value = lesson?.date?.substringBefore('T') ?: java.time.LocalDate.now().toString()
+        val day = ru.mesh.expressive.util.diaryDateOrNull(lesson?.date?.substringBefore('T')) ?: java.time.LocalDate.now()
+        scheduleTarget.value = ru.mesh.expressive.util.ScheduleTarget(day)
         selectTab(MainTab.SCHEDULE)
         if (lesson != null) openLessonDetails(lesson)
         return lesson != null || key.isEmpty()

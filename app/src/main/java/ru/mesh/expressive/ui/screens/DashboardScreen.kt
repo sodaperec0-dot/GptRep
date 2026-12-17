@@ -186,6 +186,7 @@ fun DashboardScreen(
         parent = children.isNotEmpty(),
         switchMode = viewModel::setAdaptiveHome,
         onScheduleDay = viewModel::openScheduleOn,
+        onScheduleWeek = { viewModel.openScheduleOn(it, week = true) },
         onPreparation = viewModel::openPreparationOn,
         week = week,
         profile = profile,
@@ -253,6 +254,7 @@ fun DashboardContent(
     switchMode: ((Boolean) -> Unit)? = null,
     openRecent: (MarkItem) -> Unit = {},
     onScheduleDay: (java.time.LocalDate) -> Unit = { onNavigate(MainTab.SCHEDULE) },
+    onScheduleWeek: (java.time.LocalDate) -> Unit = onScheduleDay,
     onPreparation: (java.time.LocalDate) -> Unit = { onNavigate(MainTab.TOMORROW) },
     clock: State<java.time.LocalDateTime> = rememberSchoolClock(week, active),
     vacationsCard: @Composable (Int) -> Unit = {}
@@ -565,7 +567,7 @@ fun DashboardContent(
             item(key = "schedule_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MeshSectionTitle("Расписание", "Вся неделя") { onScheduleDay(selectedDate) }
+                        MeshSectionTitle("Расписание", "Вся неделя") { onScheduleWeek(selectedDate) }
                         StudySwitch(
                             values = if (next > today.plusDays(1)) DashboardDay.entries.toList()
                                 else listOf(DashboardDay.TODAY, DashboardDay.TOMORROW),
