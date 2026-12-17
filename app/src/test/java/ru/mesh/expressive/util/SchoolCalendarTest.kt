@@ -69,6 +69,23 @@ class SchoolCalendarTest {
         assertEquals(DashboardDay.TOMORROW, dashboardSelection(now, week + (saturday.toString() to listOf(lesson(saturday))), DashboardDay.NEXT))
     }
 
+    @Test fun cardDoesNotTrustStaleLiveFlagOrActivateAnotherDay() {
+        val stale = lesson(friday).copy(isOngoing = true)
+        assertNull(stale.runningFraction(friday, friday.atTime(9, 55)))
+        assertNull(stale.runningFraction(friday, saturday.atTime(9, 25)))
+        assertNull(stale.runningFraction(saturday, saturday.atTime(9, 25)))
+        assertNull(stale.copy(date = "").runningFraction(saturday, friday.atTime(9, 25)))
+        assertNull(stale.copy(startTime = "bad").runningFraction(friday, friday.atTime(9, 25)))
+        assertNull(stale.copy(isCanceled = true).runningFraction(friday, friday.atTime(9, 25)))
+    }
+
+    @Test fun progressStartsAtTheBellEvenWithoutAServerFlag() {
+        val row = lesson(friday).copy(date = "${friday}T09:10:00")
+        assertEquals(0f, row.runningFraction(friday, friday.atTime(9, 10)))
+        assertEquals(.5f, row.runningFraction(friday, friday.atTime(9, 32, 30)))
+        assertNull(row.runningFraction(friday, friday.atTime(9, 9, 59)))
+    }
+
     @Test fun clockUsesNewDaysLessonsWithoutWaitingForRefresh() {
         val week = mapOf(friday.toString() to listOf(lesson(friday)), saturday.toString() to listOf(lesson(saturday)))
         assertEquals(lesson(friday), week.countdownAt(friday.atTime(9, 10))?.lesson)

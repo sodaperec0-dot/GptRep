@@ -2,6 +2,7 @@ package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
 import ru.mesh.expressive.util.lessonsOn
+import ru.mesh.expressive.util.runningFraction
 import ru.mesh.expressive.util.upcomingAt
 import ru.mesh.expressive.util.restoredHomeDay
 import ru.mesh.expressive.util.dashboardSelection
@@ -27,7 +28,6 @@ import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.LocalFloatingDockClearance
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -624,7 +624,13 @@ fun DashboardContent(
             } else {
                 itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${selectedDate}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->
                     DashboardBlockLook(dashboardLayout.style(blockId)) {
-                        LessonCard(lesson = lesson, isCompact = blockSize == 0 || (blockSize == 1 && isCompactSchedule),
+                        val elapsed by remember(clock, selectedDate, lesson) {
+                            derivedStateOf {
+                                val instant = clock.value
+                                lesson.runningFraction(selectedDate, instant.withSecond(instant.second / 10 * 10).withNano(0))
+                            }
+                        }
+                        LessonCard(lesson = lesson, elapsed = elapsed, isCompact = blockSize == 0 || (blockSize == 1 && isCompactSchedule),
                             emphasized = blockSize == 2, onClick = { origin -> onOpenLessonDetails(lesson, origin) })
                     }
                 }
@@ -730,82 +736,13 @@ fun SegmentedPill(
     }
 }
 
-private fun isLessonCurrentlyOngoing(lesson: LessonScheduleItem): Boolean {
-    if (lesson.isCanceled) return false
-    if (lesson.isOngoing) return true
-    return try {
-        val now = java.util.Calendar.getInstance()
-        if (lesson.date.isNotBlank()) {
-            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(now.time)
-            if (lesson.date != today) return false
-        }
-        val currentSeconds = now.get(java.util.Calendar.HOUR_OF_DAY) * 3600 +
-            now.get(java.util.Calendar.MINUTE) * 60 +
-            now.get(java.util.Calendar.SECOND)
-        val startParts = lesson.startTime.split(":")
-        val endParts = lesson.endTime.split(":")
-        if (startParts.size >= 2 && endParts.size >= 2) {
-            val startSeconds = (startParts[0].trim().toInt() * 60 + startParts[1].trim().toInt()) * 60
-            val endSeconds = (endParts[0].trim().toInt() * 60 + endParts[1].trim().toInt()) * 60
-            currentSeconds in startSeconds until endSeconds
-        } else {
-            false
-        }
-    } catch (_: Exception) {
-        false
-    }
-}
-
-private fun calculateLessonProgress(startTime: String, endTime: String): Float {
-    return try {
-        val now = java.util.Calendar.getInstance()
-        val currentSeconds = now.get(java.util.Calendar.HOUR_OF_DAY) * 3600 +
-            now.get(java.util.Calendar.MINUTE) * 60 +
-            now.get(java.util.Calendar.SECOND)
-        val startParts = startTime.split(":")
-        val endParts = endTime.split(":")
-        if (startParts.size >= 2 && endParts.size >= 2) {
-            val startSeconds = (startParts[0].trim().toInt() * 60 + startParts[1].trim().toInt()) * 60
-            val endSeconds = (endParts[0].trim().toInt() * 60 + endParts[1].trim().toInt()) * 60
-            if (endSeconds > startSeconds) {
-                return ((currentSeconds - startSeconds).toFloat() / (endSeconds - startSeconds).toFloat())
-                    .coerceIn(0f, 1f)
-            }
-        }
-        0f
-    } catch (_: Exception) {
-        0f
-    }
-}
-
-@Composable
-private fun rememberLessonProgress(startTime: String, endTime: String): Float {
-    var rawProgress by remember(startTime, endTime) {
-        mutableFloatStateOf(calculateLessonProgress(startTime, endTime))
-    }
-    LaunchedEffect(startTime, endTime) {
-        while (true) {
-            rawProgress = calculateLessonProgress(startTime, endTime)
-            kotlinx.coroutines.delay(10_000L)
-        }
-    }
-    val animatedProgress by animateFloatAsState(
-        targetValue = rawProgress,
-        animationSpec = spring(
-            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
-        ),
-        label = "lesson_progress"
-    )
-    return animatedProgress
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LessonCard(
     lesson: LessonScheduleItem,
     isCompact: Boolean = false,
     emphasized: Boolean = false,
+    elapsed: Float? = null,
     onClick: ((Offset?) -> Unit)? = null
 ) {
     val view = LocalView.current
@@ -825,15 +762,7 @@ fun LessonCard(
     val lessonClick = if(onClick != null) Modifier.reMeshPress(interaction,.985f).combinedClickable(interactionSource=interaction,indication=null,
         onClick={ onClick(origin) }, onLongClick={ radialOpen=true }) else Modifier
     val trackTitle = Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }
-    var isOngoing by remember(lesson.id, lesson.date, lesson.startTime, lesson.endTime, lesson.isOngoing, lesson.isCanceled) {
-        mutableStateOf(isLessonCurrentlyOngoing(lesson))
-    }
-    LaunchedEffect(lesson.id, lesson.date, lesson.startTime, lesson.endTime, lesson.isOngoing, lesson.isCanceled) {
-        while (true) {
-            isOngoing = isLessonCurrentlyOngoing(lesson)
-            kotlinx.coroutines.delay(10_000L)
-        }
-    }
+    val isOngoing = elapsed != null
     if (isCompact) {
         val compactShape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else RoundedCornerShape(14.dp)
         val compactColor = if (isOngoing)
@@ -850,7 +779,7 @@ fun LessonCard(
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (isOngoing) {
-                    val progress = rememberLessonProgress(lesson.startTime, lesson.endTime)
+                    val progress = elapsed ?: 0f
                     Box(modifier = Modifier.matchParentSize()) {
                         Box(
                             modifier = Modifier
@@ -893,7 +822,7 @@ fun LessonCard(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = if (lesson.isOngoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (isOngoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.size(24.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -901,7 +830,7 @@ fun LessonCard(
                                     text = "${lesson.lessonNumber}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (lesson.isOngoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isOngoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -984,7 +913,7 @@ fun LessonCard(
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (isOngoing) {
-                    val progress = rememberLessonProgress(lesson.startTime, lesson.endTime)
+                    val progress = elapsed ?: 0f
                     Box(modifier = Modifier.matchParentSize()) {
                         Box(
                             modifier = Modifier
@@ -1024,7 +953,7 @@ fun LessonCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = CircleShape,
-                            color = if (lesson.isOngoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (isOngoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.size(30.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1032,7 +961,7 @@ fun LessonCard(
                                     text = "${lesson.lessonNumber}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (lesson.isOngoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isOngoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1090,7 +1019,7 @@ fun LessonCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (lesson.isOngoing) {
+                    if (isOngoing) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = PillShape,

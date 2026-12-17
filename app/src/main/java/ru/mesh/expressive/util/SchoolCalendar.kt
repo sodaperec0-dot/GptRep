@@ -15,6 +15,16 @@ internal fun DiarySchedule.lessonsOn(day: LocalDate, hideExtra: Boolean = false)
     }
 }
 
+/** A cached server flag may outlive the bell or refer to yesterday. */
+internal fun LessonScheduleItem.runningFraction(day: LocalDate, now: LocalDateTime): Float? {
+    if (isCanceled || day != now.toLocalDate() || (date.isNotBlank() && date.substringBefore('T') != day.toString())) return null
+    val start = parseLessonTime(startTime) ?: return null
+    val end = parseLessonTime(endTime) ?: return null
+    val time = now.toLocalTime()
+    if (time < start || time >= end) return null
+    return (time.toNanoOfDay() - start.toNanoOfDay()).toFloat() / (end.toNanoOfDay() - start.toNanoOfDay())
+}
+
 internal fun nextLessonDate(today: LocalDate, week: DiarySchedule): LocalDate =
     nextKnownDay(today, week.filter { (day, lessons) ->
         lessons.any {
