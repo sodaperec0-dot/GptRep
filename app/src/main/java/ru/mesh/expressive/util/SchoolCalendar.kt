@@ -25,6 +25,33 @@ internal fun LessonScheduleItem.runningFraction(day: LocalDate, now: LocalDateTi
     return (time.toNanoOfDay() - start.toNanoOfDay()).toFloat() / (end.toNanoOfDay() - start.toNanoOfDay())
 }
 
+internal data class DayAgenda(
+    val lessons: List<LessonScheduleItem>,
+    val focus: LessonScheduleItem?,
+    val following: LessonScheduleItem?,
+    val lastBell: java.time.LocalTime?
+) {
+    val replacements get() = lessons.count { it.isReplacement }
+}
+
+/** The clock, the teacher's replacement and the destination all refer to the same actual row. */
+internal fun dayAgenda(
+    rows: List<LessonScheduleItem>, now: java.time.LocalDateTime, timer: SchoolCountdown?
+): DayAgenda {
+    val lessons = rows.filterNot { it.isCanceled || it.isExtraActivity }
+        .filter { it.date.isBlank() || it.date.substringBefore('T') == now.toLocalDate().toString() }
+        .sortedWith(compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: java.time.LocalTime.MAX }
+            .thenBy { it.lessonNumber })
+    val timed = lessons.mapNotNull { it.schoolSlot() }
+    val current = timer?.let { value -> timed.firstOrNull { it.lesson == value.lesson } }
+    val focus = current?.lesson ?: timed.firstOrNull { it.end > now.toLocalTime() }?.lesson
+    val following = if (current != null && timer.duringLesson) {
+        timed.firstOrNull { it.start >= current.end }?.lesson
+    } else null
+    val end = if (timed.size == lessons.size) timed.maxOfOrNull { it.end } else null
+    return DayAgenda(lessons, focus, following, end)
+}
+
 internal fun nextLessonDate(today: LocalDate, week: DiarySchedule): LocalDate =
     nextKnownDay(today, week.filter { (day, lessons) ->
         lessons.any {

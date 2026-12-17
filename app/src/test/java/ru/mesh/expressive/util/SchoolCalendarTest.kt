@@ -86,6 +86,36 @@ class SchoolCalendarTest {
         assertNull(row.runningFraction(friday, friday.atTime(9, 9, 59)))
     }
 
+    @Test fun dayFocusOpensCurrentAndChronologicallyNextValidRow() {
+        val first = lesson(friday)
+        val next = first.copy(id = "next", startTime = "10:10", endTime = "10:55", isReplacement = true)
+        val cancelled = next.copy(id = "old", isCanceled = true, startTime = "10:00")
+        val rows = listOf(next, cancelled, first, lesson(monday), first.copy(source = "AE"))
+        fun at(hour: Int, minute: Int): DayAgenda {
+            val now = friday.atTime(hour, minute)
+            return dayAgenda(rows, now, mapOf(friday.toString() to rows).countdownAt(now))
+        }
+        assertEquals(first, at(8, 0).focus)
+        assertEquals(listOf(first, next), at(9, 15).lessons)
+        assertEquals(1, at(9, 15).replacements)
+        assertEquals(first, at(9, 15).focus)
+        assertEquals(next, at(9, 15).following)
+        assertEquals(next, at(9, 55).focus)
+        assertNull(at(9, 55).following)
+        assertNull(at(10, 55).focus)
+        assertEquals(java.time.LocalTime.of(10, 55), at(11, 0).lastBell)
+    }
+
+    @Test fun unknownAndOverlappingIntervalsCannotInventAFollowingClassOrEndOfDay() {
+        val rows = listOf(lesson(friday), lesson(friday).copy(id = "parallel", startTime = "9:20"),
+            lesson(friday).copy(id = "bad", endTime = ""))
+        val now = friday.atTime(9, 15)
+        val result = dayAgenda(rows, now, schoolCountdown(rows, now.toLocalTime()))
+        assertNull(result.following)
+        assertNull(result.lastBell)
+        assertEquals(3, result.lessons.size)
+    }
+
     @Test fun clockUsesNewDaysLessonsWithoutWaitingForRefresh() {
         val week = mapOf(friday.toString() to listOf(lesson(friday)), saturday.toString() to listOf(lesson(saturday)))
         assertEquals(lesson(friday), week.countdownAt(friday.atTime(9, 10))?.lesson)

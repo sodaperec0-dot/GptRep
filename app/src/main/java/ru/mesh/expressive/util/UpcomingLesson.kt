@@ -30,22 +30,27 @@ internal data class SchoolCountdown(val lesson: LessonScheduleItem, val remainin
     val label get() = if (duringLesson) "До конца урока" else "До конца перемены"
 }
 
+internal data class LessonSlot(val lesson: LessonScheduleItem, val start: LocalTime, val end: LocalTime)
+
+internal fun LessonScheduleItem.schoolSlot(): LessonSlot? {
+    if (isCanceled || isExtraActivity) return null
+    val start = parseLessonTime(startTime) ?: return null
+    val end = parseLessonTime(endTime) ?: return null
+    return LessonSlot(this, start, end).takeIf { start < end }
+}
+
 internal fun schoolCountdown(lessons: List<LessonScheduleItem>, now: LocalTime): SchoolCountdown? {
-    val slots = lessons.filterNot { it.isCanceled || it.isExtraActivity }.mapNotNull { lesson ->
-        val start = parseLessonTime(lesson.startTime) ?: return@mapNotNull null
-        val end = parseLessonTime(lesson.endTime) ?: return@mapNotNull null
-        Triple(lesson, start, end).takeIf { start < end }
-    }
-    val active = slots.filter { (_, start, end) -> now >= start && now < end }.minByOrNull { it.third }
+    val slots = lessons.mapNotNull { it.schoolSlot() }
+    val active = slots.filter { (_, start, end) -> now >= start && now < end }.minByOrNull { it.end }
     if (active != null) {
-        val left = Duration.between(now, active.third)
-        return SchoolCountdown(active.first, left.seconds + (if (left.nano > 0) 1 else 0),
-            Duration.between(active.second, active.third).seconds, true)
+        val left = Duration.between(now, active.end)
+        return SchoolCountdown(active.lesson, left.seconds + (if (left.nano > 0) 1 else 0),
+            Duration.between(active.start, active.end).seconds, true)
     }
-    val previousEnd = slots.map { it.third }.filter { it <= now }.maxOrNull() ?: return null
-    val next = slots.filter { (_, start, _) -> start > now }.minByOrNull { it.second } ?: return null
-    val remaining = Duration.between(now, next.second)
-    return SchoolCountdown(next.first, remaining.seconds + (if (remaining.nano > 0) 1 else 0), Duration.between(previousEnd, next.second).seconds, false)
+    val previousEnd = slots.map { it.end }.filter { it <= now }.maxOrNull() ?: return null
+    val next = slots.filter { (_, start, _) -> start > now }.minByOrNull { it.start } ?: return null
+    val remaining = Duration.between(now, next.start)
+    return SchoolCountdown(next.lesson, remaining.seconds + (if (remaining.nano > 0) 1 else 0), Duration.between(previousEnd, next.start).seconds, false)
 }
 
 internal fun replacementOriginal(event: EventCalendarItemDTO, events: List<EventCalendarItemDTO>): EventCalendarItemDTO? {
