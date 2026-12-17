@@ -1081,7 +1081,11 @@ fun MeshMainApp(
                     }
                 }
             }
-        CompositionLocalProvider(LocalAuroraBackdrop provides opticalBackdrop) {
+        CompositionLocalProvider(
+            LocalAuroraBackdrop provides opticalBackdrop,
+            LocalHasWallpaper provides (currentTab != MainTab.AUTH &&
+                (wallpaper.name.isNotBlank() || wallpaper.preset.isNotBlank()))
+        ) {
         Scaffold(
             topBar = {
                 if (currentTab != MainTab.AUTH) {

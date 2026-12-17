@@ -224,10 +224,15 @@ internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon:
     val shape = MaterialTheme.shapes.large
     val customization = LocalUiCustomization.current
     val glass = LocalMeshGlass.current && customization[UiOption.HIGH_CONTRAST] == 0
+    val transparency = if (glass) customization.glassAlpha(UiOption.GLASS_CARD, LocalMeshGlassOpacity.current) else 1f
+    val wallpaper = LocalHasWallpaper.current
+    val opacity = remember(colors, customization, transparency, wallpaper) {
+        customization.readingAlpha(colors.surface, colors.onSurfaceVariant, transparency, wallpaper)
+    }
     Surface(
         onClick = onClick,
-        modifier = modifier.auroraGlass(shape, enabled = glass),
-        color = colors.surface.copy(alpha = if (glass) customization.glassAlpha(UiOption.GLASS_CARD, LocalMeshGlassOpacity.current) else 1f),
+        modifier = modifier.auroraGlass(shape, enabled = glass && opacity < 1f),
+        color = colors.surface.copy(alpha = opacity),
         shape = shape,
         border = if (glass) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f))
     ) {

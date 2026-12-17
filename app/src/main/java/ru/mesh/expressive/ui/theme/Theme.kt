@@ -33,7 +33,7 @@ val LocalMeshGlass = staticCompositionLocalOf { false }
 val LocalMeshGlassOpacity = staticCompositionLocalOf { AuroraGlass.defaultOpacity }
 val LocalMeshModern = staticCompositionLocalOf { false }
 
-private fun readableOn(color: Color): Color = if (AuroraGlass.useDarkText(color.luminance())) Color.Black else Color.White
+internal fun readableOn(color: Color): Color = if (AuroraGlass.useDarkText(color.luminance())) Color.Black else Color.White
 
 private val LightColorScheme = lightColorScheme(
     primary = MdPrimaryLight,

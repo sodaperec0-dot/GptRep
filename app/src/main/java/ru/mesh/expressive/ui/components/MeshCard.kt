@@ -11,7 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
-import ru.mesh.expressive.shared.AuroraGlass
+import androidx.compose.runtime.remember
+import ru.mesh.expressive.ui.theme.LocalHasWallpaper
+import ru.mesh.expressive.ui.theme.readingAlpha
+import ru.mesh.expressive.ui.theme.readableOn
 import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.ui.theme.ExpressiveCardShape
 import ru.mesh.expressive.ui.theme.LocalMeshGlass
@@ -37,7 +40,6 @@ internal fun MeshCard(
     val outline = options[ru.mesh.expressive.ui.theme.UiOption.OUTLINE]
     val glass = LocalMeshGlass.current
     val transparency = options.glassAlpha(ru.mesh.expressive.ui.theme.UiOption.GLASS_CARD, LocalMeshGlassOpacity.current)
-    val lens = glass && transparency < 1f
     val material = GlassMaterial.entries[options[ru.mesh.expressive.ui.theme.UiOption.GLASS_MATERIAL]]
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < .4f
@@ -52,11 +54,23 @@ internal fun MeshCard(
         MeshCardLevel.STANDARD -> colors.surfaceContainerLow
         MeshCardLevel.FLAT -> colors.surface
     }
+    val panel = if (glass && !contrast && containerColor == Color.Unspecified && tint != Color.Unspecified) tint else fill
+    val ink = if (contrast) readableOn(fill) else contentColorFor(fill)
+    val secondary = if (containerColor == Color.Unspecified && level != MeshCardLevel.FEATURED) colors.onSurfaceVariant else ink
+    val wallpaper = LocalHasWallpaper.current
+    val opacity = remember(panel, secondary, options, glass, wallpaper, transparency) {
+        when {
+            contrast -> 1f
+            !glass -> fill.alpha
+            else -> options.readingAlpha(panel, secondary, fill.alpha * transparency, wallpaper && fill.alpha == 1f)
+        }
+    }
+    val lens = glass && opacity < 1f
     Surface(
         modifier = modifier.auroraGlass(shape, enabled = lens, rim = border == null && outline == 0 && level != MeshCardLevel.FLAT),
         shape = shape,
-        color = if (contrast) fill.copy(alpha = 1f) else if (glass) (if (containerColor == Color.Unspecified && tint != Color.Unspecified) tint else fill).copy(alpha = fill.alpha * transparency) else fill,
-        contentColor = if (contrast) (if (AuroraGlass.useDarkText(fill.luminance())) Color.Black else Color.White) else contentColorFor(fill),
+        color = panel.copy(alpha = opacity),
+        contentColor = ink,
         border = border ?: if (!contrast && (outline == 2 || level == MeshCardLevel.FLAT)) null else if (lens && !contrast && outline == 0) null else BorderStroke(
             if (contrast) 1.5.dp else 1.dp,
             colors.outlineVariant.copy(alpha = if (contrast || outline == 1) 1f else 0.55f)
