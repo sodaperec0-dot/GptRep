@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import ru.mesh.expressive.data.model.LessonScheduleItem
 import java.time.LocalDate
+import ru.mesh.expressive.ui.viewmodel.DashboardDay
 
 class SchoolCalendarTest {
     private val friday = LocalDate.of(2026, 12, 18)
@@ -54,5 +55,24 @@ class SchoolCalendarTest {
         assertEquals(friday, selectedScheduleDate(friday.atTime(8, 0), week, false, null))
         val noEnd = week + (friday.toString() to listOf(lesson(friday).copy(endTime = "")))
         assertEquals(friday, selectedScheduleDate(friday.atTime(18, 0), noEnd, false, null))
+    }
+
+    @Test fun dashboardChoiceSurvivesReorderingButExpiresAtMidnight() {
+        val now = friday.atTime(11, 15)
+        val week = mapOf(friday.toString() to listOf(lesson(friday)), monday.toString() to listOf(lesson(monday)))
+        assertEquals(DashboardDay.NEXT, dashboardSelection(now, week, null))
+        assertEquals(DashboardDay.TODAY, dashboardSelection(now, week, DashboardDay.TODAY))
+        assertEquals(DashboardDay.TOMORROW, dashboardSelection(now, week, DashboardDay.TOMORROW))
+        assertEquals(DashboardDay.TODAY, restoredHomeDay(friday, "$friday/TODAY"))
+        assertNull(restoredHomeDay(saturday, "$friday/TODAY"))
+        assertNull(restoredHomeDay(friday, "$friday/INVALID"))
+        assertEquals(DashboardDay.TOMORROW, dashboardSelection(now, week + (saturday.toString() to listOf(lesson(saturday))), DashboardDay.NEXT))
+    }
+
+    @Test fun clockUsesNewDaysLessonsWithoutWaitingForRefresh() {
+        val week = mapOf(friday.toString() to listOf(lesson(friday)), saturday.toString() to listOf(lesson(saturday)))
+        assertEquals(lesson(friday), week.countdownAt(friday.atTime(9, 10))?.lesson)
+        assertEquals(lesson(saturday), week.countdownAt(saturday.atTime(9, 10))?.lesson)
+        assertNull(week.countdownAt(monday.atTime(9, 10)))
     }
 }

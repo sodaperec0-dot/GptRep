@@ -745,7 +745,8 @@ fun MeshMainApp(
                             tab = prevTab,
                             viewModel = viewModel,
                             isMonetEnabled = isMonetEnabled,
-                            onToggleMonet = onToggleMonet
+                            onToggleMonet = onToggleMonet,
+                            active = false
                         )
                     }
                 }
@@ -1530,6 +1531,7 @@ private fun TabScreenContent(
     when (tab) {
         MainTab.DASHBOARD -> DashboardScreen(
             viewModel = viewModel,
+            active = active,
             onNavigate = { viewModel.selectTab(it) }
         )
         MainTab.SCHEDULE -> ScheduleScreen(viewModel = viewModel, active = active)

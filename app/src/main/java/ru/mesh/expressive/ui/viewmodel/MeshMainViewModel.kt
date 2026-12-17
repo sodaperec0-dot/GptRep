@@ -42,7 +42,7 @@ enum class MainTab {
 }
 
 enum class DashboardDay {
-    TODAY, TOMORROW
+    TODAY, TOMORROW, NEXT
 }
 
 enum class MarksViewMode {
@@ -172,7 +172,6 @@ class MeshMainViewModel(
         tabHistory.clear()
         _currentTab.value = destination
         updateCanNavigateBack()
-        _dashboardDay.value = computeSmartDefaultDay(scheduleToday.value)
         diaryToolPage.value = 0
         _ratingPeriodMode.value = RatingPeriodMode.YEAR
         _selectedRatingSubjectId.value = null
@@ -279,8 +278,6 @@ class MeshMainViewModel(
         glassOpacity.value = sessionManager.glassOpacity
     }
 
-    private val _dashboardDay = MutableStateFlow(DashboardDay.TODAY)
-    val dashboardDay: StateFlow<DashboardDay> = _dashboardDay.asStateFlow()
 
     private val _isAutoCompleting = MutableStateFlow(false)
     val isAutoCompleting: StateFlow<Boolean> = _isAutoCompleting.asStateFlow()
@@ -816,13 +813,6 @@ class MeshMainViewModel(
                 triggerTokenRefresh()
             }
         }
-        viewModelScope.launch {
-            scheduleToday.collect { lessons ->
-                if (lessons.isNotEmpty()) {
-                    _dashboardDay.value = computeSmartDefaultDay(lessons)
-                }
-            }
-        }
         if (sessionManager.isLoggedIn) {
             refreshData()
         }
@@ -914,25 +904,6 @@ class MeshMainViewModel(
         }
     }
 
-    fun computeSmartDefaultDay(todayLessons: List<LessonScheduleItem>): DashboardDay {
-        val cal = java.util.Calendar.getInstance()
-        val currentHour = cal.get(java.util.Calendar.HOUR_OF_DAY)
-        val currentMinute = cal.get(java.util.Calendar.MINUTE)
-        val currentTimeMinutes = currentHour * 60 + currentMinute
-
-        val lastLesson = todayLessons.maxByOrNull { it.lessonNumber }
-        if (lastLesson != null && lastLesson.endTime.isNotBlank()) {
-            val parts = lastLesson.endTime.split(":")
-            if (parts.size >= 2) {
-                val endHour = parts[0].toIntOrNull() ?: 15
-                val endMinute = parts[1].toIntOrNull() ?: 0
-                val lessonEndMinutes = endHour * 60 + endMinute
-                return if (currentTimeMinutes >= lessonEndMinutes) DashboardDay.TOMORROW else DashboardDay.TODAY
-            }
-        }
-        return if (currentTimeMinutes >= 15 * 60) DashboardDay.TOMORROW else DashboardDay.TODAY
-    }
-
     val isLoggedIn: Boolean
         get() = sessionManager.isLoggedIn
 
@@ -1004,9 +975,6 @@ class MeshMainViewModel(
         return false
     }
 
-    fun selectDashboardDay(day: DashboardDay) {
-        _dashboardDay.value = day
-    }
 
     val completion = repository.completion
     fun toggleHomework(item: HomeworkItem) {

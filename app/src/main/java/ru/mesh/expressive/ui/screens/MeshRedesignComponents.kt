@@ -170,7 +170,7 @@ internal fun MeshDailyHero(
     date: String,
     upcoming: ru.mesh.expressive.util.UpcomingLesson?,
     homeworkSummary: String,
-    evening: Boolean = false,
+    emptyLabel: String,
     size: Int = 1,
     onSchedule: () -> Unit,
     onLesson: (LessonScheduleItem, Offset?) -> Unit
@@ -198,9 +198,9 @@ internal fun MeshDailyHero(
         Column(modifier = Modifier.padding(listOf(13.dp, 20.dp, 25.dp)[size]), verticalArrangement = Arrangement.spacedBy(listOf(6.dp, 10.dp, 13.dp)[size])) {
             val lesson = upcoming?.lesson
             if (lesson == null) {
-                Text("Ближайших уроков в расписании нет", style = MaterialTheme.typography.bodyMedium)
+                Text(emptyLabel, style = MaterialTheme.typography.bodyMedium)
             } else {
-                Text(if (evening) "Подготовка к завтрашнему дню" else upcoming.label, style = MaterialTheme.typography.labelLarge)
+                Text(upcoming.label, style = MaterialTheme.typography.labelLarge)
                 Text(lesson.subject, Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }, style = if (size == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 LessonStatusBadges(lesson)
                 val timing = listOf(lesson.startTime, lesson.endTime).filter(String::isNotBlank).joinToString("–")

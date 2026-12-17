@@ -1,6 +1,12 @@
 package ru.mesh.expressive.ui.screens
 
 import ru.mesh.expressive.util.forDay
+import ru.mesh.expressive.util.lessonsOn
+import ru.mesh.expressive.util.upcomingAt
+import ru.mesh.expressive.util.restoredHomeDay
+import ru.mesh.expressive.util.dashboardSelection
+import ru.mesh.expressive.ui.components.currentDiaryDate
+import ru.mesh.expressive.ui.components.rememberSchoolClock
 import ru.mesh.expressive.util.HomeworkListState
 import ru.mesh.expressive.util.listState
 import ru.mesh.expressive.data.model.HomeworkCoverage
@@ -91,19 +97,21 @@ private fun DashboardBlockLook(style: ru.mesh.expressive.ui.layout.DashboardBloc
 @Composable
 fun DashboardScreen(
     viewModel: MeshMainViewModel,
-    onNavigate: (MainTab) -> Unit
+    onNavigate: (MainTab) -> Unit,
+    active: Boolean = true
 ) {
     val completions by viewModel.completion.collectAsState()
     val children by viewModel.linkedChildren.collectAsState()
     var adaptive by remember { mutableStateOf(viewModel.sessionManager.adaptiveHome) }
     val layoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
     val profile by viewModel.studentProfile.collectAsState()
-    val scheduleToday by viewModel.scheduleToday.collectAsState()
-    val scheduleTomorrow by viewModel.scheduleTomorrow.collectAsState()
+    val week by viewModel.weekSchedule.collectAsState()
+    val today = currentDiaryDate()
+    var manualDay by rememberSaveable(profile.id) { mutableStateOf<String?>(null) }
+    val dashboardDay = restoredHomeDay(today, manualDay)
     val homeworkList by viewModel.homeworkList.collectAsState()
     val homeworkCoverage by viewModel.homeworkCoverage.collectAsState()
     val meals by viewModel.mealsBalance.collectAsState()
-    val dashboardDay by viewModel.dashboardDay.collectAsState()
     val isCompactSchedule by viewModel.isCompactSchedule.collectAsState()
     val hideExtraActivities by viewModel.hideExtraActivities.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -115,12 +123,8 @@ fun DashboardScreen(
     }
     val epguSyncError by viewModel.epguSyncError.collectAsState()
 
-    val filteredToday = remember(scheduleToday, hideExtraActivities) {
-        if (hideExtraActivities) scheduleToday.filterNot { it.isExtraActivity } else scheduleToday
-    }
-    val filteredTomorrow = remember(scheduleTomorrow, hideExtraActivities) {
-        if (hideExtraActivities) scheduleTomorrow.filterNot { it.isExtraActivity } else scheduleTomorrow
-    }
+    val filteredToday = week.lessonsOn(today, hideExtraActivities)
+    val filteredTomorrow = week.lessonsOn(today.plusDays(1), hideExtraActivities)
 
     var gradePeriod by rememberSaveable(profile.id) { mutableStateOf("Текущий период") }
     var showGradePeriods by remember(profile.id) { mutableStateOf(false) }
@@ -129,8 +133,6 @@ fun DashboardScreen(
     val mode by viewModel.studyPeriodMode.collectAsState()
     val weighted by viewModel.showWeightedGpa.collectAsState()
     // Observe date changes while the screen stays open, and recalculate after refreshed marks.
-    var today by remember { mutableStateOf(java.time.LocalDate.now()) }
-    LaunchedEffect(Unit) { while (true) { today = java.time.LocalDate.now(); kotlinx.coroutines.delay(60_000L) } }
     val options = remember(recentSubjects, periods, corePeriods, mode, weighted, profile.className, activeGpa, today) {
         fun average(from: java.time.LocalDate, until: java.time.LocalDate) =
             ru.mesh.expressive.util.dashboardPeriodAverage(recentSubjects, from, until, weighted)
@@ -171,8 +173,14 @@ fun DashboardScreen(
         }
     }
 
-    val week by viewModel.weekSchedule.collectAsState()
+    val rangeReads by viewModel.scheduleReads.collectAsState()
+    val covered = remember(week, isRefreshing, rangeReads, profile.id) {
+        if (viewModel.isLoggedIn) viewModel.sessionManager.scheduleCoverageDates else week.keys
+    }
     DashboardContent(
+        active = active,
+        coveredDays = covered,
+        hiddenExtra = hideExtraActivities,
         completions = completions,
         adaptive = adaptive,
         parent = children.isNotEmpty(),
@@ -199,7 +207,7 @@ fun DashboardScreen(
         isLoggedIn = viewModel.isLoggedIn,
         onRefresh = { viewModel.refreshData() },
         onNavigate = onNavigate,
-        onSelectDashboardDay = { viewModel.selectDashboardDay(it) },
+        onSelectDashboardDay = { manualDay = "$today/${it.name}" },
         onOpenLessonDetails = { lesson, origin -> viewModel.openLessonDetails(lesson, origin) },
         onOpenHomeworkDetails = { viewModel.openHomeworkDetails(it) },
         onToggleHomework = { viewModel.toggleHomework(it) },
@@ -218,7 +226,7 @@ fun DashboardContent(
     scheduleTomorrow: List<LessonScheduleItem>,
     homeworkList: List<HomeworkItem>,
     meals: MealsBalance,
-    dashboardDay: DashboardDay,
+    dashboardDay: DashboardDay?,
     isCompactSchedule: Boolean,
     isRefreshing: Boolean,
     activeGpa: Double,
@@ -239,6 +247,9 @@ fun DashboardContent(
     completions: Map<String, HomeworkSync> = emptyMap(),
     homeworkCoverage: HomeworkCoverage = HomeworkCoverage(),
     adaptive: Boolean = false,
+    active: Boolean = true,
+    coveredDays: Set<String> = week.keys,
+    hiddenExtra: Boolean = false,
     parent: Boolean = false,
     switchMode: ((Boolean) -> Unit)? = null,
     openRecent: (MarkItem) -> Unit = {},
@@ -250,25 +261,29 @@ fun DashboardContent(
     if (showLayoutEditor && onLayoutChanged != null) {
         DashboardLayoutEditor(layoutSpec, onLayoutChanged) { showLayoutEditor = false }
     }
-    val latestLessons by rememberUpdatedState(scheduleToday)
-    val clock = produceState(initialValue = java.time.LocalDateTime.now()) {
-        while (true) {
-            value = java.time.LocalDateTime.now()
-            val currentDate = value.toLocalDate().toString()
-            val hasTimer = ru.mesh.expressive.util.schoolCountdown(
-                latestLessons.filter { it.date.isBlank() || it.date.substringBefore('T') == currentDate },
-                value.toLocalTime()
-            ) != null
-            kotlinx.coroutines.delay(if (hasTimer) 1000 else if (latestLessons.isNotEmpty()) 5000 else 30_000)
-        }
-    }
+    val clock = rememberSchoolClock(week, active)
     val now by remember(clock) { derivedStateOf { clock.value.withSecond(0).withNano(0) } }
     val today = now.toLocalDate()
-    val actualToday = remember(scheduleToday, today) {
-        scheduleToday.filter { it.date.isBlank() || it.date.substringBefore('T') == today.toString() }
+    val visibleWeek = remember(week, hiddenExtra) {
+        if (hiddenExtra) week.mapValues { (_, rows) -> rows.filterNot { it.isExtraActivity } } else week
     }
-    val timerMode by remember(clock, actualToday) {
+    val selectedDay = dashboardSelection(now, visibleWeek, dashboardDay)
+    val actualToday = if (week.isNotEmpty()) visibleWeek.lessonsOn(today) else scheduleToday.filter {
+        it.date.isBlank() || it.date.substringBefore('T') == today.toString()
+    }
+    val nextLesson = remember(week, now, hiddenExtra, scheduleToday, scheduleTomorrow) {
+        if (week.isEmpty()) ru.mesh.expressive.util.upcomingLesson(actualToday, scheduleTomorrow, now.toLocalTime())
+        else week.upcomingAt(now, hiddenExtra)?.upcoming
+    }
+    fun dayMessage(day: java.time.LocalDate): String = when {
+        hiddenExtra && week[day.toString()].orEmpty().any { it.isExtraActivity } -> "Дополнительные занятия скрыты фильтром"
+        day.toString() in coveredDays -> "На этот день уроков нет"
+        isRefreshing -> "Загружаем расписание…"
+        else -> "Расписание на эту дату не загружено"
+    }
+    val timerMode by remember(clock, actualToday, active) {
         derivedStateOf {
+            if (!active) return@derivedStateOf null
             ru.mesh.expressive.util.schoolCountdown(actualToday, clock.value.toLocalTime())?.let {
                 it.lesson to it.duringLesson
             }
@@ -303,6 +318,8 @@ fun DashboardContent(
 
     val order = when {
         !adaptive -> dashboardLayout.order
+        parent && evening -> listOf("HOMEWORK", "RECENT_MARKS", "SERVICES", "SCHEDULE", "VACATIONS")
+        parent && endOfDay != null -> listOf("SCHEDULE", "RECENT_MARKS", "HOMEWORK", "SERVICES", "VACATIONS")
         parent -> listOf("RECENT_MARKS", "HOMEWORK", "SERVICES", "SCHEDULE", "VACATIONS")
         evening || endOfDay == null -> listOf("HOMEWORK","RECENT_MARKS","SCHEDULE","SUMMARY","SERVICES","VACATIONS")
         else -> listOf("SCHEDULE","HOMEWORK","RECENT_MARKS","SUMMARY","SERVICES","VACATIONS")
@@ -350,7 +367,11 @@ fun DashboardContent(
                         }
                         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         val lessons = actualToday.count { !it.isCanceled && !it.isExtraActivity }
-                        if (lessons == 0) Text("Нет видимых уроков · проверьте расписание") else Text(listOfNotNull("Уроков в расписании · $lessons",endOfDay?.let { "до $it" },
+                        if (lessons == 0) Text(when {
+                            actualToday.any { it.isCanceled } -> "Уроки отменены"
+                            actualToday.any { it.isExtraActivity } -> "Сегодня только дополнительные занятия"
+                            else -> dayMessage(today)
+                        }) else Text(listOfNotNull("Уроков в расписании · $lessons",endOfDay?.let { "до $it" },
                             "Замен · " + actualToday.count { it.isReplacement && !it.isCanceled }).joinToString("   "))
                         if (parent) TextButton({ onNavigate(MainTab.ATTENDANCE) }) { Text("Посещаемость и проходы") }
                     }
@@ -483,13 +504,13 @@ fun DashboardContent(
                 MeshDailyHero(
                     name = profile.firstName,
                     date = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("ru"))),
-                    upcoming = ru.mesh.expressive.util.upcomingLesson(
-                        actualToday,
-                        scheduleTomorrow.filter { it.date.isBlank() || it.date.substringBefore('T') == today.plusDays(1).toString() },
-                        now.toLocalTime()
-                    ),
+                    upcoming = nextLesson,
+                    emptyLabel = when {
+                        today.toString() !in coveredDays -> dayMessage(today)
+                        today.plusDays(1).toString() !in coveredDays -> "Расписание на завтра ещё не загружено"
+                        else -> "На сегодня и завтра больше нет уроков"
+                    },
                     homeworkSummary = "Задания $dayTitle · $preparation",
-                    evening = evening,
                     size = blockSize,
                     onSchedule = { onNavigate(MainTab.SCHEDULE) },
                     onLesson = onOpenLessonDetails
@@ -545,21 +566,34 @@ fun DashboardContent(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MeshSectionTitle("Расписание", "Вся неделя") { onNavigate(MainTab.SCHEDULE) }
                     ExpressiveChipSegmentedToggle(
-                        items = remember { listOf(DashboardDay.TODAY, DashboardDay.TOMORROW) },
-                        selectedItem = dashboardDay,
+                        items = if (next > today.plusDays(1)) DashboardDay.entries.toList()
+                            else listOf(DashboardDay.TODAY, DashboardDay.TOMORROW),
+                        selectedItem = selectedDay,
                         onItemSelected = onSelectDashboardDay,
                         modifier = Modifier.align(Alignment.End),
-                        label = { if (it == DashboardDay.TODAY) "Сегодня" else "Завтра" }
+                        label = { when (it) {
+                            DashboardDay.TODAY -> "Сегодня"
+                            DashboardDay.TOMORROW -> "Завтра"
+                            DashboardDay.NEXT -> next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+                        } }
                     )
                 }
              }}
-            val currentSchedule = if (dashboardDay == DashboardDay.TODAY) scheduleToday else scheduleTomorrow
+            val selectedDate = when (selectedDay) {
+                DashboardDay.TODAY -> today
+                DashboardDay.TOMORROW -> today.plusDays(1)
+                DashboardDay.NEXT -> next
+            }
+            val currentSchedule = if (week.isNotEmpty()) visibleWeek.lessonsOn(selectedDate)
+                else if (selectedDay == DashboardDay.TODAY) actualToday else scheduleTomorrow
             if (currentSchedule.isEmpty()) {
                 item(key = "schedule_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
-                    ru.mesh.expressive.ui.components.ExpressiveEmptyState("Нет видимых уроков", "Проверьте загрузку и фильтры в расписании", ReMeshIcons.EventBusy)
+                    ru.mesh.expressive.ui.components.ExpressiveEmptyState(dayMessage(selectedDate),
+                        if (selectedDate.toString() in coveredDays) "Можно выбрать другой день" else "Потяните вниз для обновления",
+                        ReMeshIcons.EventBusy)
                  }}
             } else {
-                itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${dashboardDay.name}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->
+                itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${selectedDate}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->
                     DashboardBlockLook(dashboardLayout.style(blockId)) {
                         LessonCard(lesson = lesson, isCompact = blockSize == 0 || (blockSize == 1 && isCompactSchedule),
                             emphasized = blockSize == 2, onClick = { origin -> onOpenLessonDetails(lesson, origin) })

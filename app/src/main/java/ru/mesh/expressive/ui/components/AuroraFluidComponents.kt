@@ -43,12 +43,8 @@ import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
 import ru.mesh.expressive.ui.theme.UiCustomization
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
-import ru.mesh.expressive.util.schoolCountdown
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import ru.mesh.expressive.util.countdownAt
 import kotlinx.coroutines.delay
-import java.time.LocalDateTime
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -255,8 +251,7 @@ private fun radialPlacement(index: Int, count: Int, layout: Int): Pair<Float, Fl
 
 @Composable
 internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Modifier, showTimer: Boolean = true) {
-    val schedule by viewModel.scheduleToday.collectAsState()
-    val hideExtra by viewModel.hideExtraActivities.collectAsState()
+    val week by viewModel.weekSchedule.collectAsState()
     val offline by viewModel.isOffline.collectAsState()
     val refreshing by viewModel.isRefreshing.collectAsState()
     val mark by AuroraIslandEvents.mark.collectAsState()
@@ -270,24 +265,8 @@ internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Mod
         else { delay((12_000L - (android.os.SystemClock.elapsedRealtime()-event.elapsed)).coerceIn(0L,12_000L)); AuroraIslandEvents.clear(event) }
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val latestSchedule by rememberUpdatedState(schedule)
-    LaunchedEffect(lifecycle, schedule.isEmpty(), hideExtra, showTimer) {
-        if (!showTimer) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                val current = LocalDateTime.now()
-                now = current
-                val date = current.toLocalDate().toString()
-                val actual = latestSchedule.filter { (it.date.isBlank() || it.date.substringBefore('T') == date) && (!hideExtra || !it.isExtraActivity) }
-                val running = schoolCountdown(actual,current.toLocalTime()) != null
-                delay(if (running) (1000L-current.nano/1_000_000L).coerceIn(1L,1000L) else if (actual.isEmpty()) 30_000L else 5000L)
-            }
-        }
-    }
-    val today = now.toLocalDate().toString()
-    val timer = schoolCountdown(schedule.filter { (it.date.isBlank() || it.date.substringBefore('T') == today) && (!hideExtra || !it.isExtraActivity) },now.toLocalTime())
+    val now by rememberSchoolClock(week, showTimer)
+    val timer = if (showTimer) week.countdownAt(now) else null
     val mode = AuroraFluid.island(offline,refreshing,showTimer && timer != null,activeMark != null)
     LaunchedEffect(mode) { expanded=false }
     if (mode == IslandMode.HIDDEN) return

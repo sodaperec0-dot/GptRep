@@ -649,6 +649,9 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
             .apply()
     }
 
+    internal val scheduleCoverageDates: Set<String>
+        get() = getJson<Map<String, Long>>("diary_coverage_schedule").orEmpty().keys
+
     internal fun diaryCoverage(kind: String, day: String): Long? =
         getJson<Map<String, Long>>("diary_coverage_$kind")?.get(day)
 

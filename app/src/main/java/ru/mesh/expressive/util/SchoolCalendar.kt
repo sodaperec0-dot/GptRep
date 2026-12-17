@@ -1,6 +1,7 @@
 package ru.mesh.expressive.util
 
 import ru.mesh.expressive.data.model.LessonScheduleItem
+import ru.mesh.expressive.ui.viewmodel.DashboardDay
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -60,4 +61,26 @@ internal fun DiarySchedule.upcomingAt(now: LocalDateTime, hideExtra: Boolean): D
         return DatedLesson(day, next.copy(label = label))
     }
     return null
+}
+
+internal fun DiarySchedule.countdownAt(time: LocalDateTime): SchoolCountdown? =
+    schoolCountdown(lessonsOn(time.toLocalDate(), hideExtra = true), time.toLocalTime())
+
+internal fun restoredHomeDay(today: LocalDate, saved: String?): DashboardDay? {
+    if (saved?.substringBefore('/') != today.toString()) return null
+    return DashboardDay.entries.firstOrNull { it.name == saved.substringAfter('/') }
+}
+
+internal fun dashboardSelection(
+    now: LocalDateTime, week: DiarySchedule, selected: DashboardDay?
+): DashboardDay {
+    val today = now.toLocalDate()
+    val tomorrow = today.plusDays(1)
+    if (selected == DashboardDay.NEXT && nextLessonDate(today, week) == tomorrow) return DashboardDay.TOMORROW
+    if (selected != null) return selected
+    return when (selectedScheduleDate(now, week, hideExtra = false, pinned = null)) {
+        today -> DashboardDay.TODAY
+        tomorrow -> DashboardDay.TOMORROW
+        else -> DashboardDay.NEXT
+    }
 }
