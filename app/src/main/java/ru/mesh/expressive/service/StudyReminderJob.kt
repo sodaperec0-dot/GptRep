@@ -20,7 +20,7 @@ class StudyReminderJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         if (!MarksNotificationManager.hasNotificationPermission(this)) return false
         val session = SessionManager(this)
-        val noteScope = session.vipHistoryScope
+        val noteScope = session.vipHistoryScope ?: return false
         val notes = session.studyNotes
         val now = System.currentTimeMillis()
         val due = notes.filter { !it.notified && it.remindAt != null && it.remindAt <= now }
@@ -28,19 +28,34 @@ class StudyReminderJob : JobService() {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Личные напоминания", NotificationManager.IMPORTANCE_DEFAULT))
             if (manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL).importance != NotificationManager.IMPORTANCE_NONE) {
-                val intent = Intent(this, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra("mesh_open_study_notes", true)
-                val open = PendingIntent.getActivity(this, JOB_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                manager.notify(JOB_ID, NotificationCompat.Builder(this, CHANNEL)
+                val owner = session.navigationOwner
+                val open = if (owner != null) MarksNotificationManager.openDiary(this, owner, "NOTES") else {
+                    val intent = Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra("mesh_open_study_notes", true)
+                    PendingIntent.getActivity(this, JOB_ID, intent, PendingIntent.FLAG_IMMUTABLE)
+                }
+                val notification = NotificationCompat.Builder(this, CHANNEL)
                     .setSmallIcon(R.drawable.ic_remesh_notification)
                     .setContentTitle("Личные отметки")
                     .setContentText("Откройте дневник, чтобы посмотреть напоминания.")
                     .setContentIntent(open)
                     .setAutoCancel(true)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .build())
-                session.updateStudyNotesForScope(noteScope, notes.map { if (it in due) it.copy(notified = true) else it })
+                    .build()
+                if (session.vipHistoryScope != noteScope) return false
+                val delivered = try {
+                    when {
+                        owner != null -> session.deliverForDiary(owner) {
+                            manager.notify(MarksNotificationManager.tag(owner), JOB_ID, notification)
+                        }
+                        !session.isLoggedIn -> { manager.notify(JOB_ID, notification); true }
+                        else -> false
+                    }
+                } catch (_: SecurityException) {
+                    false
+                }
+                if (delivered) session.updateReminders(noteScope, due.associateWith { it.copy(notified = true) })
             }
         }
         val next = session.studyNotes.filter { !it.notified && (it.remindAt ?: 0) > now }.mapNotNull { it.remindAt }.minOrNull()
@@ -63,7 +78,7 @@ class StudyReminderJob : JobService() {
             val now = java.time.Instant.now()
             val zone = java.time.ZoneId.systemDefault()
             val lessons = scheduleByDay.values.flatten()
-            val noteScope = session.vipHistoryScope
+            val noteScope = session.vipHistoryScope ?: return false
             val original = session.studyNotes
             val updated = original.map { note ->
                 val previous = note.remindAt
@@ -79,7 +94,7 @@ class StudyReminderJob : JobService() {
                 }
             }
             if (updated == original) return false
-            if (!session.updateStudyNotesForScope(noteScope, updated)) return false
+            if (!session.updateReminders(noteScope, original.zip(updated).toMap())) return false
             schedule(context, session)
             return true
         }

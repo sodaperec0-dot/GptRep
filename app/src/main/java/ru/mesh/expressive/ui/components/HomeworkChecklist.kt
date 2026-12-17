@@ -11,37 +11,59 @@ import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.data.model.HomeworkStep
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun HomeworkChecklist(viewModel: MeshMainViewModel, id: String) {
     if (id.isBlank()) return
     val session = viewModel.sessionManager
-    var steps by remember(id) { mutableStateOf(session.homeworkSteps[id].orEmpty()) }
+    val owner = remember(id) { session.vipHistoryScope }
+    val scope = rememberCoroutineScope()
+    var steps by remember(id, owner) { mutableStateOf(session.homeworkSteps[id].orEmpty()) }
     var input by rememberSaveable(id) { mutableStateOf("") }
-    fun save(value: List<HomeworkStep>) {
-        val all = session.homeworkSteps
-        viewModel.studyNotesRevision.value++
-        session.homeworkSteps = if (value.isEmpty()) all - id else all + (id to value)
-        steps = value
+    var saving by remember(id) { mutableStateOf(false) }
+    var failed by remember(id) { mutableStateOf(false) }
+    fun save(value: List<HomeworkStep>, clearInput: Boolean = false) {
+        if (saving) return
+        saving = true
+        failed = false
+        val expected = steps
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { session.editSteps(owner, id, expected, value) }
+            saving = false
+            failed = !saved
+            if (saved) {
+                steps = value
+                if (clearInput) input = ""
+                viewModel.studyNotesRevision.value++
+            } else if (owner == session.vipHistoryScope) {
+                steps = session.homeworkSteps[id].orEmpty()
+            }
+        }
     }
     MeshCard(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Мои шаги", style = MaterialTheme.typography.titleMedium)
+            if (failed) Text("Шаги изменились или не удалось сохранить. Проверьте список и повторите.",
+                color = MaterialTheme.colorScheme.error)
+            if (session.temporaryStorage) Text("Шаги доступны только до закрытия приложения.",
+                color = MaterialTheme.colorScheme.error)
             if (steps.isNotEmpty()) Text("Готово ${steps.count { it.done }} из ${steps.size}")
             steps.forEach { step ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(step.done, { done -> save(steps.map { if (it.id == step.id) it.copy(done = done) else it }) })
+                    Checkbox(step.done, { done -> save(steps.map { if (it.id == step.id) it.copy(done = done) else it }) }, enabled = !saving)
                     Text(step.text, Modifier.weight(1f))
-                    IconButton(onClick = { save(steps.filterNot { it.id == step.id }) }) {
+                    IconButton(enabled = !saving, onClick = { save(steps.filterNot { it.id == step.id }) }) {
                         Icon(ReMeshIcons.Delete, "Удалить шаг")
                     }
                 }
             }
             if (steps.size < 30) {
-                OutlinedTextField(input, { input = it.take(160) }, Modifier.fillMaxWidth(), label = { Text("Новый шаг") }, singleLine = true)
-                MeshTextButton(enabled = input.isNotBlank(), onClick = {
-                    save(steps + HomeworkStep(UUID.randomUUID().toString(), input.trim()))
-                    input = ""
+                OutlinedTextField(input, { input = it.take(160) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("Новый шаг") }, singleLine = true)
+                MeshTextButton(enabled = !saving && input.isNotBlank(), onClick = {
+                    save(steps + HomeworkStep(UUID.randomUUID().toString(), input.trim()), clearInput = true)
                 }) { Text("Добавить шаг") }
             }
         }

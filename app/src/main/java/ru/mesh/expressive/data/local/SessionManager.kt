@@ -275,8 +275,63 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         }
     }
 
-    internal fun updateStudyNotesForScope(expected: String?, notes: List<PersonalStudyNote>): Boolean = synchronized(familyIdentityLock) {
-        if (expected == null || expected != studyNotesKey) false else { studyNotes = notes; true }
+    private fun persistPersonal(key: String, value: Any): Boolean = try {
+        val json = gson.toJson(value)
+        val before = prefs.getString(key, null)
+        if (prefs.edit().putString(key, json).commit()) true else {
+            // SharedPreferences can change its in-memory value even if the disk write failed.
+            prefs.edit().putString(key, before).apply()
+            false
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun currentNotes(scope: String): List<PersonalStudyNote>? {
+        if (studyNotesKey != scope) return null
+        if (!prefs.contains(scope)) return emptyList()
+        return getJson<List<PersonalStudyNote>>(scope)
+    }
+
+    internal fun editNote(scope: String?, expected: PersonalStudyNote?, next: PersonalStudyNote?): Boolean =
+        synchronized(familyIdentityLock) {
+            val key = (next ?: expected)?.target?.key ?: return@synchronized false
+            if (key.isBlank() || scope == null || (expected != null && expected.target.key != key)) return@synchronized false
+            val notes = currentNotes(scope) ?: return@synchronized false
+            val found = notes.filter { it.target.key == key }
+            if (found.size > 1) return@synchronized false
+            val current = found.singleOrNull()
+            if (current?.copy(notified = false) != expected?.copy(notified = false)) return@synchronized false
+            val updated = next?.copy(notified = current?.notified == true && current.remindAt == next.remindAt)
+            val result = when {
+                updated == null -> notes.filterNot { it.target.key == key }
+                current == null -> notes + updated
+                else -> notes.map { if (it.target.key == key) updated else it }
+            }
+            persistPersonal(scope, result)
+        }
+
+    /** A background job may update reminder fields only on unchanged snapshots. */
+    internal fun updateReminders(
+        scope: String?, changes: Map<PersonalStudyNote, PersonalStudyNote>
+    ): Boolean = synchronized(familyIdentityLock) {
+        if (scope == null) return@synchronized false
+        val current = currentNotes(scope) ?: return@synchronized false
+        val merged = current.map { note ->
+            changes[note]?.let { note.copy(remindAt = it.remindAt, notified = it.notified) } ?: note
+        }
+        merged != current && persistPersonal(scope, merged)
+    }
+
+    internal fun editSteps(
+        scope: String?, task: String, expected: List<HomeworkStep>, next: List<HomeworkStep>
+    ): Boolean = synchronized(familyIdentityLock) {
+        if (scope == null || scope != studyNotesKey || task.isBlank()) return@synchronized false
+        val key = "${scope}_steps"
+        val all = if (!prefs.contains(key)) emptyMap()
+            else getJson<Map<String, List<HomeworkStep>>>(key) ?: return@synchronized false
+        if (all[task].orEmpty() != expected) return@synchronized false
+        persistPersonal(key, if (next.isEmpty()) all - task else all + (task to next))
     }
 
     var collegeRoleId: String

@@ -1,6 +1,9 @@
 package ru.mesh.expressive.ui.components
 
 import android.Manifest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -132,25 +135,38 @@ internal fun PersonalNoteEditor(
         if (granted) StudyReminderJob.schedule(context, session)
         close()
     }
+    val scope = rememberCoroutineScope()
+    var saving by remember(target.key) { mutableStateOf(false) }
+    var failed by remember(target.key) { mutableStateOf(false) }
     fun update(note: PersonalStudyNote?) {
-        // Read the current list so a completed notification cannot be overwritten by a stale screen.
-        val latest = session.studyNotes
-        if (!session.updateStudyNotesForScope(noteScope, latest.filterNot { it.target.key == target.key } + listOfNotNull(note))) { close(); return }
-        viewModel.studyNotesRevision.value++
-        StudyReminderJob.schedule(context, session)
-        if (note?.remindAt != null && !MarksNotificationManager.hasNotificationPermission(context) &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            close()
+        if (saving) return
+        saving = true
+        failed = false
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { session.editNote(noteScope, existing, note) }
+            saving = false
+            if (!saved) {
+                failed = true
+                return@launch
+            }
+            viewModel.studyNotesRevision.value++
+            StudyReminderJob.schedule(context, session)
+            if (note?.remindAt != null && !MarksNotificationManager.hasNotificationPermission(context) &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                close()
+            }
         }
     }
 
     AlertDialog(
-        onDismissRequest = close,
+        onDismissRequest = { if (!saving) close() },
         title = { Text(target.subject) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (failed) Text("Сохранить не удалось. Запись изменилась или хранилище недоступно. Текст остался в редакторе.",
+                    color = MaterialTheme.colorScheme.error)
                 if (session.temporaryStorage) {
                     Text("Защищённое хранилище недоступно. Заметка останется только до завершения приложения.",
                         color = MaterialTheme.colorScheme.error)
@@ -158,7 +174,7 @@ internal fun PersonalNoteEditor(
                 PersonalNoteKind.entries.forEach { option ->
                     FilterChip(selected = kind == option, onClick = { kind = option }, label = { Text(option.label) })
                 }
-                OutlinedTextField(text, { text = it.take(500) }, label = { Text("Личная заметка") }, maxLines = 3)
+                OutlinedTextField(text, { text = it.take(500) }, enabled = !saving, label = { Text("Личная заметка") }, maxLines = 3)
                 Text(remindAt?.let { "Напоминание ${formatReminder(it)}" } ?: "Без напоминания")
                 if (nextLesson != null) {
                     MeshTextButton(onClick = { remindAt = nextLesson; followNextLesson = true }) { Text("За 15 минут до урока") }
@@ -182,11 +198,8 @@ internal fun PersonalNoteEditor(
             }
         },
         confirmButton = {
-            MeshTextButton(enabled = (text.isNotBlank() || !target.key.startsWith("manual:")) && (remindAt == null || remindAt == existing?.remindAt || remindAt!! > System.currentTimeMillis()), onClick = {
-                val latest = session.studyNotes.firstOrNull { it.target.key == target.key }
-                update(PersonalStudyNote(target, kind, text.trim(), remindAt,
-                    notified = latest?.remindAt == remindAt && latest?.notified == true,
-                    followNextLesson = followNextLesson))
+            MeshTextButton(enabled = !saving && (text.isNotBlank() || !target.key.startsWith("manual:")) && (remindAt == null || remindAt == existing?.remindAt || remindAt!! > System.currentTimeMillis()), onClick = {
+                update(PersonalStudyNote(target, kind, text.trim(), remindAt, followNextLesson = followNextLesson))
             }) { Text("Сохранить") }
         },
         dismissButton = {

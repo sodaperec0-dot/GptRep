@@ -39,7 +39,7 @@ class SessionIsolationTest {
         assertNull(reopened.diaryCoverage("schedule", "2026-12-18"))
         assertTrue(reopened.studyNotes.isEmpty())
         assertTrue(reopened.homeworkSteps.isEmpty())
-        assertFalse(reopened.updateStudyNotesForScope(old, listOf(note)))
+        assertFalse(reopened.editNote(old, null, note))
         assertNull(reopened.withPersonalProgress(listOf(task)).single().pendingCompletion)
         reopened.setFamilyIdentity(100, 101, 101, "a", 11)
         assertEquals(listOf(note), reopened.studyNotes)

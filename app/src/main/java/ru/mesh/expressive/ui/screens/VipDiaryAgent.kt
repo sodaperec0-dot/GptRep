@@ -201,7 +201,9 @@ internal fun vipExecuteDiaryAction(context: Context, vm: MeshMainViewModel, acti
         "clear_reminder" -> (old ?: return "Напоминание уже удалено.").copy(remindAt=null,followNextLesson=false,notified=false)
         else -> return "Действие не поддерживается."
     }
-    session.studyNotes=latest.filterNot { it.target.key==target.target.key }+updated
+    if (!session.editNote(action.profile, old, updated)) {
+        return "Запись изменилась или недоступна. Открой заметки и проверь текущее состояние."
+    }
     vm.studyNotesRevision.value++
     StudyReminderJob.schedule(context,session)
     return if(action.name=="set_study_note") "Личная заметка сохранена. Время напоминания не изменено."
