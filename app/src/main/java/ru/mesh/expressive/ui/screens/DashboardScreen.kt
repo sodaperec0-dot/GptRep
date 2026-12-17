@@ -18,24 +18,12 @@ import ru.mesh.expressive.data.model.HomeworkSync
 import ru.mesh.expressive.ui.components.label
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onGloballyPositioned
-import ru.mesh.expressive.ui.components.onScreenPosition
-import androidx.compose.ui.platform.LocalView
-import ru.mesh.expressive.ui.components.meshCardShape
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.LocalFloatingDockClearance
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import ru.mesh.expressive.ui.components.RadialActionsDialog
-import ru.mesh.expressive.ui.components.RadialAction
-import ru.mesh.expressive.ui.components.reMeshPress
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -43,8 +31,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
@@ -57,10 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.data.model.*
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
-import ru.mesh.expressive.ui.components.expressiveBounceClick
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.DashboardDay
 import ru.mesh.expressive.ui.viewmodel.MainTab
@@ -118,7 +102,14 @@ fun DashboardScreen(
     val adaptive by viewModel.adaptiveHome.collectAsState()
     val layoutSpec by viewModel.dashboardLayoutSpec.collectAsState()
     val profile by viewModel.studentProfile.collectAsState()
-    val week by viewModel.weekSchedule.collectAsState()
+    val rawWeek by viewModel.weekSchedule.collectAsState()
+    val attendance by viewModel.attendance.collectAsState()
+    val week = remember(rawWeek, attendance.days) {
+        val byDay = attendance.days.associateBy { it.rawDate }
+        rawWeek.mapValues { (day, lessons) ->
+            ru.mesh.expressive.util.applyScheduleAttendance(lessons, byDay[day])
+        }
+    }
     val today = currentDiaryDate()
     var manualDay by rememberSaveable(profile.id) { mutableStateOf<String?>(null) }
     val dashboardDay = restoredHomeDay(today, manualDay)
@@ -712,336 +703,6 @@ fun SegmentedPill(
             color = textColor
         )
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun LessonCard(
-    lesson: LessonScheduleItem,
-    isCompact: Boolean = false,
-    emphasized: Boolean = false,
-    elapsed: Float? = null,
-    onClick: ((Offset?) -> Unit)? = null
-) {
-    val view = LocalView.current
-    var origin by remember(lesson.id) { mutableStateOf<Offset?>(null) }
-    val clipboard = LocalClipboardManager.current
-    var radialOpen by remember(lesson.id) { mutableStateOf(false) }
-    val interaction = remember { MutableInteractionSource() }
-    if (radialOpen && onClick != null) {
-        val actions = buildList {
-            add(RadialAction("Об уроке", ReMeshIcons.Info) { onClick(origin) })
-            add(RadialAction("Копировать урок", ReMeshIcons.ContentCopy) { clipboard.setText(AnnotatedString(listOf(lesson.subject, "${lesson.startTime}–${lesson.endTime}", lesson.room).filter{it.isNotBlank()}.joinToString(" · "))) })
-            if (lesson.teacherName.isNotBlank()) add(RadialAction("Копировать ФИО", ReMeshIcons.Person) { clipboard.setText(AnnotatedString(lesson.teacherName)) })
-            if (!lesson.homework.isNullOrBlank()) add(RadialAction("Копировать ДЗ", ReMeshIcons.Assignment) { clipboard.setText(AnnotatedString(lesson.homework.orEmpty())) })
-        }
-        RadialActionsDialog(actions, { radialOpen = false })
-    }
-    val lessonClick = if(onClick != null) Modifier.reMeshPress(interaction,.985f).combinedClickable(interactionSource=interaction,indication=null,
-        onClick={ onClick(origin) }, onLongClick={ radialOpen=true }) else Modifier
-    val trackTitle = Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }
-    val isOngoing = elapsed != null
-    if (isCompact) {
-        val compactShape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else RoundedCornerShape(14.dp)
-        val compactColor = if (isOngoing)
-            MaterialTheme.colorScheme.primaryContainer
-        else
-            MaterialTheme.colorScheme.surfaceContainerLow
-        MeshCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(compactShape)
-                .then(lessonClick),
-            shape = compactShape,
-            containerColor = compactColor
-        ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                if (isOngoing) {
-                    Box(modifier = Modifier.matchParentSize()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(fraction = elapsed)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                        )
-                    }
-                    Box(
-                        modifier = Modifier.matchParentSize(),
-                        contentAlignment = Alignment.BottomStart
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(fraction = elapsed)
-                                    .background(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                                        shape = RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)
-                                    )
-                            )
-                        }
-                    }
-                }
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isOngoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "${lesson.lessonNumber}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOngoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${lesson.startTime}–${lesson.endTime}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (lesson.room.isNotBlank() && lesson.room != "—") {
-                            Text(
-                                text = " • ${lesson.room}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = lesson.subject,
-                            modifier = trackTitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    val hasMark = lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
-                    if (hasMark) {
-                        val isPt = lesson.isPoint || lesson.rawMark?.endsWith(".") == true || lesson.rawMark == "."
-                        val markText = when {
-                            !lesson.rawMark.isNullOrBlank() -> lesson.rawMark!!
-                            isPt -> if (lesson.mark != null) "${lesson.mark}." else "•"
-                            lesson.mark != null -> "${lesson.mark}"
-                            else -> "•"
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isPt) ScoreOrangeContainer else MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Text(
-                                text = markText,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isPt) ScoreOrange else MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                }
-
-                LessonStatusBadges(lesson, Modifier.padding(top = 6.dp))
-                if (!lesson.homework.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "ДЗ: ${lesson.homework}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-    } else {
-        // Standard view: cabinet moved to time row, teacher removed completely
-        MeshCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(meshCardShape())
-                .then(lessonClick),
-            containerColor = if (isOngoing)
-                MaterialTheme.colorScheme.primaryContainer
-            else
-                MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                if (isOngoing) {
-                    Box(modifier = Modifier.matchParentSize()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(fraction = elapsed)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                        )
-                    }
-                    Box(
-                        modifier = Modifier.matchParentSize(),
-                        contentAlignment = Alignment.BottomStart
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.5.dp)
-                                .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(fraction = elapsed)
-                                    .background(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                                        shape = RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)
-                                    )
-                            )
-                        }
-                    }
-                }
-                Column(modifier = Modifier.padding(if (emphasized) 21.dp else 16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isOngoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "${lesson.lessonNumber}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOngoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        val timeAndRoom = buildString {
-                            append("${lesson.startTime} – ${lesson.endTime}")
-                            if (lesson.room.isNotBlank() && lesson.room != "—") {
-                                append(" • ${lesson.room}")
-                            }
-                        }
-                        Text(
-                            text = timeAndRoom,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    val hasDetailedMark = lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
-                    if (hasDetailedMark) {
-                        val isPt = lesson.isPoint || lesson.rawMark?.endsWith(".") == true || lesson.rawMark == "."
-                        val markText = when {
-                            !lesson.rawMark.isNullOrBlank() -> lesson.rawMark!!
-                            isPt -> if (lesson.mark != null) "${lesson.mark}." else "•"
-                            lesson.mark != null -> "${lesson.mark}"
-                            else -> "•"
-                        }
-                        val prefix = if (isPt) "Точка: " else "Оценка: "
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isPt) ScoreOrangeContainer else MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "$prefix$markText${if (lesson.markWeight > 1.0) " (вес ${lesson.markWeight.toInt()})" else ""}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isPt) ScoreOrange else MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = lesson.subject,
-                            modifier = trackTitle,
-                        style = if (emphasized) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (isOngoing) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = PillShape,
-                            color = MaterialTheme.colorScheme.primary
-                        ) {
-                            Text(
-                                text = "ИДЕТ СЕЙЧАС",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                    }
-                }
-
-                LessonStatusBadges(lesson, Modifier.padding(top = 8.dp))
-                if (!lesson.homework.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "ДЗ: ",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = lesson.homework,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 }
 
 @Preview(showBackground = true, device = "id:pixel_8")

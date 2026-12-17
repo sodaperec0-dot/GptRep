@@ -105,7 +105,7 @@ internal fun <T> StudySwitch(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (withIcons && icon != null) Icon(icon(option), null, Modifier.size(18.dp), tint = ink)
+                    if (withIcons) Icon(icon(option), null, Modifier.size(18.dp), tint = ink)
                     Text(names[index], style = style, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
                         fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium,
                         textAlign = TextAlign.Center, color = ink)

@@ -64,7 +64,7 @@ import ru.mesh.expressive.ui.components.ExpressiveIconButton
 import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
 import ru.mesh.expressive.ui.screens.DailyAttendanceTimelineCard
 import ru.mesh.expressive.ui.screens.DashboardContent
-import ru.mesh.expressive.ui.screens.DetailedLessonCard
+import ru.mesh.expressive.ui.screens.LessonCard
 import ru.mesh.expressive.ui.screens.EmiasCertificateCard
 import ru.mesh.expressive.ui.screens.FixableMarksGroupCard
 import ru.mesh.expressive.ui.screens.MarkCalculatorContent
@@ -473,7 +473,7 @@ fun PromoSchedulePinkPreview() {
                     )
                 }
                 items(lessons, key = { it.id }) { lesson ->
-                    DetailedLessonCard(lesson = lesson, isCompact = false)
+                    LessonCard(lesson = lesson, isCompact = false)
                 }
             }
             Box(modifier = Modifier.align(Alignment.BottomCenter)) {
