@@ -178,4 +178,26 @@ class SessionIsolationTest {
         session.logout()
         assertEquals(SessionManager.WidgetSchedule(), session.widgetSchedule())
     }
+
+    @Test fun suspendedDiarySurvivesRestartButPreservesNotesAndPendingEdits() {
+        fillDiary()
+        session.pauseDiary()
+        val paused = SessionManager(prefs)
+        assertTrue(paused.diaryUnavailable)
+        assertTrue(paused.isLoggedIn)
+        assertNull(paused.navigationOwner)
+        assertNull(paused.vipHistoryScope)
+        assertNull(paused.cachedProfile)
+        assertTrue(paused.studyNotes.isEmpty())
+        assertTrue(paused.widgetSchedule().days.isEmpty())
+        paused.saveHomework(listOf(task))
+        assertNull(paused.cachedHomeworkList)
+        paused.resumeDiary()
+        assertFalse(paused.diaryUnavailable)
+        assertEquals(listOf(note), paused.studyNotes)
+        assertEquals(true, paused.withPersonalProgress(listOf(task)).single().pendingCompletion)
+        paused.pauseDiary()
+        paused.logout()
+        assertFalse(paused.diaryUnavailable)
+    }
 }

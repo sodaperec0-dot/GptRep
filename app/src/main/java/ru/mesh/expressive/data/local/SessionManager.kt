@@ -254,6 +254,18 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         get() = prefs.getLong("class_unit_id", 0L)
         set(value) = prefs.edit().putLong("class_unit_id", value).apply()
 
+    internal val diaryUnavailable: Boolean
+        get() = prefs.getBoolean("diary_selection_required", false)
+
+    /** Hide a revoked diary across process death without deleting personal notes or pending work. */
+    internal fun pauseDiary() = synchronized(familyIdentityLock) {
+        prefs.edit().removeDiaryCache().putBoolean("diary_selection_required", true).apply()
+    }
+
+    internal fun resumeDiary() = synchronized(familyIdentityLock) {
+        if (diaryUnavailable) prefs.edit().removeDiaryCache().remove("diary_selection_required").apply()
+    }
+
     internal fun setFamilyIdentity(parent: Long, student: Long, person: Long, classUid: String, classUnit: Long) {
         synchronized(familyIdentityLock) {
             val editor = prefs.edit()
@@ -282,6 +294,7 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
     fun clearSessionIdentity(clearProfileId: Boolean = true) {
         prefs.edit().apply {
             if (clearProfileId) remove("profile_id")
+            remove("diary_selection_required")
             remove("person_id")
             remove("student_id")
             remove("class_uid")
@@ -568,7 +581,7 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         received: Set<String>,
         today: java.time.LocalDate
     ) = synchronized(familyIdentityLock) {
-        if (!isLoggedIn) return@synchronized
+        if (!isLoggedIn || diaryUnavailable) return@synchronized
         val now = System.currentTimeMillis()
         val coverage = getJson<Map<String, Long>>("diary_coverage_schedule").orEmpty()
             .filterKeys { it in schedule } + received.associateWith { now }
@@ -592,6 +605,7 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
 
     private val studyNotesKey: String?
         get() {
+            if (diaryUnavailable) return null
             if (!isLoggedIn) return "study_notes_demo"
             val student = studentId.takeIf { it > 0 }?.toString()
                 ?: profileId.takeIf(String::isNotBlank) ?: return null
@@ -600,7 +614,7 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
 
     internal val navigationOwner: String?
         get() = synchronized(familyIdentityLock) {
-            if (!isLoggedIn) return@synchronized null
+            if (!isLoggedIn || diaryUnavailable) return@synchronized null
             val epgu = getActiveRegion().isGosuslugiProvider
             val student = if (epgu) epguStudentId?.takeIf(String::isNotBlank)
                 else studentId.takeIf { it > 0 }?.toString()
@@ -704,7 +718,7 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
     internal fun saveHomework(
         tasks: List<HomeworkItem>, coverage: HomeworkCoverage? = null
     ) = synchronized(familyIdentityLock) {
-        if (!isLoggedIn) return@synchronized
+        if (!isLoggedIn || diaryUnavailable) return@synchronized
         val editor = prefs.edit().putString("cached_homework_list", gson.toJson(tasks))
         val key = homeworkProgressKey
         if (key != null) {
@@ -869,6 +883,7 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
 
     fun logout() = synchronized(familyIdentityLock) {
         prefs.edit().removeDiaryCache()
+            .remove("diary_selection_required")
             .remove("auth_token")
             .remove("profile_id")
             .remove("person_id")

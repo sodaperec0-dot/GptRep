@@ -127,7 +127,7 @@ object MarksNotificationManager {
      * (точно как в оригинальном клиенте МЭШ, без скачивания всего дневника)
      */
     fun pollNotificationsSearch(context: Context, sessionManager: SessionManager) {
-        if (!sessionManager.marksNotifyEnabled) return
+        if (!sessionManager.marksNotifyEnabled || sessionManager.diaryUnavailable) return
         val token = sessionManager.authToken?.takeIf { it.isNotBlank() } ?: return
         val studentId = sessionManager.studentId.takeIf { it > 0L } ?: return
         val profileId = sessionManager.profileId

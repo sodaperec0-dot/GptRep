@@ -1,10 +1,10 @@
 package ru.mesh.expressive.shared
 
-/** Explicit selection never falls back to another child. Only server-authorized IDs enter this function. */
+/** Only a first login can choose a default. A missing current ID needs explicit reselection. */
 internal fun chooseFamilyChild(ids: List<Long>, current: Long, requested: Long?): Long? {
     val valid = ids.filter { it > 0 }.distinct()
     if (requested != null) return requested.takeIf { it in valid }
-    return current.takeIf { it in valid } ?: valid.firstOrNull()
+    return if (current > 0L) current.takeIf { it in valid } else valid.firstOrNull()
 }
 
 internal fun nextFamilyChild(ids: List<Long>, current: Long, direction: Int): Long? {

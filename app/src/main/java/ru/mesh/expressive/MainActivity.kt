@@ -277,6 +277,33 @@ fun MeshMainApp(
         }
         return
     }
+    val diaryUnavailable by viewModel.diaryUnavailable.collectAsState()
+    if (diaryUnavailable) {
+        val refreshing by viewModel.isRefreshing.collectAsState()
+        LaunchedEffect(Unit) {
+            ru.mesh.expressive.service.NextLessonWidget.refresh(familyContext.applicationContext)
+            ru.mesh.expressive.service.StudyReminderJob.schedule(familyContext.applicationContext, viewModel.sessionManager)
+        }
+        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+            Text("Дневник недоступен", style = MaterialTheme.typography.headlineMedium)
+            Text("Выбранного профиля нет в полученном списке. Личные заметки и отметки сохранены на устройстве.")
+            if (linkedChildren.isNotEmpty()) {
+                Text("Открыть другой дневник", style = MaterialTheme.typography.titleMedium)
+                linkedChildren.forEach { child ->
+                    OutlinedButton(onClick = { viewModel.switchFamilyChild(child.id) }, enabled = !refreshing,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(listOf(child.name, child.className).filter(String::isNotBlank).joinToString(" · "))
+                    }
+                }
+            }
+            Button(onClick = { viewModel.refreshData() }, enabled = !refreshing, modifier = Modifier.fillMaxWidth()) {
+                Text(if (refreshing) "Проверяем доступ…" else "Проверить доступ ещё раз")
+            }
+            TextButton(onClick = { viewModel.logout() }, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта") }
+        }
+        return
+    }
     if (familyPicker) AlertDialog(onDismissRequest = { familyPicker = false }, title = { Text("Дети в МЭШ") }, text = {
         Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
             Text("Только дети, связанные с родительским аккаунтом МЭШ. Новую связь можно добавить в МЭШ.")

@@ -17,7 +17,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
-import ru.mesh.expressive.shared.chooseFamilyChild
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -556,6 +555,25 @@ private class FamilyOperationContext(val gate: FamilyReadGate) : AbstractCorouti
 class MeshRepository(val sessionManager: SessionManager) {
     private val familyGate = FamilyReadGate()
     private val diaryOperations = DiaryOperations()
+    private val _diaryUnavailable = MutableStateFlow(sessionManager.diaryUnavailable)
+    internal val diaryUnavailable = _diaryUnavailable.asStateFlow()
+
+    private fun requireDiarySelection() {
+        sessionManager.pauseDiary()
+        _verifiedOwnDiary.value = false
+        _diaryUnavailable.value = true
+        pendingForceRefresh.set(false)
+    }
+
+    private fun allowSelectedDiary() {
+        sessionManager.resumeDiary()
+        _diaryUnavailable.value = false
+    }
+
+    internal suspend fun clearUnavailableDiary() = diaryOperations.replace {
+        if (_diaryUnavailable.value) clearFamilyCaches()
+    }
+
     private val _linkedChildren = MutableStateFlow<List<LinkedChild>>(emptyList())
     internal val linkedChildren = _linkedChildren.asStateFlow()
     @Volatile private var verifiedParentId = 0L
@@ -773,6 +791,7 @@ class MeshRepository(val sessionManager: SessionManager) {
     }
 
     fun loadCachedData() {
+        if (sessionManager.diaryUnavailable) return
         sessionManager.cachedProfile?.let { _studentProfile.value = it }
         if (weekSchedule.value.isEmpty()) {
             val legacy = (sessionManager.cachedScheduleToday.orEmpty() + sessionManager.cachedScheduleTomorrow.orEmpty())
@@ -849,11 +868,12 @@ class MeshRepository(val sessionManager: SessionManager) {
         pendingForceRefresh.set(false)
         _epguRegions.value = emptyList()
         clearFamilyCaches()
+        _diaryUnavailable.value = false
         if (token == null) {
             sessionManager.logout()
             loadDemoData()
         } else {
-            if (sessionManager.authToken != token) sessionManager.clearSessionIdentity(clearProfileId = true)
+            if (sessionManager.authToken != token || sessionManager.diaryUnavailable) sessionManager.clearSessionIdentity(clearProfileId = true)
             sessionManager.authToken = token
         }
     }
@@ -1199,15 +1219,15 @@ class MeshRepository(val sessionManager: SessionManager) {
             mobileProfileResp
             }
 
-            if (profileResp.isSuccessful && profileResp.body() != null) {
+            if (profileResp.isSuccessful && profileResp.code() != 202 && profileResp.body() != null) {
                 val body = profileResp.body()!!
                 val prof = body.profile
-                val parent = prof?.id?.takeIf { id -> id > 0 && (sessionManager.collegeRoleId == "2" || body.children.mapNotNull { it.id }.distinct().size > 1) && body.children.any { child -> child.id != null && child.id != id } }
-                val allowed = body.children.filter { (it.id ?: 0L) > 0L && (parent == null || it.id != parent) }.distinctBy { it.id }
-                if (requestedChildId != null && (parent != expectedParentId || allowed.none { it.id == requestedChildId })) return@withContext
-                val selected = chooseFamilyChild(allowed.mapNotNull { it.id }, sessionManager.studentId, requestedChildId)
-                val child = allowed.firstOrNull { it.id == selected }
-                if (requestedChildId != null && child == null) return@withContext
+                val choice = body.familyChoice(sessionManager.studentId, requestedChildId,
+                    sessionManager.collegeRoleId == "2" || (verifiedParentId > 0 && verifiedParentId == prof?.id))
+                val parent = choice.parent
+                val allowed = body.children.filter { it.id in choice.authorized }.distinctBy { it.id }
+                val child = allowed.firstOrNull { it.id == choice.selected }
+                if (requestedChildId != null && (parent != expectedParentId || child == null)) return@withContext
                 _verifiedOwnDiary.value = parent == null && prof?.id != null && (child == null || child.id == prof.id) && sessionManager.collegeRoleId != "2"
                 if (parent != null) {
                     verifiedParentId = parent
@@ -1217,6 +1237,15 @@ class MeshRepository(val sessionManager: SessionManager) {
                 } else {
                     verifiedParentId = 0L
                     _linkedChildren.value = emptyList()
+                }
+                if (choice.needsSelection) {
+                    requireDiarySelection()
+                    return@withContext
+                }
+                if (_diaryUnavailable.value) {
+                    val own = prof?.id?.takeIf { it > 0L && it == sessionManager.studentId && parent == null }
+                    if (child == null && own == null) return@withContext
+                    allowSelectedDiary()
                 }
                 val changedChild = child?.id?.let { sessionManager.studentId > 0L && sessionManager.studentId != it } == true
                 if (changedChild) clearFamilyCaches(clearDisk = parent == null)
@@ -1284,7 +1313,7 @@ class MeshRepository(val sessionManager: SessionManager) {
             }
         } catch (_: Exception) {}
 
-        if (requestedChildId != null && !requestedVerified) return@withContext
+        if (_diaryUnavailable.value || (requestedChildId != null && !requestedVerified)) return@withContext
         val activeGuid = _studentProfile.value.contingentGuid
         val activeClassUid = _studentProfile.value.classUid
 
@@ -4147,15 +4176,14 @@ class MeshRepository(val sessionManager: SessionManager) {
             }
 
             sessionManager.epguRole = detectedRole
-            val students = studentsResp.body().orEmpty()
+            val students = studentsResp.body()?.takeUnless { studentsResp.code() == 202 } ?: return@withContext
             val savedStudentId = sessionManager.epguStudentId
-            val activeStudent = students.firstOrNull { it.studentId == savedStudentId }
-                ?: students.firstOrNull()
-                ?: run {
-                    _epguSyncError.value = "Учётная запись обучающегося не найдена в ЕПГУ"
-                    return@withContext
-                }
-
+            val activeStudent = students.activeStudent(savedStudentId) ?: run {
+                if (!savedStudentId.isNullOrBlank()) requireDiarySelection()
+                _epguSyncError.value = "Учётная запись обучающегося не найдена в ЕПГУ"
+                return@withContext
+            }
+            allowSelectedDiary()
             val studentId = activeStudent.studentId
             sessionManager.epguStudentId = studentId
             sessionManager.studentId = studentId.toLongOrNull() ?: 0L
@@ -4555,7 +4583,7 @@ class MeshRepository(val sessionManager: SessionManager) {
 
     suspend fun loadScheduleForDateRange(beginDate: String, endDate: String): Boolean = withContext(Dispatchers.IO) {
         val requested = scheduleDates(beginDate, endDate)
-        if (requested.isEmpty() || !sessionManager.isLoggedIn) return@withContext false
+        if (requested.isEmpty() || !sessionManager.isLoggedIn || _diaryUnavailable.value) return@withContext false
         val scheduleRead = scheduleLedger.startRead()
         if (ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isGosuslugiProvider) {
             return@withContext loadGosuslugiScheduleForDateRange(beginDate, endDate, scheduleRead, requested)
@@ -4657,20 +4685,8 @@ class MeshRepository(val sessionManager: SessionManager) {
         beginDate: String, endDate: String, scheduleRead: Long, requested: Set<String>
     ): Boolean = withContext(Dispatchers.IO) {
         try {
-            val studentId = sessionManager.epguStudentId?.takeIf { it.isNotBlank() }
-                ?: _studentProfile.value.id.takeIf { it.isNotBlank() }
-                ?: run {
-                    val primaryRole = sessionManager.epguRole?.takeIf { it == "STUDENT" || it == "PARENT" } ?: "STUDENT"
-                    val sResp = executeGosuslugiWithRefresh { gosuslugiApi.getStudents(primaryRole) }
-                    val resolvedList = if (sResp.isSuccessful && !sResp.body().isNullOrEmpty()) {
-                        sResp.body()
-                    } else {
-                        val fallbackRole = if (primaryRole == "STUDENT") "PARENT" else "STUDENT"
-                        executeGosuslugiWithRefresh { gosuslugiApi.getStudents(fallbackRole) }.body()
-                    }
-                    resolvedList?.firstOrNull()?.studentId?.also { sessionManager.epguStudentId = it }
-                }
-                ?: return@withContext false
+            // A background range read never chooses or changes the account's student.
+            val studentId = sessionManager.epguStudentId?.takeIf { it.isNotBlank() } ?: return@withContext false
 
             val startLocal = runCatching { java.time.LocalDate.parse(beginDate.take(10)) }.getOrNull()
                 ?: return@withContext false

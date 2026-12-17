@@ -93,6 +93,7 @@ class MeshMainViewModel(
     internal val diaryToolPage = MutableStateFlow(0)
     internal val studyNotesRevision = MutableStateFlow(0)
     internal val linkedChildren = repository.linkedChildren
+    internal val diaryUnavailable = repository.diaryUnavailable
     internal val verifiedOwnDiary = repository.verifiedOwnDiary
     internal val switchingChild = MutableStateFlow(false)
     internal val familySwitchError = MutableStateFlow("")
@@ -1191,6 +1192,7 @@ class MeshMainViewModel(
     fun refreshData(force: Boolean = true) {
         if (switchingChild.value || changingAccount.value) return
         diaryScope.launch {
+            val wasUnavailable = diaryUnavailable.value
             refreshCount++
             _isRefreshing.value = true
             try {
@@ -1202,6 +1204,24 @@ class MeshMainViewModel(
             } finally {
                 refreshCount--
                 _isRefreshing.value = refreshCount > 0
+                if (!wasUnavailable && diaryUnavailable.value && !changingAccount.value && !switchingChild.value) {
+                    discardUnavailableDiary()
+                }
+            }
+        }
+    }
+
+    private fun discardUnavailableDiary() {
+        switchingChild.value = true
+        // Run outside the scope being cancelled, so old UI callbacks cannot refill a cleared diary.
+        viewModelScope.launch {
+            try {
+                closeDiaryDetails()
+                drainDiaryScope()
+                repository.clearUnavailableDiary()
+                resetDiaryViews(MainTab.DASHBOARD)
+            } finally {
+                switchingChild.value = false
             }
         }
     }
