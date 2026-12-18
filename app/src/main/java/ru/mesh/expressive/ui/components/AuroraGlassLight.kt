@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -61,10 +63,29 @@ internal class GlassEdge(
         start = Offset(0f, size.height * .04f), end = Offset(size.width * .96f, size.height)
     )
 
-    fun draw(scope: DrawScope, outline: Outline) = with(scope) {
+    private val caustic = if (reflection == null) null else Brush.radialGradient(
+        0f to Color.White, .30f to pearl.copy(alpha = .6f), .68f to sky.copy(alpha = .23f),
+        1f to sky.copy(alpha = 0f), center = Offset.Zero, radius = 1f
+    )
+
+    fun draw(scope: DrawScope, outline: Outline, phase: Float?) = with(scope) {
         if (reflection != null) drawOutline(outline, reflection, style = soft)
         if (curve != null) drawOutline(outline, curve, style = slope)
         drawOutline(outline, edge, style = lip)
+        if (caustic != null && phase != null) {
+            val position = size.width * (.11f + phase * .78f)
+            val spread = minOf(size.width * .30f, 104.dp.toPx())
+            fun ray(x: Float, y: Float, width: Float, height: Float, opacity: Float) {
+                translate(x, y) {
+                    scale(width, height, pivot = Offset.Zero) {
+                        drawCircle(caustic, radius = 1f, center = Offset.Zero, alpha = light * opacity)
+                    }
+                }
+            }
+            ray(position, 0f, spread, 6.dp.toPx(), .62f)
+            ray(position, 0f, spread * .69f, 1.8.dp.toPx(), .90f)
+            ray(size.width - position, size.height, spread * .8f, 4.dp.toPx(), .68f)
+        }
     }
 }
 
@@ -78,8 +99,8 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
     val showEdge = options[UiOption.OUTLINE] == 0
     val tuning = options.motionTuning
     val accent = MaterialTheme.colorScheme.primary
-    var point by remember { mutableStateOf(Offset.Unspecified) }
-    val phase = remember { Animatable(0f) }
+    var point by remember(tuning) { mutableStateOf(Offset.Unspecified) }
+    val phase = remember(tuning) { Animatable(0f) }
     return pointerInput(tuning) {
         coroutineScope {
             var pulse: Job? = null

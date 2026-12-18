@@ -129,6 +129,7 @@ internal fun Modifier.auroraGlass(
     val contentSource = LocalAuroraContentBackdrop.current.takeIf { quality != 1 }
     val dark = MaterialTheme.colorScheme.background.luminance() < .4f
     val accent = MaterialTheme.colorScheme.primary
+    val light = if (raised) LocalAuroraLight.current else null
     val contrast = if (spec[UiOption.GLASS_AUTO_CONTRAST] == 1) 0f else if (dark) -1f else 1f
     var position by remember { mutableStateOf(Offset.Unspecified) }
     var root by remember { mutableStateOf<LayoutCoordinates?>(null, referentialEqualityPolicy()) }
@@ -167,7 +168,7 @@ internal fun Modifier.auroraGlass(
                 clipPath(mask) { optics.draw(canvas, source.node, source.position - position, extra?.node, extraOffset) }
             }
             drawContent()
-            if (edge != null) clipPath(mask) { edge.draw(this, outline) }
+            if (edge != null) clipPath(mask) { edge.draw(this, outline, light?.value) }
         }
     }
 }

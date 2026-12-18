@@ -45,7 +45,8 @@ internal fun StudyPanel(
     val palette = MaterialTheme.colorScheme
     val shape = meshCardShape()
     val contrast = LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1
-    val strength = if (LocalMeshGlass.current) .21f else .09f
+    val liquid = LocalMeshGlass.current && LocalUiCustomization.current.allowsGlassEffects
+    val strength = if (liquid) .30f else if (LocalMeshGlass.current) .21f else .09f
     val light = if (contrast) Modifier else Modifier.drawWithCache {
         val sky = Brush.radialGradient(
             listOf(palette.primary.copy(alpha = strength), palette.primary.copy(alpha = 0f)),
@@ -55,7 +56,15 @@ internal fun StudyPanel(
             listOf(palette.tertiary.copy(alpha = strength * .68f), palette.tertiary.copy(alpha = 0f)),
             center = Offset(size.width * .04f, size.height), radius = size.width * .61f
         )
-        onDrawBehind { drawRect(sky); drawRect(glint) }
+        val shade = if (liquid) Brush.linearGradient(
+            listOf(palette.background.copy(alpha = .48f), palette.background.copy(alpha = .12f),
+                palette.primary.copy(alpha = .06f)), end = Offset(size.width, size.height * .45f)
+        ) else null
+        onDrawBehind {
+            drawRect(sky)
+            drawRect(glint)
+            if (shade != null) drawRect(shade)
+        }
     }
     MeshCard(modifier.fillMaxWidth(), shape = shape, raisedGlass = true) {
         Column(Modifier.fillMaxWidth().then(light).padding(14.dp),

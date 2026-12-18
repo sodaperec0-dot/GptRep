@@ -54,6 +54,9 @@ import ru.mesh.expressive.ui.components.RadialAction
 import ru.mesh.expressive.ui.components.RadialActionsDialog
 import ru.mesh.expressive.ui.components.RadialDestination
 import ru.mesh.expressive.ui.components.LocalAuroraBackdrop
+import ru.mesh.expressive.ui.components.LocalAuroraLight
+import ru.mesh.expressive.ui.components.rememberAuroraLight
+import ru.mesh.expressive.ui.components.movingGlass
 import ru.mesh.expressive.ui.components.auroraBackdropSource
 import ru.mesh.expressive.ui.components.auroraGlass
 import ru.mesh.expressive.ui.components.glassSelection
@@ -1056,10 +1059,15 @@ fun MeshMainApp(
         val backdropOptions = LocalUiCustomization.current
         val backdropGlass = LocalMeshGlass.current
         val wallpaper = ru.mesh.expressive.ui.screens.AuroraWallpaperStore.read(LocalContext.current, "app")
-        val backdropMotion = !detailOpen && wallpaper.name.isBlank() && wallpaper.preset.isBlank() &&
-            backdropGlass && backdropOptions.allowsGlassEffects && backdropOptions[UiOption.GLASS_MOTION] != 2 &&
-            ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current &&
-            ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled.current && android.animation.ValueAnimator.areAnimatorsEnabled()
+        val wallpaperVisible = !socialOpen && !drawerState.isOpen && !showAuroraMenu &&
+            !aboutOpen && !showRadial && studioSection == null && !hasModalScreen && !detailOpen
+        val hasWallpaper = wallpaper.name.isNotBlank() || wallpaper.preset.isNotBlank()
+        val light = rememberAuroraLight(
+            enabled = wallpaperVisible && currentTab != MainTab.AUTH && backdropGlass && backdropOptions.movingGlass &&
+                (!hasWallpaper || backdropOptions[UiOption.GLASS_MOTION] == 1),
+            duration = backdropOptions.glassSpeed
+        )
+        val backdropMotion = light != null && !hasWallpaper
         val opticalBackdrop = rememberAuroraBackdrop(
             backdropGlass && currentTab != MainTab.AUTH && backdropOptions.allowsGlassEffects &&
                 ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
@@ -1070,13 +1078,11 @@ fun MeshMainApp(
                     val globalBlur = if (backdropMotion || opticalBackdrop != null) 0.dp else backdropOptions.glassBlur.dp
                     Box(
                         Modifier.matchParentSize().blur(globalBlur).meshGlassBackdrop(
-                            backdropMotion, backdropOptions.glassSpeed, backdropOptions.glassStrength
+                            backdropOptions.glassStrength, if (backdropMotion) light else null
                         )
                     )
                 }
                 if (currentTab != MainTab.AUTH) {
-                    val wallpaperVisible = !socialOpen && !drawerState.isOpen && !showAuroraMenu &&
-                        !aboutOpen && !showRadial && studioSection == null && !hasModalScreen && !detailOpen
                     ru.mesh.expressive.ui.screens.AuroraWallpaper(
                         wallpaper,
                         Modifier.matchParentSize(),
@@ -1092,8 +1098,8 @@ fun MeshMainApp(
             }
         CompositionLocalProvider(
             LocalAuroraBackdrop provides opticalBackdrop,
-            LocalHasWallpaper provides (currentTab != MainTab.AUTH &&
-                (wallpaper.name.isNotBlank() || wallpaper.preset.isNotBlank()))
+            LocalAuroraLight provides light,
+            LocalHasWallpaper provides (currentTab != MainTab.AUTH && hasWallpaper)
         ) {
         Scaffold(
             topBar = {

@@ -2,19 +2,20 @@ package ru.mesh.expressive.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import ru.mesh.expressive.ui.components.meshGlassBackdrop
 import ru.mesh.expressive.ui.components.LocalAuroraBackdrop
 import ru.mesh.expressive.ui.components.auroraBackdropSource
-import ru.mesh.expressive.ui.components.auroraGlass
 import ru.mesh.expressive.ui.components.rememberAuroraBackdrop
+import ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed
+import ru.mesh.expressive.ui.theme.allowsGlassEffects
+import ru.mesh.expressive.ui.theme.LocalHasWallpaper
+import ru.mesh.expressive.ui.viewmodel.MainTab
+import ru.mesh.expressive.ExpressiveFloatingDock
 import ru.mesh.expressive.ui.theme.LocalMeshGlass
-import ru.mesh.expressive.ui.theme.LocalMeshGlassOpacity
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
-import ru.mesh.expressive.ui.theme.UiOption
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -34,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.data.model.LessonScheduleItem
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.MeshTextButton
-import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.theme.AppColorRole
 import ru.mesh.expressive.ui.theme.normalizeHex
 import java.util.Locale
@@ -48,10 +48,10 @@ internal fun AppearancePreview() {
     val glass = LocalMeshGlass.current
     val options = LocalUiCustomization.current
     val context = LocalContext.current
-    val backdrop = rememberAuroraBackdrop(glass && options[UiOption.GLASS_QUALITY] != 1)
+    val backdrop = rememberAuroraBackdrop(glass && options.allowsGlassEffects && LocalFluidEffectsAllowed.current)
     Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(colors.background)) {
         Box(Modifier.matchParentSize().auroraBackdropSource(backdrop)) {
-            if (glass) Box(Modifier.matchParentSize().meshGlassBackdrop(false, options.glassSpeed, options.glassStrength))
+            if (glass) Box(Modifier.matchParentSize().meshGlassBackdrop(options.glassStrength))
             val wallpaper = AuroraWallpaperStore.read(context, "app")
             val sampled = if (glass && wallpaper.name.isBlank() && wallpaper.preset.isBlank()) {
                 wallpaper.copy(preset = "waves", dim = if (colors.background.luminance() < .4f) .32f else .09f)
@@ -61,7 +61,7 @@ internal fun AppearancePreview() {
                 Box(Modifier.matchParentSize().background(colors.background.copy(alpha = .46f)))
             }
         }
-        CompositionLocalProvider(LocalAuroraBackdrop provides backdrop) {
+        CompositionLocalProvider(LocalAuroraBackdrop provides backdrop, LocalHasWallpaper provides (glass || LocalHasWallpaper.current)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Предпросмотр · пример данных", style = MaterialTheme.typography.labelMedium, color = colors.onBackground)
             Text("Вторник, 8 декабря", style = MaterialTheme.typography.bodySmall, color = colors.onBackground)
@@ -89,16 +89,11 @@ internal fun AppearancePreview() {
                     Text("Алгебра"); Text("5", fontWeight = FontWeight.Bold)
                 }
             }
-            val dockShape = MaterialTheme.shapes.extraLarge
-            Surface(shape = dockShape, modifier = Modifier.auroraGlass(dockShape),
-                color = colors.background.copy(alpha = if(glass) options.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f),
-                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .4f))) {
-                Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf(ReMeshIcons.Home, ReMeshIcons.Schedule, ReMeshIcons.Grade, ReMeshIcons.MoreHoriz).forEachIndexed { index, icon ->
-                        Icon(icon, null, Modifier.size(22.dp), tint = if(index == 0) colors.primary else colors.onBackground)
-                    }
-                }
-            }
+            // Exercise the real dock locally. Preview taps never navigate away from the studio.
+            var selected by remember { mutableStateOf(MainTab.DASHBOARD) }
+            Text("Попробуйте переключить вкладки", style = MaterialTheme.typography.labelMedium, color = colors.onBackground)
+            ExpressiveFloatingDock(selected, { selected = it },
+                modifier = Modifier.consumeWindowInsets(WindowInsets.navigationBars))
         }
         }
     }

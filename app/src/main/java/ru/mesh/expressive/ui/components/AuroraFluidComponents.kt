@@ -286,7 +286,8 @@ internal fun IslandCapsule(
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = options[UiOption.ISLAND_FINISH] == 1
+    val glass = options[UiOption.ISLAND_FINISH] == 1 && options[UiOption.HIGH_CONTRAST] == 0
+    val shape = if (expanded) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge
     val ink = colors.inverseOnSurface
     val background = if (glass) colors.inverseSurface.copy(alpha = .93f) else colors.inverseSurface
     val outline = when (options[UiOption.ISLAND_FINISH]) {
@@ -302,11 +303,12 @@ internal fun IslandCapsule(
     Box(modifier, contentAlignment = Alignment.Center) {
         Surface(
             onClick = onClick,
-            modifier = width.fillMaxWidth(),
-            shape = if (expanded) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge,
+            modifier = width.fillMaxWidth().reactiveGlass(shape, glass)
+                .auroraGlass(shape, enabled = glass, raised = true, rim = options[UiOption.OUTLINE] != 2),
+            shape = shape,
             color = background,
             contentColor = ink,
-            border = androidx.compose.foundation.BorderStroke(1.dp, outline),
+            border = if (glass) null else androidx.compose.foundation.BorderStroke(1.dp, outline),
             content = content,
         )
     }

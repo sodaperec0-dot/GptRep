@@ -10,6 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -25,12 +30,16 @@ import ru.mesh.expressive.shared.AuroraFluid
 import ru.mesh.expressive.shared.AuroraPrism
 import ru.mesh.expressive.ui.components.*
 import ru.mesh.expressive.ui.icons.ReMeshIcons
+import ru.mesh.expressive.ui.theme.LocalMeshGlass
+import ru.mesh.expressive.ui.theme.allowsGlassEffects
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
 import ru.mesh.expressive.util.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val dayCaption = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru"))
 
@@ -141,7 +150,7 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean) {
     val contrast = LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1
     val tint = if (contrast) colors.onSurface else colors.primary
     val clock = AuroraFluid.clock(timer.remainingSeconds)
-    val progress by animateFloatAsState(
+    val progress = animateFloatAsState(
         AuroraPrism.elapsedFraction(timer.remainingSeconds, timer.durationSeconds),
         reMeshTween(340, reMeshMotionEnabled() && LocalFluidEffectsAllowed.current), label = "schoolBell"
     )
@@ -152,20 +161,71 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean) {
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(clock, style = numbers)
             Text(spoken, style = MaterialTheme.typography.labelLarge)
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = tint)
+            LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth(), color = tint)
         }
         return
     }
     Box(Modifier.size(110.dp).clearAndSetSemantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize().padding(4.dp)) {
-            val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(tint.copy(alpha = .19f), style = stroke)
-            val sweep = Brush.sweepGradient(listOf(tint, if (contrast) tint else colors.tertiary, tint))
-            drawArc(sweep, -90f, progress * 360f, useCenter = false, style = stroke)
+        if (LocalMeshGlass.current && LocalUiCustomization.current.allowsGlassEffects) {
+            GlassBellDial(progress, Modifier.matchParentSize())
+        } else {
+            Canvas(Modifier.matchParentSize().padding(4.dp)) {
+                val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(tint.copy(alpha = .19f), style = stroke)
+                val sweep = Brush.sweepGradient(listOf(tint, if (contrast) tint else colors.tertiary, tint))
+                drawArc(sweep, -90f, progress.value * 360f, useCenter = false, style = stroke)
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(clock, style = numbers, maxLines = 1)
             Text("до ${timer.bellTime}", style = MaterialTheme.typography.labelMedium)
         }
     }
+}
+
+/** The bright point is the actual end of the elapsed arc. No independent clock or looping animation. */
+@Composable
+private fun GlassBellDial(progress: State<Float>, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < .4f
+    val accent = colors.primary
+    val ice = lerp(accent, if (dark) Color(0xFF74F3FF) else Color(0xFF00839D), .78f)
+    val light = LocalAuroraLight.current
+    Spacer(modifier.drawWithCache {
+        val radius = size.minDimension * .5f
+        val track = radius - 7.dp.toPx()
+        val diameter = track * 2f
+        val lip = Stroke(1.dp.toPx())
+        val stroke = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
+        val bloom = Stroke(10.dp.toPx(), cap = StrokeCap.Round)
+        val pearl = lerp(ice, Color.White, .72f)
+        val body = Brush.radialGradient(
+            0f to colors.background.copy(alpha = .54f),
+            .66f to colors.background.copy(alpha = .38f),
+            .88f to accent.copy(alpha = .16f),
+            1f to pearl.copy(alpha = .38f), radius = radius.coerceAtLeast(1f)
+        )
+        val edge = Brush.linearGradient(listOf(Color.White, ice.copy(alpha = .43f),
+            colors.background.copy(alpha = .22f), pearl))
+        val sweep = Brush.sweepGradient(listOf(ice, accent, colors.tertiary, accent, ice))
+        onDrawBehind {
+            if (track <= 0f) return@onDrawBehind
+            drawCircle(body, radius)
+            drawCircle(edge, radius - lip.width / 2, style = lip)
+            drawCircle(colors.onSurface.copy(alpha = .11f), radius = track, style = stroke)
+            val sweepDegrees = 360f * progress.value.coerceIn(0f, 1f)
+            val topLeft = center - Offset(track, track)
+            val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
+            drawArc(sweep, -90f, sweepDegrees, false, topLeft, arcSize, alpha = .20f, style = bloom)
+            drawArc(sweep, -90f, sweepDegrees, false, topLeft, arcSize, style = stroke)
+            val angle = Math.toRadians(sweepDegrees - 90.0)
+            val tip = center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * track
+            drawCircle(ice.copy(alpha = .22f), 7.dp.toPx(), center = tip)
+            drawCircle(if (dark) pearl else accent, 4.dp.toPx(), center = tip)
+            drawCircle(Color.White, 2.2.dp.toPx(), center = tip)
+            val reflection = -148f + (light?.value ?: .25f) * 70f
+            drawArc(Color.White.copy(alpha = .77f), reflection, 29f, false,
+                style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
+        }
+    })
 }

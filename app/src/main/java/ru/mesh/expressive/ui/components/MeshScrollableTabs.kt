@@ -41,8 +41,7 @@ internal fun MeshScrollableTabs(
     ) {
         if (lens && LocalAuroraBackdrop.current == null) {
             Box(Modifier.matchParentSize().blur(options.glassBlur.dp)
-                .meshGlassBackdrop(animate = false, duration = options.glassSpeed,
-                    strength = options.glassStrength, drawBase = false))
+                .meshGlassBackdrop(strength = options.glassStrength, drawBase = false))
         }
         ScrollableTabRow(
             selectedTabIndex = selectedTabIndex, edgePadding = 4.dp, containerColor = Color.Transparent,

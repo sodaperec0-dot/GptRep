@@ -9,6 +9,8 @@ import android.os.PowerManager
 import androidx.compose.animation.core.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,17 +30,23 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
+/** One phase for the gradient and its reflections. Never start an animation for each card. */
+internal val LocalAuroraLight = staticCompositionLocalOf<State<Float>?> { null }
+
 @Composable
-internal fun Modifier.meshGlassBackdrop(animate: Boolean, duration: Int, strength: Float, drawBase: Boolean = true): Modifier {
+internal fun rememberAuroraLight(enabled: Boolean, duration: Int): State<Float>? {
+    if (!enabled || !LocalFluidEffectsAllowed.current || !reMeshMotionEnabled()) return null
+    return rememberInfiniteTransition(label = "glassBackdrop").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(duration, easing = EaseInOutSine), RepeatMode.Reverse),
+        label = "glassLight"
+    )
+}
+
+@Composable
+internal fun Modifier.meshGlassBackdrop(strength: Float, motion: State<Float>? = null, drawBase: Boolean = true): Modifier {
     val colors = MaterialTheme.colorScheme
-    val motion = if (animate && glassAnimationAllowed()) {
-        rememberInfiniteTransition(label = "glassBackdrop").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(duration, easing = EaseInOutSine), RepeatMode.Reverse),
-            label = "glassLight"
-        )
-    } else null
     return drawWithCache {
         val dark = colors.background.luminance() < .4f
         val purple = if (dark) Color(AuroraGlass.purple) else colors.primaryContainer

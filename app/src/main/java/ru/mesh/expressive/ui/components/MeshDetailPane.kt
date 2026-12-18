@@ -108,7 +108,7 @@ internal fun MeshDetailPane(
             ) {
                 Box(Modifier.fillMaxSize()) {
                     if (!contrast) {
-                        if (glass) Box(Modifier.matchParentSize().meshGlassBackdrop(false, options.glassSpeed, options.glassStrength))
+                        if (glass) Box(Modifier.matchParentSize().meshGlassBackdrop(options.glassStrength))
                         // Reuse the user's wallpaper. Use the poster in detail dialogs, not a second video decoder.
                         AuroraWallpaper(wallpaper, Modifier.matchParentSize(), focused = false, additionalBlur = if (glass) options.glassBlur else 0)
                     }
