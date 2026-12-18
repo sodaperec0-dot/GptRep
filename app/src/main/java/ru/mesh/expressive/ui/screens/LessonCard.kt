@@ -127,7 +127,8 @@ internal fun LessonCard(
             }
         }
         if (elapsed != null) {
-            LinearProgressIndicator(progress = { elapsed }, Modifier.fillMaxWidth().height(4.dp),
+            val smoothElapsed by animateReMeshProgress(elapsed, label = "lessonElapsed")
+            LinearProgressIndicator(progress = { smoothElapsed }, Modifier.fillMaxWidth().height(4.dp),
                 color = colors.primary, trackColor = ink.copy(alpha = .12f))
         }
     }

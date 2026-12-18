@@ -1419,7 +1419,11 @@ class MeshMainViewModel(
         _selectedLessonForDetails.value = null
     }
 
-    fun openMarkDetails(lesson: LessonScheduleItem) {
+    internal var markTransitionOrigin: androidx.compose.ui.geometry.Offset? = null
+        private set
+
+    fun openMarkDetails(lesson: LessonScheduleItem, origin: androidx.compose.ui.geometry.Offset? = null) {
+        markTransitionOrigin = origin
         _selectedMarkLesson.value = lesson
         _selectedMarkDetailed.value = null
         markDetailsRequest?.cancel()
@@ -1438,7 +1442,7 @@ class MeshMainViewModel(
 
     private var markDetailsRequest: kotlinx.coroutines.Job? = null
 
-    fun openMarkDetails(mark: ru.mesh.expressive.data.model.MarkItem) {
+    fun openMarkDetails(mark: ru.mesh.expressive.data.model.MarkItem, origin: androidx.compose.ui.geometry.Offset? = null) {
         val pseudoLesson = LessonScheduleItem(
             id = mark.id,
             subject = mark.subject,
@@ -1457,11 +1461,12 @@ class MeshMainViewModel(
             isPointCorrected = mark.isPointCorrected,
             hasCorrection = mark.hasCorrection
         )
-        openMarkDetails(pseudoLesson)
+        openMarkDetails(pseudoLesson, origin)
     }
 
     fun closeMarkDetails() {
         markDetailsRequest?.cancel()
+        markTransitionOrigin = null
         _isMarkDetailedLoading.value = false
         _selectedMarkLesson.value = null
         _selectedMarkDetailed.value = null
@@ -1483,10 +1488,15 @@ class MeshMainViewModel(
     private val _isLoadingHomeworkMaterials = MutableStateFlow(false)
     val isLoadingHomeworkMaterials: StateFlow<Boolean> = _isLoadingHomeworkMaterials.asStateFlow()
 
+    internal var homeworkTransitionOrigin: androidx.compose.ui.geometry.Offset? = null
+        private set
+
     fun openHomeworkDetails(
         homework: ru.mesh.expressive.data.model.HomeworkItem,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        origin: androidx.compose.ui.geometry.Offset? = null
     ) {
+        homeworkTransitionOrigin = origin
         val (preFiles, preTests) = ru.mesh.expressive.data.repository.partitionTestAndFileMaterials(
             homework.teacherFiles,
             homework.testMaterials
@@ -1610,6 +1620,7 @@ class MeshMainViewModel(
 
     fun closeHomeworkDetails() {
         homeworkRequest++
+        homeworkTransitionOrigin = null
         _isLoadingHomeworkMaterials.value = false
         _selectedHomeworkForDetails.value = null
     }

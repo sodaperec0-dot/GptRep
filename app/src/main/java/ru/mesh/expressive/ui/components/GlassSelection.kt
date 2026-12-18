@@ -33,7 +33,11 @@ internal class GlassSelection(
 
 @Composable
 internal fun glassSelection(
-    track: GlassTrack?, selected: Int, count: Int, vertical: Boolean = false
+    track: GlassTrack?,
+    selected: Int,
+    count: Int,
+    vertical: Boolean = false,
+    livePosition: (() -> Float)? = null
 ): GlassSelection? {
     val options = LocalUiCustomization.current
     if (track == null || !options.allowsGlassEffects || selected !in 0 until count) return null
@@ -102,10 +106,29 @@ internal fun glassSelection(
         val shadeSoft = Color.Black.copy(alpha = material.depth * if (dark) .20f else .10f)
         val gap = 1.3.dp.toPx()
         val innerInset = 1.4.dp.toPx()
+        var trail = Float.NaN
         onDrawBehind {
             fun slot(at: Float) = glassSlot(clampSlotPosition(at, count), count) { slots[it].value }
-            val head = slot(if (animated) front.value else target) ?: return@onDrawBehind
-            val tail = if (animated) slot(back.value) ?: head else head
+            val live = if (animated) livePosition?.invoke() else null
+            val hasLive = live != null && live.isFinite() && live in 0f..(count - 1).toFloat()
+            val headPos = if (hasLive) live!! else if (animated) front.value else target
+            val tailPos = if (!animated) {
+                target
+            } else if (hasLive) {
+                val activeDrag = abs(live!! - target) > .003f
+                if (activeDrag) {
+                    trail = if (trail.isNaN()) live else trail + (live - trail) * .32f
+                    if (abs(live - trail) < .002f) live else trail
+                } else {
+                    trail = live
+                    back.value
+                }
+            } else {
+                trail = Float.NaN
+                back.value
+            }
+            val head = slot(headPos) ?: return@onDrawBehind
+            val tail = if (animated) slot(tailPos) ?: head else head
             val frame = stretchLens(head, tail, reach, vertical)
             if (frame.minDimension <= 2f * gap) return@onDrawBehind
             val energy = ((abs(frame.width - head.width) + abs(frame.height - head.height)) / maxOf(1f, reach)).coerceIn(0f, 1f)

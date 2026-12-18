@@ -280,6 +280,7 @@ fun UpdateAvailableDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 24.dp)
                 .widthIn(max = 420.dp)
+                .reMeshDialogEntrance(releaseInfo.tagName, offsetDp = 22f)
                 .reactiveGlass(shape, enabled = liquid)
                 .auroraGlass(
                     shape = shape,
@@ -426,15 +427,16 @@ fun UpdateAvailableDialog(
                                             fontWeight = FontWeight.SemiBold,
                                             color = contentInk
                                         )
-                                        Text(
-                                            text = "${updater.progress}%",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                        ReMeshOdometerText(
+                                            value = "${updater.progress}%",
+                                            style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = colors.primary
                                         )
                                     }
+                                    val animatedProgress by animateReMeshProgress(updater.progress / 100f, label = "updateApkProgress")
                                     LinearProgressIndicator(
-                                        progress = { updater.progress / 100f },
+                                        progress = { animatedProgress },
                                         modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                                         color = colors.primary,
                                         trackColor = contentInk.copy(alpha = 0.14f),

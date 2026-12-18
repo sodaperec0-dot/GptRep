@@ -318,3 +318,82 @@ private fun glassRefraction(
     shader.setFloatUniform("isDark", isDark)
     return RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
 }
+
+
+/**
+ * Water-drop refraction for reactive glass on API 33+. One shader instance is shared by every element:
+ * a RenderEffect snapshots the uniforms when created, and all of this happens on the UI thread.
+ */
+@RequiresApi(33)
+internal object WaterRefraction {
+    private var shader: RuntimeShader? = null
+    private var failed = false
+
+    private const val SOURCE = """
+        uniform shader content;
+        uniform float2 center;
+        uniform float3 radii;
+        uniform float3 amps;
+        uniform float3 widths;
+        uniform float2 dimple;
+
+        // Derivative of a gaussian: the slope of one travelling crest. Positive inside, negative outside.
+        float crest(float dist, float radius, float amp, float width) {
+            if (amp <= 0.0) return 0.0;
+            float x = (dist - radius) / max(width, 1.0);
+            return -2.0 * x * exp(-x * x) * amp;
+        }
+
+        half4 main(float2 p) {
+            float2 d = p - center;
+            float dist = length(d);
+            float2 dir = dist > 0.5 ? d / dist : float2(0.0, 0.0);
+            float shift = crest(dist, radii.x, amps.x, widths.x)
+                + crest(dist, radii.y, amps.y, widths.y)
+                + crest(dist, radii.z, amps.z, widths.z);
+            if (dimple.x > 0.5) {
+                float k = clamp(1.0 - dist / dimple.x, 0.0, 1.0);
+                // A shallow concave lens: pixels near the finger are pulled outward (minified).
+                shift += k * k * (3.0 - 2.0 * k) * dimple.y * (dist / dimple.x);
+            }
+            float2 samplePos = p - dir * shift;
+            half4 col = content.eval(samplePos);
+            float slopeMag = abs(shift);
+            if (slopeMag > 0.22) {
+                float2 spread = dir * (shift * 0.24);
+                col.r = min(content.eval(samplePos + spread).r, col.a);
+                col.b = min(content.eval(samplePos - spread).b, col.a);
+                float lightCatch = max(dot(dir * sign(shift), float2(-0.5407, -0.8412)), 0.0);
+                col.rgb += (col.a - col.rgb) * min(slopeMag * 0.032, 0.14) * (0.35 + 0.65 * lightCatch);
+            }
+            return col;
+        }
+    """
+
+    fun effect(
+        cx: Float, cy: Float,
+        r0: Float, r1: Float, r2: Float,
+        a0: Float, a1: Float, a2: Float,
+        w0: Float, w1: Float, w2: Float,
+        dimpleRadius: Float, dimpleDepth: Float
+    ): androidx.compose.ui.graphics.RenderEffect? {
+        if (failed) return null
+        val runtime = shader ?: try {
+            RuntimeShader(SOURCE).also { shader = it }
+        } catch (_: Throwable) {
+            failed = true
+            return null
+        }
+        return try {
+            runtime.setFloatUniform("center", cx, cy)
+            runtime.setFloatUniform("radii", r0, r1, r2)
+            runtime.setFloatUniform("amps", a0, a1, a2)
+            runtime.setFloatUniform("widths", w0, w1, w2)
+            runtime.setFloatUniform("dimple", dimpleRadius, dimpleDepth)
+            RenderEffect.createRuntimeShaderEffect(runtime, "content").asComposeRenderEffect()
+        } catch (_: Throwable) {
+            failed = true
+            null
+        }
+    }
+}

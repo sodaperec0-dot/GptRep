@@ -247,22 +247,32 @@ internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Mod
     val options = LocalUiCustomization.current
     val ink = MaterialTheme.colorScheme.inverseOnSurface
     val showMarkDetails = options[UiOption.ISLAND_MARK_DETAILS] == 0
+    val animatedTimerFraction by animateReMeshProgress(
+        if (mode == IslandMode.TIMER && timer != null) {
+            AuroraPrism.elapsedFraction(timer.remainingSeconds, timer.durationSeconds)
+        } else 0f,
+        label = "auroraIslandTimer"
+    )
     IslandCapsule(options, expanded, { expanded = !expanded }, modifier) {
         Column(Modifier.padding(horizontal=16.dp,vertical=9.dp)) {
             Row(Modifier.heightIn(min=32.dp),verticalAlignment=Alignment.CenterVertically) {
                 if (mode == IslandMode.TIMER && timer != null) {
                     Box(Modifier.size(30.dp), contentAlignment=Alignment.Center) {
-                        val fraction = AuroraPrism.elapsedFraction(timer.remainingSeconds,timer.durationSeconds)
                         Canvas(Modifier.matchParentSize().padding(2.dp)) {
                             val stroke = Stroke(width=2.dp.toPx(),cap=StrokeCap.Round)
                             drawCircle(ink.copy(alpha=.20f),style=stroke)
-                            drawArc(ink,startAngle=-90f,sweepAngle=360f*fraction,useCenter=false,style=stroke)
+                            drawArc(ink,startAngle=-90f,sweepAngle=360f*animatedTimerFraction,useCenter=false,style=stroke)
                         }
                         Icon(icon,null,Modifier.size(15.dp))
                     }
                 } else Icon(icon,null,Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp)); Text(title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelLarge)
-                if(mode==IslandMode.TIMER && timer!=null) Text(AuroraFluid.clock(timer.remainingSeconds),style=MaterialTheme.typography.titleMedium)
+                if(mode==IslandMode.TIMER && timer!=null) ReMeshOdometerText(
+                    value = AuroraFluid.clock(timer.remainingSeconds),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ink,
+                    descending = true
+                )
                 if(mode==IslandMode.MARK && showMarkDetails) Text(activeMark?.title?.substringAfterLast(" · ").orEmpty(),style=MaterialTheme.typography.titleMedium)
             }
             ReMeshVisibility(expanded, motionAllowed = animation) {
@@ -273,7 +283,7 @@ internal fun AuroraIsland(viewModel: MeshMainViewModel, modifier: Modifier = Mod
                 )
                 if (mode == IslandMode.MARK) TextButton({ activeMark?.let(AuroraIslandEvents::clear); viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.MARKS) }, colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.inverseOnSurface)) { Text("Открыть оценки") }
                 if (mode == IslandMode.TIMER && timer != null) {
-                    LinearProgressIndicator(progress={AuroraPrism.elapsedFraction(timer.remainingSeconds,timer.durationSeconds)},modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                    LinearProgressIndicator(progress={animatedTimerFraction},modifier=Modifier.fillMaxWidth().padding(top=8.dp))
                     Row {
                         TextButton({ expanded=false; viewModel.openLessonDetails(timer.lesson) }, colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.inverseOnSurface)) { Text("Об уроке") }
                         TextButton({ viewModel.setUiCustomization(viewModel.uiCustomization.value.update(UiOption.FOCUS_MODE,1-options[UiOption.FOCUS_MODE])) }, colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.inverseOnSurface)) { Text(if(options[UiOption.FOCUS_MODE]==1) "Обычный режим" else "Фокус") }

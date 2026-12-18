@@ -1,5 +1,6 @@
 package ru.mesh.expressive.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -120,8 +121,12 @@ internal fun ScheduleContent(
         if (choice != appearance.mode) onMode(choice)
         scope.launch { list.scrollToItem(0) }
     }
-    val spacing = (LocalUiCustomization.current.spacing + 2).dp
+    val uiOptions = LocalUiCustomization.current
+    val spacing = (uiOptions.spacing + 2).dp
     val density = LocalDensity.current
+    val fluid = LocalFluidEffectsAllowed.current && uiOptions[UiOption.FOCUS_MODE] == 0
+    val highContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
+    val dayCascade = rememberReMeshCascade(selected to mode)
     val buttonColors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)
     ExpressivePullToRefreshBox(loading, onRefresh = {
         val currentMonday = today.with(DayOfWeek.MONDAY)
@@ -169,8 +174,14 @@ internal fun ScheduleContent(
                     }
                 }
                 if (mode == 2) {
-                    items(page.chunked(columns), key = { "week_${it.first().date}" }) { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                    itemsIndexed(page.chunked(columns), key = { _, it -> "week_${it.first().date}" }) { rowIndex, row ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .animateItemPlacement()
+                                .reMeshCascadeItem(dayCascade, rowIndex, stepMillis = 32, maxItems = 5),
+                            horizontalArrangement = Arrangement.spacedBy(spacing)
+                        ) {
                             row.forEach { entry ->
                                 WeekDayCard(entry, today, selected, loading, { pick(it, openDay = true) },
                                     { onOpen(it, null) }, Modifier.weight(1f))
@@ -185,11 +196,28 @@ internal fun ScheduleContent(
                         shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh) {
                         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Column(Modifier.align(Alignment.CenterVertically)) {
-                                Text(selected.format(weekdayCaption).replaceFirstChar { it.titlecase() },
-                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                if (day.lessons.isNotEmpty()) Text(day.description(loading),
-                                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                            AnimatedContent(
+                                targetState = selected,
+                                transitionSpec = {
+                                    reMeshDepthTransition(
+                                        direction = if (targetState >= initialState) 1 else -1,
+                                        vertical = false,
+                                        tuning = uiOptions.motionTuning,
+                                        enabled = motion,
+                                        fluid = fluid,
+                                        highContrast = highContrast
+                                    )
+                                },
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                                label = "scheduleDayHeader"
+                            ) { headerDate ->
+                                val headerDay = page.firstOrNull { it.date == headerDate } ?: day
+                                Column {
+                                    Text(headerDate.format(weekdayCaption).replaceFirstChar { it.titlecase() },
+                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    if (headerDay.lessons.isNotEmpty()) Text(headerDay.description(loading),
+                                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                }
                             }
                             MeshFilledTonalButton({ onPrepare(selected) }, Modifier.align(Alignment.CenterVertically),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
@@ -201,18 +229,20 @@ internal fun ScheduleContent(
                     }
                 }
                 if (day.lessons.isEmpty()) item(key = "no_lessons_$selected") {
-                    ExpressiveEmptyState(day.description(loading), when {
-                        day.filtered -> "Проверьте фильтр дополнительных занятий"
-                        day.known -> "Можно выбрать другую дату"
-                        loading -> "Проверяем выбранную неделю"
-                        else -> "Потяните вниз для обновления"
-                    }, ReMeshIcons.CalendarToday)
+                    Box(Modifier.reMeshCascadeItem(dayCascade, 0, stepMillis = 30, maxItems = 1)) {
+                        ExpressiveEmptyState(day.description(loading), when {
+                            day.filtered -> "Проверьте фильтр дополнительных занятий"
+                            day.known -> "Можно выбрать другую дату"
+                            loading -> "Проверяем выбранную неделю"
+                            else -> "Потяните вниз для обновления"
+                        }, ReMeshIcons.CalendarToday)
+                    }
                 }
                 itemsIndexed(day.lessons, key = { index, lesson -> "lesson_${selected}_${index}_${lesson.id}" },
                     contentType = { _, _ -> "lesson" }) { index, lesson ->
                     val elapsed = lesson.runningFraction(selected, now)
                     val open: (Offset?) -> Unit = { onOpen(lesson, it) }
-                    Box(Modifier.reMeshEntrance(selected, index.coerceAtMost(3) * 30)) {
+                    Box(Modifier.animateItemPlacement().reMeshCascadeItem(dayCascade, index, stepMillis = 30, maxItems = 7)) {
                         if (mode == 0) {
                             ScheduleTimelineRow(lesson, day.lessons.getOrNull(index - 1), appearance.compact, narrow, elapsed, open)
                         } else LessonCard(lesson, appearance.compact, elapsed = elapsed, onClick = open)

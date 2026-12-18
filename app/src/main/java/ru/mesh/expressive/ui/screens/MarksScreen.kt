@@ -6,12 +6,16 @@ import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 
 import ru.mesh.expressive.ui.components.ReMeshVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
@@ -44,8 +48,15 @@ import ru.mesh.expressive.data.model.SubjectPeriodInfo
 import ru.mesh.expressive.data.model.SubjectSummary
 import ru.mesh.expressive.ui.components.ExpressiveMarkPlaque
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
+import ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed
 import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
 import ru.mesh.expressive.ui.components.expressiveBounceClick
+import ru.mesh.expressive.ui.components.onScreenPosition
+import ru.mesh.expressive.ui.components.reMeshCascadeItem
+import ru.mesh.expressive.ui.components.reMeshDepthTransition
+import ru.mesh.expressive.ui.components.reMeshDialogEntrance
+import ru.mesh.expressive.ui.components.reMeshMotionEnabled
+import ru.mesh.expressive.ui.components.rememberReMeshCascade
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MarksViewMode
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
@@ -53,25 +64,52 @@ import kotlin.math.ceil
 
 @Composable
 fun MarksScreen(viewModel: MeshMainViewModel) {
+    val viewMode by viewModel.marksViewMode.collectAsState()
+    val uiOptions = LocalUiCustomization.current
+    val motion = reMeshMotionEnabled()
+    val fluid = LocalFluidEffectsAllowed.current && uiOptions[UiOption.FOCUS_MODE] == 0
+    val highContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
+    AnimatedContent(
+        targetState = viewMode,
+        transitionSpec = {
+            reMeshDepthTransition(
+                direction = if (targetState == MarksViewMode.BY_DATE) 1 else -1,
+                vertical = false,
+                tuning = uiOptions.motionTuning,
+                enabled = motion,
+                fluid = fluid,
+                highContrast = highContrast
+            )
+        },
+        label = "marksViewMode"
+    ) { mode ->
+        if (mode == MarksViewMode.BY_DATE) {
+            val subjectSummaries by viewModel.subjectSummaries.collectAsState()
+            val isRefreshing by viewModel.isRefreshing.collectAsState()
+            val offline by viewModel.isOffline.collectAsState()
+            val options by viewModel.uiCustomization.collectAsState()
+            WeeklyMarksScreen(
+                summaries = subjectSummaries,
+                refreshing = isRefreshing,
+                offline = offline,
+                compact = options[UiOption.WEEKLY_MARK_STYLE] == 0,
+                onCompactChange = { viewModel.setUiCustomization(options.update(UiOption.WEEKLY_MARK_STYLE, if (it) 0 else 1)) },
+                onRefresh = { viewModel.refreshData() },
+                onModeChanged = viewModel::setMarksViewMode,
+                onMarkClick = { mark, origin -> viewModel.openMarkDetails(mark, origin) }
+            )
+        } else {
+            MarksBySubjectScreen(viewModel)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
     val roundingLimits by viewModel.roundingLimits.collectAsState()
     val subjectSummaries by viewModel.subjectSummaries.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
-    val viewMode by viewModel.marksViewMode.collectAsState()
-    if (viewMode == MarksViewMode.BY_DATE) {
-        val offline by viewModel.isOffline.collectAsState()
-        val options by viewModel.uiCustomization.collectAsState()
-        WeeklyMarksScreen(
-            summaries = subjectSummaries,
-            refreshing = isRefreshing,
-            offline = offline,
-            compact = options[UiOption.WEEKLY_MARK_STYLE] == 0,
-            onCompactChange = { viewModel.setUiCustomization(options.update(UiOption.WEEKLY_MARK_STYLE, if (it) 0 else 1)) },
-            onRefresh = { viewModel.refreshData() },
-            onModeChanged = viewModel::setMarksViewMode,
-            onMarkClick = viewModel::openMarkDetails
-        )
-        return
-    }
     val target by viewModel.gpaTargetScore.collectAsState()
     val showWeightedGpa by viewModel.showWeightedGpa.collectAsState()
 
@@ -261,6 +299,8 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
     }
 
     val gpaLabel = if (showWeightedGpa) "Средневзвешенный балл" else "Средний балл (арифм.)"
+    val periodCascade = rememberReMeshCascade(selectedPeriod.id)
+    val marksView = LocalView.current
 
     ExpressivePullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -307,45 +347,67 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                 }
                 if (fixableMarks.isNotEmpty()) {
                     item(key = "fixable_marks_top") {
-                        FixableMarksGroupCard(fixableMarks, onMarkClick = viewModel::openMarkDetails)
+                        var fixableOrigin by remember { mutableStateOf<Offset?>(null) }
+                        Box(
+                            Modifier
+                                .animateItemPlacement()
+                                .onGloballyPositioned {
+                                    fixableOrigin = it.onScreenPosition(marksView) + Offset(it.size.width * .5f, it.size.height * .5f)
+                                }
+                        ) {
+                            FixableMarksGroupCard(fixableMarks, onMarkClick = { viewModel.openMarkDetails(it, fixableOrigin) })
+                        }
                     }
                 }
 
                 if (displaySubjectSummaries.isEmpty()) {
                     item(key = "marks_empty") {
-                        ru.mesh.expressive.ui.components.ExpressiveEmptyState(
-                            title = "Здесь ничего нет",
-                            subtitle = "В выбранном учебном периоде выставленных оценок нет",
-                            icon = ReMeshIcons.Inbox
-                        )
+                        Box(Modifier.reMeshCascadeItem(periodCascade, 0, stepMillis = 28, maxItems = 1)) {
+                            ru.mesh.expressive.ui.components.ExpressiveEmptyState(
+                                title = "Здесь ничего нет",
+                                subtitle = "В выбранном учебном периоде выставленных оценок нет",
+                                icon = ReMeshIcons.Inbox
+                            )
+                        }
                     }
                 } else {
                     itemsIndexed(
                         items = displaySubjectSummaries,
                         key = { index, it -> "${index}_${it.subjectId}_${it.subject}" },
                         contentType = { _, _ -> "subject" }
-                    ) { _, subject ->
-                        if (viewModel.isLoggedIn && viewModel.sessionManager.getActiveRegion() == ru.mesh.expressive.data.remote.RegionRegistry.MOSCOW &&
-                            selectedPeriod.id != "all" && selectedPeriod.startDate.isNotBlank()) {
-                            subject.periods.singleOrNull { it.startDate == selectedPeriod.startDate &&
-                                it.endDate == selectedPeriod.endDate }?.average?.takeIf { it > 0 }?.let { official ->
-                                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                                    Text("${subject.subject} · МЭШ за период  " + String.format("%.2f", official),
-                                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+                    ) { index, subject ->
+                        var cardOrigin by remember { mutableStateOf<Offset?>(null) }
+                        Column(
+                            modifier = Modifier
+                                .animateItemPlacement()
+                                .reMeshCascadeItem(periodCascade, index, stepMillis = 28, maxItems = 7)
+                                .onGloballyPositioned {
+                                    cardOrigin = it.onScreenPosition(marksView) + Offset(it.size.width * .5f, it.size.height * .5f)
+                                },
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (viewModel.isLoggedIn && viewModel.sessionManager.getActiveRegion() == ru.mesh.expressive.data.remote.RegionRegistry.MOSCOW &&
+                                selectedPeriod.id != "all" && selectedPeriod.startDate.isNotBlank()) {
+                                subject.periods.singleOrNull { it.startDate == selectedPeriod.startDate &&
+                                    it.endDate == selectedPeriod.endDate }?.average?.takeIf { it > 0 }?.let { official ->
+                                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                        Text("${subject.subject} · МЭШ за период  " + String.format("%.2f", official),
+                                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+                                    }
                                 }
                             }
+                            SubjectMarksCard(
+                                roundingLimits = roundingLimits,
+                                subjectSummary = subject,
+                                target = target,
+                                selectedPeriod = selectedPeriod,
+                                showWeightedGpa = showWeightedGpa,
+                                onOpenCalculator = {
+                                    viewModel.openMarkCalculator(subject)
+                                },
+                                onMarkClick = { viewModel.openMarkDetails(it, cardOrigin) }
+                            )
                         }
-                        SubjectMarksCard(
-                            roundingLimits = roundingLimits,
-                            subjectSummary = subject,
-                            target = target,
-                            selectedPeriod = selectedPeriod,
-                            showWeightedGpa = showWeightedGpa,
-                            onOpenCalculator = {
-                                viewModel.openMarkCalculator(subject)
-                            },
-                            onMarkClick = { viewModel.openMarkDetails(it) }
-                        )
                     }
                 }
             }
@@ -355,6 +417,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
     if (showGpaInfoDialog) {
         AlertDialog(
             onDismissRequest = { showGpaInfoDialog = false },
+            modifier = Modifier.reMeshDialogEntrance(),
             icon = {
                 Icon(
                     imageVector = ReMeshIcons.Info,

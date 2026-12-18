@@ -114,4 +114,54 @@ class GlassProfileTest {
             }
         }
     }
+
+    @Test fun waterCrestsCascadeSmoothlyAndStayBounded() {
+        assertEquals(0f, crestAlpha(0, 0f, 1f), 0f)
+        assertEquals(0f, crestAlpha(0, 1f, 1f), 0f)
+        assertEquals(0f, crestAlpha(0, .3f, 0f), 0f)
+        assertEquals(0f, crestAlpha(1, .10f, 1f), 0f)
+        assertEquals(0f, crestAlpha(2, .25f, 1f), 0f)
+        assertEquals(0f, crestAlpha(0, Float.NaN, Float.POSITIVE_INFINITY), 0f)
+
+        assertTrue(crestRadius(0, .4f) > crestRadius(1, .4f))
+        assertTrue(crestRadius(1, .4f) > crestRadius(2, .4f))
+        assertTrue(crestAlpha(0, .20f, 1f) > crestAlpha(1, .35f, 1f))
+        assertTrue(crestAlpha(1, .35f, 1f) > crestAlpha(2, .50f, 1f))
+
+        assertEquals(0f, waterRefractionDp(1), 0f)
+        assertTrue(waterRefractionDp(4) > waterRefractionDp(3))
+        assertTrue(waterRefractionDp(3) > waterRefractionDp(0))
+        assertTrue(waterRefractionDp(0) > waterRefractionDp(2))
+
+        val smallDimple = dimpleRadius(0f, 120f, 3f)
+        val deepDimple = dimpleRadius(1f, 120f, 3f)
+        assertTrue(deepDimple > smallDimple)
+        assertTrue(dimpleRadius(Float.NaN, 120f, 3f).isFinite())
+    }
+
+    @Test fun pagerDepthAndOdometerDirectionBehaveDeterministically() {
+        val settled = pagerDepthTransform(0f, 1f, highContrast = false)
+        assertEquals(1f, settled.scale, 0f)
+        assertEquals(1f, settled.alpha, 0f)
+        assertEquals(0f, settled.parallaxFraction, 0f)
+
+        val mid = pagerDepthTransform(.5f, 1f, highContrast = false)
+        val edge = pagerDepthTransform(1f, 1f, highContrast = false)
+        assertTrue(mid.scale in .94f..1f && edge.scale < mid.scale)
+        assertTrue(mid.alpha in .64f..1f && edge.alpha < mid.alpha)
+        assertTrue(edge.parallaxFraction > mid.parallaxFraction)
+
+        val hc = pagerDepthTransform(1f, 1f, highContrast = true)
+        assertEquals(1f, hc.alpha, 0f)
+
+        val invalid = pagerDepthTransform(Float.NaN, Float.POSITIVE_INFINITY, highContrast = false)
+        assertEquals(1f, invalid.scale, 0f)
+        assertEquals(1f, invalid.alpha, 0f)
+
+        assertEquals(0, odometerDirection('5', '5'))
+        assertEquals(1, odometerDirection('4', '5'))
+        assertEquals(-1, odometerDirection('5', '4'))
+        assertEquals(1, odometerDirection('9', '0', descendingHint = false))
+        assertEquals(-1, odometerDirection('0', '9', descendingHint = true))
+    }
 }

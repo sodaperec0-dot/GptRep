@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,8 +64,10 @@ internal fun HomeAgenda(
     onOpen: (LessonScheduleItem) -> Unit,
     onSchedule: () -> Unit,
     onPrepare: () -> Unit,
-    onAttendance: () -> Unit
+    onAttendance: () -> Unit,
+    onOpenWithOrigin: ((LessonScheduleItem, Offset?) -> Unit)? = null
 ) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val colors = MaterialTheme.colorScheme
     val options = LocalUiCustomization.current
     val glass = LocalMeshGlass.current
@@ -156,9 +159,15 @@ internal fun HomeAgenda(
                     contentColor = colors.onSurface,
                     border = BorderStroke(1.dp, focusPalette.stageBorder)
                 ) {
+                    var stageOrigin by remember { mutableStateOf<Offset?>(null) }
                     BoxWithConstraints(
                         Modifier.fillMaxWidth()
-                            .clickable(role = Role.Button, onClickLabel = "Открыть урок") { onOpen(lesson) }
+                            .onGloballyPositioned {
+                                stageOrigin = it.onScreenPosition(view) + Offset(it.size.width * .5f, it.size.height * .5f)
+                            }
+                            .clickable(role = Role.Button, onClickLabel = "Открыть урок") {
+                                onOpenWithOrigin?.invoke(lesson, stageOrigin) ?: onOpen(lesson)
+                            }
                             .padding(horizontal = 12.dp, vertical = 11.dp)
                     ) {
                         val scale = LocalDensity.current.fontScale
@@ -263,9 +272,9 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean, palette: Home
     val contrast = LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1
     val tint = if (contrast) colors.onSurface else colors.primary
     val clock = AuroraFluid.clock(timer.remainingSeconds)
-    val progress = animateFloatAsState(
+    val progress = animateReMeshProgress(
         AuroraPrism.elapsedFraction(timer.remainingSeconds, timer.durationSeconds),
-        reMeshTween(340, reMeshMotionEnabled() && LocalFluidEffectsAllowed.current), label = "schoolBell"
+        label = "schoolBell"
     )
     val spoken = "${timer.label}. Звонок в ${timer.bellTime}"
     val numbers = MaterialTheme.typography.headlineSmall.copy(
@@ -289,7 +298,12 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean, palette: Home
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(clock, style = numbers, color = colors.onSurface, maxLines = 1)
+                    ReMeshOdometerText(
+                        value = clock,
+                        style = numbers,
+                        color = colors.onSurface,
+                        descending = true
+                    )
                     Surface(
                         shape = CircleShape,
                         color = palette.timeContainer,
@@ -338,15 +352,12 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean, palette: Home
             Modifier.padding(horizontal = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                clock,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFeatureSettings = "tnum",
-                    fontWeight = FontWeight.Bold
-                ),
+            ReMeshOdometerText(
+                value = clock,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 color = colors.onSurface,
-                maxLines = 1,
-                softWrap = false
+                descending = true
             )
             Text(
                 "до ${timer.bellTime}",

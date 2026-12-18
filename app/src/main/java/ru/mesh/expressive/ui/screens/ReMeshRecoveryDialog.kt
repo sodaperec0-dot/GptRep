@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import ru.mesh.expressive.ui.components.reMeshDialogEntrance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -93,6 +94,7 @@ internal fun ReMeshRecoveryDialog(session: SessionManager, restored: () -> Unit,
 
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
+        modifier = Modifier.reMeshDialogEntrance(),
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         title = { Text(if (importing) "Восстановить ReMesh ID" else "Сохранить доступ к ReMesh ID") },
         text = {

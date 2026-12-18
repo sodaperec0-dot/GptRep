@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import ru.mesh.expressive.ui.components.MeshButton as Button
+import ru.mesh.expressive.ui.components.ReMeshOdometerText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,8 +55,8 @@ fun MealsScreen(viewModel: MeshMainViewModel) {
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MoskvionokBlue
                             )
-                            Text(
-                                text = "${String.format("%.2f", meals.clientBalanceRub)} ₽",
+                            ReMeshOdometerText(
+                                value = "${String.format("%.2f", meals.clientBalanceRub)} ₽",
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF01579B)

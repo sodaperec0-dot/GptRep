@@ -31,7 +31,10 @@ import ru.mesh.expressive.ui.components.MeshTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import ru.mesh.expressive.ui.components.ReMeshOdometerText
+import ru.mesh.expressive.ui.components.animateReMeshProgress
 import ru.mesh.expressive.ui.components.auroraGlass
+import ru.mesh.expressive.ui.components.reactiveGlass
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
@@ -230,7 +233,9 @@ internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon:
     }
     Surface(
         onClick = onClick,
-        modifier = modifier.auroraGlass(shape, enabled = glass && opacity < 1f),
+        modifier = modifier
+            .reactiveGlass(shape, enabled = glass && opacity < 1f)
+            .auroraGlass(shape, enabled = glass && opacity < 1f),
         color = colors.surface.copy(alpha = opacity),
         shape = shape,
         border = if (glass) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f))
@@ -244,13 +249,12 @@ internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon:
                     minLines = if (compact) 1 else 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (glass) Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
             }
-            val motion = reMeshMotionEnabled()
-            AnimatedContent(targetState = value, transitionSpec = {
-                if (motion) fadeIn(reMeshTween(180)) togetherWith fadeOut(reMeshTween(110))
-                else EnterTransition.None togetherWith ExitTransition.None
-            }, label = "quickStatValue") { current ->
-                Text(current, style = (if (LocalMeshGlass.current) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge).copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            ReMeshOdometerText(
+                value = value,
+                style = if (LocalMeshGlass.current) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface
+            )
             if (!compact) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
         }
     }
@@ -259,12 +263,16 @@ internal fun MeshQuickStat(title: String, value: String, subtitle: String, icon:
 @Composable
 internal fun MeshProgressHero(title: String, value: String, subtitle: String, progress: Float) {
     val colors = MaterialTheme.colorScheme
-    val fraction by animateFloatAsState(if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f,
-        animationSpec = reMeshTween(300, reMeshMotionEnabled()), label = "progressHero")
+    val fraction by animateReMeshProgress(progress, label = "progressHero")
     Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
-            Text(value, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
+            ReMeshOdometerText(
+                value = value,
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.onPrimaryContainer
+            )
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.onPrimaryContainer.copy(alpha = 0.18f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(colors.onPrimaryContainer))
             }

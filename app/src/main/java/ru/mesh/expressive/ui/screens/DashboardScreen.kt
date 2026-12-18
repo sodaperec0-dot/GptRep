@@ -26,11 +26,22 @@ import ru.mesh.expressive.ui.components.auroraGlass
 import ru.mesh.expressive.ui.components.reactiveGlass
 import ru.mesh.expressive.ui.components.reMeshPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
+import ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed
+import ru.mesh.expressive.ui.components.onScreenPosition
+import ru.mesh.expressive.ui.components.reMeshCascadeItem
+import ru.mesh.expressive.ui.components.reMeshDepthTransition
+import ru.mesh.expressive.ui.components.reMeshMotionEnabled
+import ru.mesh.expressive.ui.components.reMeshSpring
+import ru.mesh.expressive.ui.components.rememberReMeshCascade
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -207,6 +218,7 @@ fun DashboardScreen(
         gradePeriod = selectedPeriod.first,
         recentMarks = recentMarks,
         openRecent = viewModel::openMarkDetails,
+        openRecentWithOrigin = { mark, origin -> viewModel.openMarkDetails(mark, origin) },
         onSelectGradePeriod = { showGradePeriods = true },
         epguSyncError = epguSyncError,
         isLoggedIn = viewModel.isLoggedIn,
@@ -215,6 +227,7 @@ fun DashboardScreen(
         onSelectDashboardDay = { manualDay = "$today/${it.name}" },
         onOpenLessonDetails = { lesson, origin -> viewModel.openLessonDetails(lesson, origin) },
         onOpenHomeworkDetails = { viewModel.openHomeworkDetails(it) },
+        onOpenHomeworkDetailsWithOrigin = { hw, origin -> viewModel.openHomeworkDetails(hw, origin = origin) },
         onToggleHomework = { viewModel.toggleHomework(it) },
         layoutSpec = layoutSpec,
         onLayoutChanged = viewModel::setDashboardLayoutSpec,
@@ -224,6 +237,7 @@ fun DashboardScreen(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DashboardContent(
     profile: StudentProfile,
@@ -258,13 +272,20 @@ fun DashboardContent(
     parent: Boolean = false,
     switchMode: ((Boolean) -> Unit)? = null,
     openRecent: (MarkItem) -> Unit = {},
+    openRecentWithOrigin: ((MarkItem, Offset?) -> Unit)? = null,
+    onOpenHomeworkDetailsWithOrigin: ((HomeworkItem, Offset?) -> Unit)? = null,
     onScheduleDay: (java.time.LocalDate) -> Unit = { onNavigate(MainTab.SCHEDULE) },
     onScheduleWeek: (java.time.LocalDate) -> Unit = onScheduleDay,
     onPreparation: (java.time.LocalDate) -> Unit = { onNavigate(MainTab.TOMORROW) },
     clock: State<java.time.LocalDateTime> = rememberSchoolClock(week, active),
     vacationsCard: @Composable (Int) -> Unit = {}
 ) {
-    val focusMode = LocalUiCustomization.current[UiOption.FOCUS_MODE] == 1
+    val dashOptions = LocalUiCustomization.current
+    val dashMotion = reMeshMotionEnabled()
+    val dashFluid = LocalFluidEffectsAllowed.current && dashOptions[UiOption.FOCUS_MODE] == 0
+    val dashHighContrast = dashOptions[UiOption.HIGH_CONTRAST] == 1
+    val dashView = LocalView.current
+    val focusMode = dashOptions[UiOption.FOCUS_MODE] == 1
     val dashboardLayout = remember(layoutSpec, adaptive) { ru.mesh.expressive.ui.layout.DashboardLayout.decode(if (adaptive) "" else layoutSpec) }
     var showLayoutEditor by rememberSaveable { mutableStateOf(false) }
     if (showLayoutEditor && onLayoutChanged != null) {
@@ -359,6 +380,8 @@ fun DashboardContent(
             } }.map { it.task }
         }
     }
+    val scheduleCascade = rememberReMeshCascade(selectedDay to adaptive)
+    val modeCascade = rememberReMeshCascade(adaptive)
 
     ExpressivePullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -423,6 +446,7 @@ fun DashboardContent(
                     adaptive = adaptive, childName = profile.firstName.takeIf { parent },
                     preparationTitle = "Подготовка $dayTitle", preparation = preparation.replaceFirstChar { it.titlecase() },
                     onOpen = { onOpenLessonDetails(it, null) },
+                    onOpenWithOrigin = { lesson, origin -> onOpenLessonDetails(lesson, origin) },
                     onSchedule = { onScheduleDay(today) },
                     onPrepare = { onPreparation(next) },
                     onAttendance = { onNavigate(MainTab.ATTENDANCE) }
@@ -582,13 +606,20 @@ fun DashboardContent(
                                     MeshSectionTitle("Последние оценки", "Все") { onNavigate(MainTab.MARKS) }
                                     if (recentMarks.isEmpty()) Text("Пока нет загруженных оценок", style = MaterialTheme.typography.bodyMedium)
                                 }
-                                recentMarks.take(listOf(3, 5, 8)[blockSize]).forEach { (subject, mark) ->
+                                recentMarks.take(listOf(3, 5, 8)[blockSize]).forEachIndexed { markIndex, (subject, mark) ->
                                     val press = remember { MutableInteractionSource() }
                                     val markShape = ru.mesh.expressive.ui.components.meshCardShape()
+                                    var markOrigin by remember { mutableStateOf<Offset?>(null) }
                                     MeshCard(
                                         Modifier.fillMaxWidth()
+                                            .reMeshCascadeItem(modeCascade, markIndex, stepMillis = 28, maxItems = 5)
+                                            .onGloballyPositioned {
+                                                markOrigin = it.onScreenPosition(dashView) + Offset(it.size.width * .5f, it.size.height * .5f)
+                                            }
                                             .reMeshPress(press, .982f, markShape, MaterialTheme.colorScheme.primary)
-                                            .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current) { openRecent(mark) },
+                                            .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current) {
+                                                openRecentWithOrigin?.invoke(mark, markOrigin) ?: openRecent(mark)
+                                            },
                                         shape = markShape
                                     ) {
                                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -635,21 +666,42 @@ fun DashboardContent(
                 else if (selectedDay == DashboardDay.TODAY) actualToday else scheduleTomorrow
             if (currentSchedule.isEmpty()) {
                 item(key = "schedule_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
-                    ru.mesh.expressive.ui.components.ExpressiveEmptyState(dayMessage(selectedDate),
-                        if (known(selectedDate)) "Можно выбрать другой день" else "Потяните вниз для обновления",
-                        ReMeshIcons.EventBusy)
+                    AnimatedContent(
+                        targetState = selectedDate,
+                        transitionSpec = {
+                            reMeshDepthTransition(
+                                direction = if (targetState >= initialState) 1 else -1,
+                                vertical = false,
+                                tuning = dashOptions.motionTuning,
+                                enabled = dashMotion,
+                                fluid = dashFluid,
+                                highContrast = dashHighContrast
+                            )
+                        },
+                        label = "dashboardScheduleEmpty"
+                    ) { emptyDate ->
+                        ru.mesh.expressive.ui.components.ExpressiveEmptyState(dayMessage(emptyDate),
+                            if (known(emptyDate)) "Можно выбрать другой день" else "Потяните вниз для обновления",
+                            ReMeshIcons.EventBusy)
+                    }
                  }}
             } else {
-                itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${selectedDate}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { _, lesson ->
-                    DashboardBlockLook(dashboardLayout.style(blockId)) {
-                        val elapsed by remember(clock, selectedDate, lesson) {
-                            derivedStateOf {
-                                val instant = clock.value
-                                lesson.runningFraction(selectedDate, instant.withSecond(instant.second / 10 * 10).withNano(0))
+                itemsIndexed(items = currentSchedule, key = { index, lesson -> "lesson_${selectedDate}_${index}_${lesson.id}" }, contentType = { _, _ -> "lesson" }) { index, lesson ->
+                    Box(
+                        Modifier
+                            .animateItemPlacement(reMeshSpring(dashOptions.motionTuning, dashMotion, fallbackDuration = 260))
+                            .reMeshCascadeItem(scheduleCascade, index, stepMillis = 30, maxItems = 6)
+                    ) {
+                        DashboardBlockLook(dashboardLayout.style(blockId)) {
+                            val elapsed by remember(clock, selectedDate, lesson) {
+                                derivedStateOf {
+                                    val instant = clock.value
+                                    lesson.runningFraction(selectedDate, instant.withSecond(instant.second / 10 * 10).withNano(0))
+                                }
                             }
+                            LessonCard(lesson = lesson, elapsed = elapsed, isCompact = blockSize == 0 || (blockSize == 1 && isCompactSchedule),
+                                emphasized = blockSize == 2, onClick = { origin -> onOpenLessonDetails(lesson, origin) })
                         }
-                        LessonCard(lesson = lesson, elapsed = elapsed, isCompact = blockSize == 0 || (blockSize == 1 && isCompactSchedule),
-                            emphasized = blockSize == 2, onClick = { origin -> onOpenLessonDetails(lesson, origin) })
                     }
                 }
             }
@@ -681,11 +733,30 @@ fun DashboardContent(
                     }
                  }}
             } else {
-                itemsIndexed(items = displayedHw.take(listOf(1, 3, 5)[blockSize]), key = { index, hw -> "homework_${index}_${hw.id}" }, contentType = { _, _ -> "homework" }) { _, hw ->
-                    DashboardBlockLook(dashboardLayout.style(blockId)) { HomeworkCard(
-                        homework = hw, today = today, sync = completions[hw.id],
-                        onClick = { onOpenHomeworkDetails(hw) }, onToggle = { onToggleHomework(hw) }
-                    ) }
+                val visibleHw = displayedHw.take(listOf(1, 3, 5)[blockSize])
+                val seenHw = HashMap<String, Int>(visibleHw.size)
+                val keyedHw = visibleHw.map { hw ->
+                    val n = seenHw[hw.id] ?: 0
+                    seenHw[hw.id] = n + 1
+                    (if (n == 0) "homework_${hw.id}" else "homework_${hw.id}_$n") to hw
+                }
+                itemsIndexed(items = keyedHw, key = { _, pair -> pair.first }, contentType = { _, _ -> "homework" }) { index, (_, hw) ->
+                    Box(
+                        Modifier
+                            .animateItemPlacement(reMeshSpring(dashOptions.motionTuning, dashMotion, fallbackDuration = 280))
+                            .reMeshCascadeItem(modeCascade, index, stepMillis = 30, maxItems = 5)
+                    ) {
+                        DashboardBlockLook(dashboardLayout.style(blockId)) {
+                            HomeworkCard(
+                                homework = hw, today = today, sync = completions[hw.id],
+                                onClick = { onOpenHomeworkDetails(hw) },
+                                onOpenWithOrigin = { origin ->
+                                    onOpenHomeworkDetailsWithOrigin?.invoke(hw, origin) ?: onOpenHomeworkDetails(hw)
+                                },
+                                onToggle = { onToggleHomework(hw) }
+                            )
+                        }
+                    }
                 }
             }
                     }

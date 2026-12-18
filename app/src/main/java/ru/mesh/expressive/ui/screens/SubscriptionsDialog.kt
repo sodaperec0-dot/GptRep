@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.ui.components.MeshButton
+import ru.mesh.expressive.ui.components.reMeshDialogEntrance
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
 private data class AiPlan(val name: String,val price:Int,val daily:Int,val subtitle:String)
@@ -44,7 +45,7 @@ internal fun SubscriptionsDialog(session: SessionManager, viewModel: MeshMainVie
     var assistant by remember { mutableStateOf(false) }
     if(assistant) { VipAssistant(session,"",viewModel){assistant=false;revision++};return }
     val c=MaterialTheme.colorScheme
-    AlertDialog(onDismissRequest=dismiss,title={Text("ReMesh AI",fontWeight=FontWeight.Bold)},text={
+    AlertDialog(onDismissRequest=dismiss,modifier=Modifier.reMeshDialogEntrance(),title={Text("ReMesh AI",fontWeight=FontWeight.Bold)},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 if (loading) LinearProgressIndicator()
                 if (error.isNotBlank()) Text(error)

@@ -1,7 +1,11 @@
 package ru.mesh.expressive.ui.components
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.MaterialTheme
@@ -25,9 +29,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /** Cached in the lens draw cache. Layered specular bevels, inner refraction, and shoulder caustics. */
@@ -168,7 +174,13 @@ internal class GlassEdge(
     }
 }
 
-/** Observe the original gesture. An expanding caustic ripple + rim pulse settles smoothly even on a quick tap. */
+/**
+ * Water on Aurora Liquid Glass. The gesture is observed on the Initial pass and never consumed, so clicks,
+ * scrolling and long presses keep working. Three damped crests leave the exact touch point and travel for
+ * roughly 880 ms; a held finger presses a shallow dimple that rebounds on release with a second, softer wave.
+ * API 33+ refracts the content along the travelling crests; API 26-32 draws cached multi-ring caustics.
+ * Nothing is allocated per frame: brushes, strokes and paths live in the draw cache.
+ */
 @Composable
 internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
     if (!enabled || !LocalFluidEffectsAllowed.current || !reMeshMotionEnabled()) return this
@@ -177,25 +189,42 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
     if (strength <= 0f) return this
     val showEdge = options[UiOption.OUTLINE] == 0
     val tuning = options.motionTuning
+    val refractionDp = if (Build.VERSION.SDK_INT >= 33) waterRefractionDp(options[UiOption.GLASS_QUALITY]) else 0f
     val accent = MaterialTheme.colorScheme.primary
     val dark = MaterialTheme.colorScheme.background.luminance() < .4f
     var point by remember(tuning) { mutableStateOf(Offset.Unspecified) }
-    val ripple = remember(tuning) { Animatable(0f) }
-    val intensity = remember(tuning) { Animatable(0f) }
-    return pointerInput(tuning) {
+    val wave = remember(tuning) { Animatable(1f) }
+    val energy = remember(tuning) { Animatable(0f) }
+    val hold = remember(tuning) { Animatable(0f) }
+    val power = strength.coerceAtMost(1f)
+    val gestures = pointerInput(tuning) {
+        val waveMillis = tuning.duration(880)
+        val springs = tuning.spring > 0
+        val speed = tuning.speed / 100f
         coroutineScope {
-            var pulse: Job? = null
+            var ripple: Job? = null
+            var press: Job? = null
+            fun emit(level: Float) {
+                ripple?.cancel()
+                ripple = launch {
+                    energy.snapTo(level)
+                    wave.snapTo(0f)
+                    wave.animateTo(1f, tween(waveMillis, easing = LinearEasing))
+                    energy.snapTo(0f)
+                }
+            }
             awaitEachGesture {
                 val touch = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                pulse?.cancel()
                 point = touch.position
-                val releasePhysics = pressPhysics(tuning, pressing = false)
-                pulse = launch {
-                    launch {
-                        ripple.snapTo(0f)
-                        ripple.animateTo(1f, reMeshTween(tuning.duration(440)))
-                    }
-                    intensity.animateTo(1f, reMeshTween(tuning.duration(95)))
+                emit(1f)
+                press?.cancel()
+                press = launch {
+                    delay(tuning.duration(150).toLong())
+                    hold.animateTo(
+                        1f,
+                        if (springs) spring(dampingRatio = .92f, stiffness = (70f * speed * speed).coerceIn(35f, 160f))
+                        else tween(tuning.duration(460), easing = LinearOutSlowInEasing)
+                    )
                 }
                 var tap = false
                 try {
@@ -204,111 +233,195 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
                         val change = event.changes.firstOrNull { it.id == touch.id } ?: break
                         if (event.changes.size != 1 ||
                             (change.position - touch.position).getDistance() > viewConfiguration.touchSlop) break
-                        point = change.position
                         if (!change.pressed) {
                             tap = true
                             break
                         }
                     }
                 } finally {
-                    pulse?.cancel()
-                    pulse = launch {
+                    press?.cancel()
+                    val held = hold.value
+                    press = launch {
                         if (tap) {
-                            launch {
-                                ripple.animateTo(1f, reMeshTween(tuning.duration(420)))
-                            }
-                            if (intensity.value < .72f) {
-                                intensity.animateTo(.88f, reMeshTween(tuning.duration(62)))
-                            }
-                            val settleSpec = if (tuning.spring > 0) {
-                                spring<Float>(
-                                    dampingRatio = (releasePhysics.dampingRatio + .14f).coerceIn(.72f, .96f),
-                                    stiffness = (releasePhysics.stiffness * .48f).coerceIn(110f, 520f)
-                                )
-                            } else {
-                                reMeshTween(tuning.duration(380))
-                            }
-                            intensity.animateTo(0f, settleSpec)
+                            // The surface springs back past flat (a brief bulge) and sheds a softer second wave.
+                            if (held > .3f) emit((.5f + .45f * held).coerceAtMost(.95f))
+                            hold.animateTo(
+                                0f,
+                                if (springs) spring(
+                                    dampingRatio = (.62f - tuning.spring * .0026f).coerceIn(.36f, .62f),
+                                    stiffness = (210f * speed * speed).coerceIn(90f, 520f)
+                                ) else tween(tuning.duration(320))
+                            )
                         } else {
-                            intensity.animateTo(0f, reMeshTween(tuning.duration(140)))
-                        }
-                        if (intensity.value <= .01f) {
-                            ripple.snapTo(0f)
-                            point = Offset.Unspecified
+                            // Scrolling or a second finger: let the water calm down quickly.
+                            launch { energy.animateTo(0f, tween(tuning.duration(180))) }
+                            hold.animateTo(0f, tween(tuning.duration(180)))
                         }
                     }
                 }
             }
         }
-    }.drawWithCache {
-        if (!point.isSpecified || size.minDimension <= 0f) return@drawWithCache onDrawWithContent { drawContent() }
-        val center = Offset(point.x.coerceIn(0f, size.width), point.y.coerceIn(0f, size.height))
+    }
+    val depthFactor = (tuning.depth / 25f).coerceIn(0f, 1.5f)
+    val surfaceLayer = Modifier.graphicsLayer {
+        val p = point
+        val t = wave.value
+        val e = energy.value * power
+        val h = hold.value
+        val waving = e > .001f && t < 1f
+        if (abs(h) >= .003f && depthFactor > 0f) {
+            // Subtle liquid sag under a held finger and a brief elastic rebound on release.
+            val sag = (1f - .014f * h * depthFactor).coerceIn(.965f, 1.012f)
+            scaleX = sag
+            scaleY = sag
+        }
+        if (refractionDp > 0f && Build.VERSION.SDK_INT >= 33) {
+            renderEffect = if (!p.isSpecified || size.minDimension <= 0f || (!waving && abs(h) < .01f)) null else {
+                val reach = maxOf(110.dp.toPx(), hypot(size.width, size.height) * .96f)
+                val amp = refractionDp.dp.toPx()
+                val r0 = reach * crestRadius(0, t)
+                val r1 = reach * crestRadius(1, t)
+                val r2 = reach * crestRadius(2, t)
+                val band = 6.dp.toPx()
+                val dimple = if (abs(h) >= .01f) dimpleRadius(h, size.minDimension, density) else 0f
+                WaterRefraction.effect(
+                    p.x.coerceIn(0f, size.width), p.y.coerceIn(0f, size.height),
+                    r0, r1, r2,
+                    if (waving) crestAlpha(0, t, e) * amp else 0f,
+                    if (waving) crestAlpha(1, t, e) * amp else 0f,
+                    if (waving) crestAlpha(2, t, e) * amp else 0f,
+                    band + r0 * .06f, band + r1 * .06f, band + r2 * .06f,
+                    dimple, h.coerceIn(-.5f, 1.1f) * amp * 1.35f * power
+                )
+            }
+        }
+    }
+    return this.then(gestures).then(surfaceLayer).drawWithCache {
+        if (size.minDimension <= 0f) return@drawWithCache onDrawWithContent { drawContent() }
         val outline = shape.createOutline(size, layoutDirection, this)
         val mask = Path().apply { addOutline(outline) }
         val light = lerp(accent, Color(0xFFD4FBFF), if (dark) .72f else .58f)
         val prism = lerp(accent, Color(0xFFFFD8F2), .48f)
-        val maxRadius = maxOf(96.dp.toPx(), hypot(size.width, size.height))
-        val nearRadius = maxOf(76.dp.toPx(), size.minDimension * .68f)
-        // Cached unit-radius brushes scaled smoothly per draw frame (zero per-frame allocation).
-        val poolBrush = Brush.radialGradient(
-            0f to Color.White.copy(alpha = if (dark) .22f else .30f),
-            .28f to light.copy(alpha = if (dark) .14f else .18f),
-            .62f to accent.copy(alpha = if (dark) .06f else .08f),
-            1f to Color.Transparent,
-            center = Offset.Zero, radius = 1f
-        )
-        val ringBrush = Brush.radialGradient(
+        val reach = maxOf(110.dp.toPx(), hypot(size.width, size.height) * .96f)
+        val pool = maxOf(64.dp.toPx(), size.minDimension * .52f)
+        val glintBase = 7.dp.toPx()
+        // Unit-radius brushes, translated and scaled in the draw pass.
+        val crestBrush = Brush.radialGradient(
             0f to Color.Transparent,
-            .58f to Color.Transparent,
-            .74f to accent.copy(alpha = if (dark) .14f else .12f),
-            .85f to Color.White.copy(alpha = if (dark) .36f else .44f),
-            .92f to light.copy(alpha = if (dark) .24f else .22f),
-            .97f to prism.copy(alpha = if (dark) .09f else .07f),
+            .78f to Color.Transparent,
+            .855f to Color.Black.copy(alpha = if (dark) .15f else .06f),
+            .905f to accent.copy(alpha = if (dark) .10f else .08f),
+            .935f to Color.White.copy(alpha = if (dark) .50f else .60f),
+            .958f to light.copy(alpha = if (dark) .34f else .30f),
+            .982f to prism.copy(alpha = .12f),
             1f to Color.Transparent,
             center = Offset.Zero, radius = 1f
         )
-        val glint = Brush.radialGradient(
+        val poolBrush = Brush.radialGradient(
+            0f to Color.White.copy(alpha = if (dark) .20f else .28f),
+            .34f to light.copy(alpha = if (dark) .12f else .15f),
+            .70f to accent.copy(alpha = if (dark) .05f else .06f),
+            1f to Color.Transparent,
+            center = Offset.Zero, radius = 1f
+        )
+        val glintBrush = Brush.radialGradient(
             0f to Color.White,
-            .48f to light.copy(alpha = .85f),
+            .40f to light.copy(alpha = .55f),
             1f to light.copy(alpha = 0f),
-            center = center, radius = nearRadius
+            center = Offset.Zero, radius = 1f
         )
-        val rimSweep = Brush.radialGradient(
-            0f to light.copy(alpha = .38f),
-            .42f to Color.White.copy(alpha = .92f),
-            .70f to light.copy(alpha = .66f),
-            1f to accent.copy(alpha = .18f),
-            center = center, radius = maxRadius
+        val dimpleBrush = Brush.radialGradient(
+            0f to Color.Black.copy(alpha = if (dark) .20f else .09f),
+            .55f to Color.Black.copy(alpha = if (dark) .07f else .03f),
+            .78f to Color.Transparent,
+            .90f to Color.White.copy(alpha = if (dark) .34f else .46f),
+            .96f to light.copy(alpha = .18f),
+            1f to Color.Transparent,
+            center = Offset.Zero, radius = 1f
         )
-        val bevel = Stroke(5.8.dp.toPx())
-        val lip = Stroke(2.2.dp.toPx())
+        val bulgeBrush = Brush.radialGradient(
+            0f to Color.White.copy(alpha = if (dark) .22f else .30f),
+            .65f to light.copy(alpha = .08f),
+            1f to Color.Transparent,
+            center = Offset.Zero, radius = 1f
+        )
+        // Cached edge sweep brush so touches never invalidate the draw cache.
+        val rimBrush = Brush.linearGradient(
+            0f to Color.White.copy(alpha = .92f),
+            .28f to light.copy(alpha = .78f),
+            .55f to prism.copy(alpha = .36f),
+            .80f to light.copy(alpha = .72f),
+            1f to Color.White.copy(alpha = .88f),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+        val bevel = Stroke(5.2.dp.toPx())
+        val lip = Stroke(2.dp.toPx())
         onDrawWithContent {
             drawContent()
-            val sample = rippleSample(ripple.value, intensity.value, strength)
-            if (sample.rimAlpha > .001f || sample.ringAlpha > .001f || sample.coreAlpha > .001f) {
-                val ringRadius = (maxRadius * sample.radiusFraction).coerceAtLeast(1f)
-                val poolRadius = (nearRadius * (.55f + .65f * sample.radiusFraction)).coerceAtLeast(1f)
-                clipPath(mask) {
-                    if (sample.coreAlpha > .001f) {
-                        translate(center.x, center.y) {
-                            scale(poolRadius, poolRadius, pivot = Offset.Zero) {
-                                drawCircle(poolBrush, radius = 1f, center = Offset.Zero, alpha = sample.coreAlpha)
+            val p = point
+            if (!p.isSpecified) return@onDrawWithContent
+            val t = wave.value
+            val e = energy.value * strength
+            val h = hold.value
+            val waving = e > .001f && t < 1f
+            if (!waving && abs(h) < .004f) return@onDrawWithContent
+            val cx = p.x.coerceIn(0f, size.width)
+            val cy = p.y.coerceIn(0f, size.height)
+            clipPath(mask) {
+                if (waving) {
+                    val fade = 1f - t
+                    val core = (e * fade * fade * .9f).coerceIn(0f, 1f)
+                    if (core > .002f) {
+                        val r = pool * (.5f + .7f * crestRadius(0, t))
+                        translate(cx, cy) {
+                            scale(r, r, pivot = Offset.Zero) {
+                                drawCircle(poolBrush, radius = 1f, center = Offset.Zero, alpha = core)
                             }
                         }
                     }
-                    if (sample.ringAlpha > .001f) {
-                        translate(center.x, center.y) {
-                            scale(ringRadius, ringRadius, pivot = Offset.Zero) {
-                                drawCircle(ringBrush, radius = 1f, center = Offset.Zero, alpha = sample.ringAlpha)
+                    for (i in 0 until WATER_CRESTS) {
+                        val a = crestAlpha(i, t, e)
+                        if (a <= .002f) continue
+                        val r = reach * crestRadius(i, t)
+                        translate(cx, cy) {
+                            scale(r, r, pivot = Offset.Zero) {
+                                drawCircle(crestBrush, radius = 1f, center = Offset.Zero, alpha = a)
+                            }
+                        }
+                        // Caustic glint where the crest faces the key light (top-left), plus a faint bounce opposite.
+                        val g = glintBase + r * .07f
+                        translate(cx - .5407f * r * .935f, cy - .8412f * r * .935f) {
+                            scale(g, g, pivot = Offset.Zero) {
+                                drawCircle(glintBrush, radius = 1f, center = Offset.Zero, alpha = (a * .85f).coerceAtMost(1f))
+                            }
+                        }
+                        translate(cx + .5588f * r * .935f, cy + .8293f * r * .935f) {
+                            scale(g * .7f, g * .7f, pivot = Offset.Zero) {
+                                drawCircle(glintBrush, radius = 1f, center = Offset.Zero, alpha = a * .35f)
                             }
                         }
                     }
-                    if (showEdge && sample.rimAlpha > .001f) {
-                        val sweepMix = ((sample.radiusFraction - .10f) / 1.08f).coerceIn(0f, 1f)
-                        drawOutline(outline, glint, alpha = sample.rimAlpha * (1f - sweepMix * .55f) * .36f, style = bevel)
-                        drawOutline(outline, glint, alpha = sample.rimAlpha * (1f - sweepMix * .45f), style = lip)
-                        drawOutline(outline, rimSweep, alpha = sample.rimAlpha * (.25f + .55f * sweepMix) * .34f, style = bevel)
-                        drawOutline(outline, rimSweep, alpha = sample.rimAlpha * (.25f + .75f * sweepMix), style = lip)
+                    if (showEdge) {
+                        val rim = (e * fade * (.32f + .68f * crestRadius(0, t)) * .78f).coerceIn(0f, 1f)
+                        if (rim > .002f) {
+                            drawOutline(outline, rimBrush, alpha = rim * .32f, style = bevel)
+                            drawOutline(outline, rimBrush, alpha = rim, style = lip)
+                        }
+                    }
+                }
+                if (abs(h) >= .004f) {
+                    val r = dimpleRadius(h, size.minDimension, density)
+                    translate(cx, cy) {
+                        scale(r, r, pivot = Offset.Zero) {
+                            drawCircle(
+                                if (h > 0f) dimpleBrush else bulgeBrush, radius = 1f, center = Offset.Zero,
+                                alpha = (abs(h) * strength).coerceIn(0f, 1f)
+                            )
+                        }
+                    }
+                    if (showEdge && h > .02f) {
+                        drawOutline(outline, rimBrush, alpha = (h * strength * .45f).coerceIn(0f, .6f), style = lip)
                     }
                 }
             }

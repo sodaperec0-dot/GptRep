@@ -46,7 +46,8 @@ fun HomeworkDetailBottomSheet(viewModel: MeshMainViewModel) {
         MeshDetailPane(
             title = hw.subject.ifBlank { "Задание" },
             fullScreen = ru.mesh.expressive.ui.theme.LocalUiCustomization.current.fullScreen(ru.mesh.expressive.ui.theme.UiOption.HOMEWORK_DETAIL, fullScreen),
-            onClose = { viewModel.closeHomeworkDetails() }
+            onClose = { viewModel.closeHomeworkDetails() },
+            origin = viewModel.homeworkTransitionOrigin
         ) {
             Column(
                 modifier = Modifier

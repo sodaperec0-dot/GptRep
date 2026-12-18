@@ -92,10 +92,28 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                     Tab(selected = index == detailTab, onClick = { detailTab = index }, text = { Text(label, maxLines = 1) })
                 }
             }
+            val detailOptions = ru.mesh.expressive.ui.theme.LocalUiCustomization.current
+            val detailMotion = reMeshMotionEnabled()
+            val detailFluid = LocalFluidEffectsAllowed.current && detailOptions[ru.mesh.expressive.ui.theme.UiOption.FOCUS_MODE] == 0
+            val detailHighContrast = detailOptions[ru.mesh.expressive.ui.theme.UiOption.HIGH_CONTRAST] == 1
+            androidx.compose.animation.AnimatedContent(
+                targetState = detailTab,
+                transitionSpec = {
+                    reMeshDepthTransition(
+                        direction = if (targetState >= initialState) 1 else -1,
+                        vertical = false,
+                        tuning = detailOptions.motionTuning,
+                        enabled = detailMotion,
+                        fluid = detailFluid,
+                        highContrast = detailHighContrast
+                    )
+                },
+                label = "lessonDetailTab"
+            ) { activeTab ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(listOf(aboutScroll, homeworkScroll, marksScroll)[detailTab])
+                    .verticalScroll(listOf(aboutScroll, homeworkScroll, marksScroll)[activeTab])
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp)
@@ -107,7 +125,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                     )
                 }
 
-                if (detailTab == 0) {
+                if (activeTab == 0) {
                 // Aurora hero: respects the same glass opacity, outline and radius as the dashboard.
                 MeshCard(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -255,7 +273,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 Spacer(modifier = Modifier.height(16.dp))
 
                 }
-                if (detailTab == 1) {
+                if (activeTab == 1) {
                     linkedHomework.forEachIndexed { index, task ->
                         FilledTonalButton(onClick = { viewModel.openHomeworkDetails(task) }) {
                             val title = if (linkedHomework.size == 1) "Открыть задание"
@@ -389,7 +407,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 }
-                if (detailTab != 2) {
+                if (activeTab != 2) {
                 // Teacher Files Card
                 if (normalizedLessonFiles.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -400,7 +418,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 }
 
                 }
-                if (detailTab == 0 && eventId != null && !lesson.isCanceled && viewModel.isLoggedIn) {
+                if (activeTab == 0 && eventId != null && !lesson.isCanceled && viewModel.isLoggedIn) {
                 // Student Work Photo Attachment Card
                 Spacer(modifier = Modifier.height(12.dp))
                 Card(
@@ -561,7 +579,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 }
 
                 }
-                if (detailTab == 1) {
+                if (activeTab == 1) {
                 // Test Materials Card (Only Tests!)
                 if (normalizedLessonTests.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -597,7 +615,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 }
 
                 }
-                if (detailTab == 2) {
+                if (activeTab == 2) {
                 // If Mark exists or is point, card to view Mark details and class statistics
                 val hasMarkCard = lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
                 if (hasMarkCard) {
@@ -683,6 +701,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 }
             }
             }
+            }
         }
     }
 }
@@ -733,7 +752,8 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
         MeshDetailPane(
             title = "Оценка",
             fullScreen = ru.mesh.expressive.ui.theme.LocalUiCustomization.current.fullScreen(ru.mesh.expressive.ui.theme.UiOption.MARK_DETAIL, fullScreen),
-            onClose = { viewModel.closeMarkDetails() }
+            onClose = { viewModel.closeMarkDetails() },
+            origin = viewModel.markTransitionOrigin
         ) {
             Column(
                 modifier = Modifier
@@ -1068,6 +1088,7 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .reMeshDialogEntrance(previewImageUrl!!, offsetDp = 10f)
                                     .background(Color.Black.copy(alpha = 0.94f))
                                     .pointerInput(previewImageUrl) {
                                         detectTransformGestures { _, pan, zoom, _ ->

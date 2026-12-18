@@ -1,6 +1,7 @@
 package ru.mesh.expressive.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -66,18 +68,18 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     HomeworkContent(
         tasks, today, nextLessonDate(today, schedule), coverage, sync, hidden, refreshing, !viewModel.isLoggedIn,
         steps = steps, onRefresh = { viewModel.refreshData() },
-        onOpen = viewModel::openHomeworkDetails, onToggle = viewModel::toggleHomework
+        onOpen = { hw, origin -> viewModel.openHomeworkDetails(hw, origin = origin) }, onToggle = viewModel::toggleHomework
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun HomeworkContent(
     tasks: List<HomeworkItem>, today: LocalDate, next: LocalDate,
     coverage: HomeworkCoverage, sync: Map<String, HomeworkSync>,
     hideCompleted: Boolean, refreshing: Boolean, demo: Boolean,
     steps: Map<String, List<HomeworkStep>>,
-    onRefresh: () -> Unit, onOpen: (HomeworkItem) -> Unit, onToggle: (HomeworkItem) -> Unit
+    onRefresh: () -> Unit, onOpen: (HomeworkItem, Offset?) -> Unit, onToggle: (HomeworkItem) -> Unit
 ) {
     val options = LocalUiCustomization.current
     val initial = HomeworkFilter.initial(options[UiOption.HOMEWORK_START])
@@ -96,6 +98,19 @@ internal fun HomeworkContent(
     val board = remember(tasks, today, next, filter, subject, query, hideCompleted, reveal) {
         buildHomeworkBoard(tasks, today, next, filter, subject, query, hideCompleted && !reveal)
     }
+    val keyedRows = remember(board.rows) {
+        val seen = HashMap<String, Int>(board.rows.size)
+        board.rows.map { row ->
+            val count = seen[row.task.id] ?: 0
+            seen[row.task.id] = count + 1
+            val key = if (count == 0) "task_${row.task.id}" else "task_${row.task.id}_$count"
+            key to row
+        }
+    }
+    val motion = reMeshMotionEnabled()
+    val fluid = LocalFluidEffectsAllowed.current && options[UiOption.FOCUS_MODE] == 0
+    val highContrast = options[UiOption.HIGH_CONTRAST] == 1
+    val hwCascade = rememberReMeshCascade(Triple(filter, subject, reveal))
     val state = coverage.listState(today, board.total > 0, refreshing, demo, board.days)
     val complete = state == HomeworkListState.READY
     fun choose(choice: HomeworkFilter) {
@@ -118,8 +133,24 @@ internal fun HomeworkContent(
             item(key = "homework_header") {
                 StudyPanel {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(filter.title(next), Modifier.weight(1f).semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        AnimatedContent(
+                            targetState = filter,
+                            transitionSpec = {
+                                reMeshDepthTransition(
+                                    direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1,
+                                    vertical = false,
+                                    tuning = options.motionTuning,
+                                    enabled = motion,
+                                    fluid = fluid,
+                                    highContrast = highContrast
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = "homeworkFilterTitle"
+                        ) { activeFilter ->
+                            Text(activeFilter.title(next), Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
                         IconButton(onClick = {
                             searching = !searching
                             focusSearch = searching
@@ -152,7 +183,10 @@ internal fun HomeworkContent(
                         when (filter) {
                             HomeworkFilter.ACTIVE, HomeworkFilter.OVERDUE, HomeworkFilter.DEADLINE,
                             HomeworkFilter.PENDING, HomeworkFilter.DONE ->
-                                Text("Заданий · ${board.total}", style = MaterialTheme.typography.titleSmall)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Заданий · ", style = MaterialTheme.typography.titleSmall)
+                                    ReMeshOdometerText(board.total.toString(), style = MaterialTheme.typography.titleSmall)
+                                }
                             else -> HomeworkProgress(board.marked, board.total, complete)
                         }
                     }
@@ -223,18 +257,30 @@ internal fun HomeworkContent(
                 ExpressiveEmptyState(empty, if (search) "Измените запрос или сбросьте фильтры" else filter.title(next),
                     if (search) ReMeshIcons.Search else ReMeshIcons.CheckCircleOutline)
             }
-            itemsIndexed(board.rows, key = { index, row -> "task_${index}_${row.task.id}" }, contentType = { _, _ -> "task" }) { index, row ->
+            itemsIndexed(keyedRows, key = { _, pair -> pair.first }, contentType = { _, _ -> "task" }) { index, (_, row) ->
                 val date = row.date
                 val hw = row.task
-                if (board.days.size != 1 && (index == 0 || date != board.rows[index - 1].date)) {
-                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.padding(bottom = 6.dp).semantics { heading() }) {
-                        Text(date?.format(if (date.year == today.year) dayMonth else dayYear) ?: "Без даты",
-                            Modifier.padding(horizontal = 14.dp, vertical = 7.dp), style = MaterialTheme.typography.titleSmall)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .animateItemPlacement(reMeshSpring(options.motionTuning, motion, fallbackDuration = 280))
+                        .reMeshCascadeItem(hwCascade, index, stepMillis = 30, maxItems = 7)
+                ) {
+                    if (board.days.size != 1 && (index == 0 || date != board.rows[index - 1].date)) {
+                        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.padding(bottom = 6.dp).semantics { heading() }) {
+                            Text(date?.format(if (date.year == today.year) dayMonth else dayYear) ?: "Без даты",
+                                Modifier.padding(horizontal = 14.dp, vertical = 7.dp), style = MaterialTheme.typography.titleSmall)
+                        }
                     }
+                    HomeworkCard(
+                        homework = hw, today = today, sync = sync[hw.id], steps = steps[hw.id].orEmpty(),
+                        lines = 3, showDate = false,
+                        onClick = { onOpen(hw, null) },
+                        onOpenWithOrigin = { origin -> onOpen(hw, origin) },
+                        onToggle = { onToggle(hw) }
+                    )
                 }
-                HomeworkCard(hw, today, sync[hw.id], steps[hw.id].orEmpty(), lines = 3, showDate = false,
-                    onClick = { onOpen(hw) }, onToggle = { onToggle(hw) })
             }
         }
     }
@@ -243,15 +289,26 @@ internal fun HomeworkContent(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeworkProgress(marked: Int, total: Int, complete: Boolean) {
-    val fraction by animateFloatAsState(if (total == 0) 0f else marked.toFloat() / total,
-        reMeshTween(250, reMeshMotionEnabled()), label = "checkedTasks")
+    val fraction by animateReMeshProgress(if (total == 0) 0f else marked.toFloat() / total, label = "checkedTasks")
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (complete) "Отмечено $marked из $total" else "Из загруженных отмечено $marked из $total",
-                style = MaterialTheme.typography.titleSmall)
-            if (complete && marked < total) Text("Осталось ${total - marked}",
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (complete) "Отмечено " else "Из загруженных отмечено ", style = MaterialTheme.typography.titleSmall)
+                ReMeshOdometerText(marked.toString(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(" из $total", style = MaterialTheme.typography.titleSmall)
+            }
+            if (complete && marked < total) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Осталось ", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    ReMeshOdometerText(
+                        value = (total - marked).toString(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        descending = true
+                    )
+                }
+            }
         }
         LinearProgressIndicator(progress = { fraction }, Modifier.fillMaxWidth().height(7.dp).clip(MaterialTheme.shapes.small),
             color = colors.primary, trackColor = colors.onSurface.copy(alpha = .13f))

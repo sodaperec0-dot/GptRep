@@ -567,12 +567,25 @@ fun MeshMainApp(
     val context = LocalContext.current
 
     val appMotion = reMeshMotionEnabled()
+    val pagerTuning = LocalUiCustomization.current.motionTuning
+    val pagerFluid = ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current &&
+        LocalUiCustomization.current[UiOption.FOCUS_MODE] == 0
     var pagerTab by remember(pagerState) { mutableStateOf(currentTab) }
     LaunchedEffect(currentTab, pagerState) {
         val targetIndex = dockTabs.indexOf(currentTab)
         if (targetIndex >= 0 && pagerState.settledPage != targetIndex) {
             if (appMotion && pagerTab in dockTabs) {
-                pagerState.animateScrollToPage(targetIndex, animationSpec = reMeshTween(260))
+                val speed = pagerTuning.speed / 100f
+                val pagerSpec: androidx.compose.animation.core.AnimationSpec<Float> =
+                    if (pagerTuning.spring > 0 && pagerFluid) {
+                        spring(
+                            dampingRatio = (.88f - pagerTuning.spring * .0014f).coerceIn(.74f, .92f),
+                            stiffness = (370f * speed * speed).coerceIn(160f, 1020f)
+                        )
+                    } else {
+                        reMeshTween(pagerTuning.duration(300))
+                    }
+                pagerState.animateScrollToPage(targetIndex, animationSpec = pagerSpec)
             } else {
                 pagerState.scrollToPage(targetIndex)
             }
@@ -1320,23 +1333,29 @@ fun MeshMainApp(
                 val dockBackdrop = rememberAuroraBackdrop(floatingDock)
                 val clearance = with(density) { dockHeight.toDp() }
                 CompositionLocalProvider(LocalFloatingDockClearance provides if (floatingDock) clearance else 0.dp) {
+                val screenFluid = ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current && uiOptions[UiOption.FOCUS_MODE] == 0
+                val screenHighContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
                 AnimatedContent(
                     targetState = currentTab.takeUnless(dockTabs::contains),
                     modifier = Modifier.fillMaxSize().padding(bottom = if (currentTab == MainTab.AUTH || floatingDock) 0.dp else
                         clearance).auroraBackdropSource(dockBackdrop),
                     transitionSpec = {
-                        if (appMotion) {
-                            val distance = if (glassMotion) 16.dp else 10.dp
-                            val offset = with(density) { distance.roundToPx() }
-                            (fadeIn(reMeshTween(230)) + slideInVertically(reMeshTween(270)) { offset }) togetherWith
-                                fadeOut(reMeshTween(155))
-                        } else {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        }
+                        ru.mesh.expressive.ui.components.reMeshDepthTransition(
+                            direction = if (targetState != null) 1 else -1,
+                            vertical = true,
+                            tuning = uiOptions.motionTuning,
+                            enabled = appMotion,
+                            fluid = screenFluid,
+                            highContrast = screenHighContrast
+                        )
                     },
                     label = "ReMeshScreen"
                 ) { tab ->
                     if (tab == null) {
+                        val fluidPager = appMotion && ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current &&
+                            uiOptions[UiOption.FOCUS_MODE] == 0
+                        val highContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
+                        val depthFactor = if (fluidPager) (uiOptions.motionTuning.depth / 25f).coerceIn(.35f, 1.35f) else 0f
                         HorizontalPager(
                             state = pagerState,
                             userScrollEnabled = currentTab == pagerTab && currentTab in dockTabs && uiOptions[UiOption.DOCK_SWIPE] == 0 &&
@@ -1346,8 +1365,27 @@ fun MeshMainApp(
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
                             val pageTab = dockTabs[page]
-                            dockStateHolder.SaveableStateProvider(pageTab.name) {
-                                TabScreenContent(pageTab, viewModel, isMonetEnabled, onToggleMonet, active = pageTab == currentTab)
+                            val pageModifier = if (fluidPager && depthFactor > 0f) {
+                                Modifier.fillMaxSize().graphicsLayer {
+                                    val offset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                        .coerceIn(-1f, 1f)
+                                    if (kotlin.math.abs(offset) > .001f) {
+                                        val transform = ru.mesh.expressive.ui.components.pagerDepthTransform(
+                                            pageOffset = offset,
+                                            depthFactor = depthFactor,
+                                            highContrast = highContrast
+                                        )
+                                        scaleX = transform.scale
+                                        scaleY = transform.scale
+                                        alpha = transform.alpha
+                                        translationX = size.width * transform.parallaxFraction
+                                    }
+                                }
+                            } else Modifier.fillMaxSize()
+                            Box(pageModifier) {
+                                dockStateHolder.SaveableStateProvider(pageTab.name) {
+                                    TabScreenContent(pageTab, viewModel, isMonetEnabled, onToggleMonet, active = pageTab == currentTab)
+                                }
                             }
                         }
                     } else if (tab == MainTab.AUTH) {
@@ -1372,6 +1410,12 @@ fun MeshMainApp(
                         onTabSelected = { tab ->
                             if (isHaptic) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.selectTab(tab)
+                        },
+                        liveTabPosition = {
+                            if (currentTab in dockTabs && pagerState.currentPage in dockTabs.indices) {
+                                (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                    .coerceIn(0f, (dockTabs.size - 1).toFloat())
+                            } else Float.NaN
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -1639,7 +1683,8 @@ fun ExpressiveFloatingDock(
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
     onOpenMenu: (() -> Unit)? = null,
-    dockTabs: List<MainTab> = defaultDockTabs
+    dockTabs: List<MainTab> = defaultDockTabs,
+    liveTabPosition: (() -> Float)? = null
 ) {
     val tabs = remember(dockTabs) { dockTabs.map { Triple(it, dockIcon(it), dockLabels.getValue(it)) } }
     val uiOptions = LocalUiCustomization.current
@@ -1691,7 +1736,7 @@ fun ExpressiveFloatingDock(
             val row = if (maxWidth < minWidth) Modifier.horizontalScroll(rememberScrollState()).width(minWidth)
                 else Modifier.fillMaxWidth()
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val lens = glassSelection(track, active, names.size)
+                val lens = glassSelection(track, active, names.size, livePosition = liveTabPosition)
                 Row(row.heightIn(min = minHeight).selectableGroup().then(lens?.indicator ?: Modifier),
                     verticalAlignment = Alignment.CenterVertically) {
                     names.forEachIndexed { index, label ->
