@@ -22,6 +22,8 @@ import ru.mesh.expressive.ui.icons.ReMeshIcons
 import androidx.compose.ui.geometry.Offset
 import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.LocalFloatingDockClearance
+import ru.mesh.expressive.ui.components.auroraGlass
+import ru.mesh.expressive.ui.components.reactiveGlass
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -360,12 +362,38 @@ fun DashboardContent(
             contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + LocalFloatingDockClearance.current)
         ) {
             if (switchMode != null) item(key = "mode") {
+                val modeOptions = LocalUiCustomization.current
+                val glassMode = LocalMeshGlass.current && modeOptions.allowsGlassEffects
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StudySwitch(listOf(true, false), adaptive, { if (it) "По времени" else "Вручную" },
                         switchMode, Modifier.weight(1f), icon = { if (it) ReMeshIcons.Schedule else ReMeshIcons.Dashboard })
                     if (!adaptive && onLayoutChanged != null) {
-                        FilledTonalIconButton({ showLayoutEditor = true }) {
-                            Icon(ReMeshIcons.Tune, "Настроить карточки главной")
+                        if (glassMode) {
+                            val track = ru.mesh.expressive.ui.components.rememberGlassTrack()
+                            val buttonShape = MaterialTheme.shapes.large
+                            val alpha = modeOptions.readingAlpha(
+                                track.base,
+                                track.ink,
+                                modeOptions.glassAlpha(UiOption.GLASS_CARD, LocalMeshGlassOpacity.current),
+                                LocalHasWallpaper.current
+                            )
+                            Surface(
+                                onClick = { showLayoutEditor = true },
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    .reactiveGlass(buttonShape, true)
+                                    .auroraGlass(buttonShape, enabled = true, rim = modeOptions[UiOption.OUTLINE] != 2, sampleBackdrop = false),
+                                shape = buttonShape,
+                                color = track.base.copy(alpha = alpha),
+                                contentColor = track.ink
+                            ) {
+                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                    Icon(ReMeshIcons.Tune, "Настроить карточки главной")
+                                }
+                            }
+                        } else {
+                            FilledTonalIconButton({ showLayoutEditor = true }) {
+                                Icon(ReMeshIcons.Tune, "Настроить карточки главной")
+                            }
                         }
                     }
                 }

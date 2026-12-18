@@ -126,6 +126,7 @@ internal fun MeshSectionTitle(title: String, action: String, onAction: () -> Uni
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MeshDailyHero(
     name: String,
@@ -142,6 +143,11 @@ internal fun MeshDailyHero(
     var origin by remember(upcoming?.lesson?.id) { mutableStateOf<Offset?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     val glass = LocalMeshGlass.current
+    val options = LocalUiCustomization.current
+    val wallpaper = LocalHasWallpaper.current
+    val focusPalette = remember(color, options, glass, wallpaper) {
+        homeFocusPalette(color, options, glass, wallpaper, liveLesson = false)
+    }
     val greeting: @Composable () -> Unit = {
         Text(date.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium, color = color.onSurfaceVariant)
         Text(if (name.isBlank()) "Учебный день" else "Привет, $name", style = MaterialTheme.typography.headlineLarge,
@@ -162,12 +168,43 @@ internal fun MeshDailyHero(
             if (lesson == null) {
                 Text(emptyLabel, style = MaterialTheme.typography.bodyMedium)
             } else {
-                Text(upcoming.label, style = MaterialTheme.typography.labelLarge)
-                Text(lesson.subject, Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) }, style = if (size == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(upcoming.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    lesson.subject,
+                    Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) },
+                    style = if (size == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
                 LessonStatusBadges(lesson)
                 val timing = listOf(lesson.startTime, lesson.endTime).filter(String::isNotBlank).joinToString("–")
-                Text(listOf(timing, lesson.roomLabel()).filter(String::isNotBlank).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyLarge)
+                val room = lesson.roomLabel()
+                if (timing.isNotBlank() || room.isNotBlank()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (timing.isNotBlank()) {
+                            HomeMetaPill(
+                                icon = ReMeshIcons.Schedule,
+                                text = timing,
+                                container = focusPalette.timeContainer,
+                                ink = focusPalette.timeInk,
+                                tabular = true
+                            )
+                        }
+                        if (room.isNotBlank()) {
+                            HomeMetaPill(
+                                icon = ReMeshIcons.MeetingRoom,
+                                text = room,
+                                container = focusPalette.roomContainer,
+                                ink = focusPalette.roomInk,
+                                emphasized = true
+                            )
+                        }
+                    }
+                }
                 Button(onClick = { onLesson(lesson, origin) }, modifier = Modifier.fillMaxWidth()) { Text("Открыть урок") }
             }
             HorizontalDivider(color = color.onPrimaryContainer.copy(alpha = 0.18f))

@@ -64,16 +64,16 @@ internal fun glassSelection(
         )
         val highlight = Brush.linearGradient(
             0f to Color.White,
-            .25f to (if (dark) pearl else accent).copy(alpha = if (dark) .62f else .29f),
-            .47f to accent.copy(alpha = if (dark) .23f else .42f),
-            .69f to sky.copy(alpha = .24f),
-            1f to (if (dark) Color.White else accent.copy(alpha = .6f))
+            .25f to (if (dark) pearl else accent).copy(alpha = if (dark) .66f else .38f),
+            .47f to accent.copy(alpha = if (dark) .28f else .52f),
+            .69f to sky.copy(alpha = .28f),
+            1f to (if (dark) Color.White else accent.copy(alpha = .72f))
         )
         val glint = Brush.verticalGradient(listOf(Color.White, sky.copy(alpha = .07f), Color.White))
-        val lip = Stroke(1.15.dp.toPx())
+        val lip = Stroke(1.25.dp.toPx())
         val bevel = Stroke(2.4.dp.toPx())
         val radius = options.radius?.dp?.toPx() ?: Float.POSITIVE_INFINITY
-        val shade = Color.Black.copy(alpha = material.depth * if (dark) .34f else .28f)
+        val shade = Color.Black.copy(alpha = material.depth * if (dark) .36f else .32f)
         val gap = 1.3.dp.toPx()
         onDrawBehind {
             fun slot(at: Float) = glassSlot(at, count) { slots[it].value }

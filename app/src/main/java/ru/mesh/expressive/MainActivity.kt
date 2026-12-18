@@ -1659,8 +1659,9 @@ fun ExpressiveFloatingDock(
     val passive = track?.inactive ?: colors.onSurfaceVariant
     val requested = if (glass) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f
     val wallpaper = LocalHasWallpaper.current
-    val alpha = remember(fill, passive, uiOptions, requested, wallpaper) {
-        uiOptions.readingAlpha(fill, passive, requested, wallpaper)
+    val behindContent = wallpaper || LocalAuroraContentBackdrop.current != null
+    val alpha = remember(fill, passive, uiOptions, requested, behindContent) {
+        uiOptions.readingAlpha(fill, passive, requested, behindContent)
     }
     Surface(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp)
@@ -1704,8 +1705,15 @@ fun ExpressiveFloatingDock(
                         }
                     }
                 }
-                if (plan.separateCaption) {
-                    Text(names[active], style = style, modifier = Modifier.clearAndSetSemantics {})
+                if (plan.separateCaption && active in names.indices) {
+                    Text(
+                        names[active],
+                        style = style,
+                        color = track?.ink ?: colors.onSurface,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp).clearAndSetSemantics {}
+                    )
                 }
             }
         }
@@ -1719,11 +1727,16 @@ private fun ReMeshDockItem(
 ) {
     val colors = MaterialTheme.colorScheme
     val showLabel = labels == 0 || (labels == 1 && selected)
-    val iconScale by animateFloatAsState(if (selected) 1.06f else 1f,
+    val iconScale by animateFloatAsState(if (selected) 1.08f else 1f,
         animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIconScale")
     val liquid = track != null
     val selectedInk = track?.ink ?: colors.onPrimaryContainer
     val inactiveInk = track?.inactive ?: colors.onSurfaceVariant
+    val labelInk = when {
+        liquid -> if (selected) selectedInk else inactiveInk
+        selected -> colors.onSurface
+        else -> colors.onSurfaceVariant
+    }
     val indicator = if (liquid) Color.Transparent else androidx.compose.animation.animateColorAsState(
         if (selected) colors.primaryContainer else Color.Transparent,
         animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIndicator"
@@ -1756,10 +1769,14 @@ private fun ReMeshDockItem(
             Icon(image, if (showLabel) null else label, Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                 tint = if (selected) selectedInk else inactiveInk)
         }
-        if (showLabel) Text(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+        if (showLabel) Text(label, Modifier.fillMaxWidth().padding(horizontal = 2.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            color = if (liquid) (if (selected) selectedInk else inactiveInk) else Color.Unspecified,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            color = labelInk,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        else if (liquid && selected) {
+            Spacer(Modifier.height(3.dp))
+            Box(Modifier.size(width = 14.dp, height = 2.5.dp).clip(CircleShape).background(selectedInk.copy(alpha = 0.85f)))
+        }
     }
 
 }
