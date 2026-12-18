@@ -96,6 +96,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
             val detailMotion = reMeshMotionEnabled()
             val detailFluid = LocalFluidEffectsAllowed.current && detailOptions[ru.mesh.expressive.ui.theme.UiOption.FOCUS_MODE] == 0
             val detailHighContrast = detailOptions[ru.mesh.expressive.ui.theme.UiOption.HIGH_CONTRAST] == 1
+            val detailTransitionStyle = detailOptions[ru.mesh.expressive.ui.theme.UiOption.TRANSITION_STYLE]
             androidx.compose.animation.AnimatedContent(
                 targetState = detailTab,
                 transitionSpec = {
@@ -105,7 +106,8 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                         tuning = detailOptions.motionTuning,
                         enabled = detailMotion,
                         fluid = detailFluid,
-                        highContrast = detailHighContrast
+                        highContrast = detailHighContrast,
+                        transitionStyle = detailTransitionStyle
                     )
                 },
                 label = "lessonDetailTab"

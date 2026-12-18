@@ -42,7 +42,7 @@ internal enum class StudioSection(val title: String, val detail: String, val ico
     Background("Фоны", "Космос, Flow, фото и видео до 12 секунд", ReMeshIcons.Image),
     Typography("Типографика", "Текст, интервалы и контуры", ReMeshIcons.EditNote,
         UiOption.TEXT_SCALE, UiOption.DENSITY, UiOption.CORNERS, UiOption.OUTLINE),
-    Motion("Motion Studio", "Анимации, отклик и эффекты", ReMeshIcons.TouchApp, UiOption.REACTIVE_GLASS, UiOption.AURORA_ISLAND, UiOption.RADIAL_ACTIONS, UiOption.MOTION_MORPH, UiOption.FOCUS_MODE),
+    Motion("Motion Studio", "Анимации, переходы и отклик", ReMeshIcons.TouchApp, UiOption.TRANSITION_STYLE, UiOption.REACTIVE_GLASS, UiOption.AURORA_ISLAND, UiOption.RADIAL_ACTIONS, UiOption.MOTION_MORPH, UiOption.FOCUS_MODE),
     Radial("Radial Glass Studio", "Порядок действий, форма и подписи", ReMeshIcons.Layers),
     Presets("Пресеты", "Сохранение и обмен оформлением", ReMeshIcons.Layers),
     Diary("Дневник", "Расписание, оценки и задания", ReMeshIcons.CalendarMonth,

@@ -35,13 +35,19 @@ fun ExpressivePullToRefreshBox(
     val fluid = LocalFluidEffectsAllowed.current && options[UiOption.FOCUS_MODE] == 0
     val tuning = options.motionTuning
 
-    val thresholdReached = state.progress >= 1f && !state.isRefreshing
+    // Read state.progress via derivedStateOf so vertical scrolling never recomposes the screen.
+    val showIndicator by remember(state) {
+        derivedStateOf { state.isRefreshing || state.progress > 0.04f }
+    }
+    val thresholdReached by remember(state) {
+        derivedStateOf { state.progress >= 1f && !state.isRefreshing }
+    }
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(thresholdReached) {
         if (thresholdReached && !armed) {
             armed = true
             if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        } else if (!thresholdReached && state.progress < 0.25f) {
+        } else if (!thresholdReached) {
             armed = false
         }
     }
@@ -62,64 +68,47 @@ fun ExpressivePullToRefreshBox(
         }
     }
 
-    val rawPull = if (state.isRefreshing) 0.55f else state.progress.coerceIn(0f, 1.45f)
-    // Rubber-band resistance curve for elastic content give during pull.
-    val resistedPull = if (rawPull <= 0.01f) 0f else (1f - (1f + rawPull * 1.4f).pow(-1.35f)).coerceIn(0f, 1f)
     val speed = tuning.speed / 100f
-    val contentShift by animateFloatAsState(
-        targetValue = if (motion && fluid) resistedPull else 0f,
-        animationSpec = if (motion && tuning.spring > 0) {
-            spring(
-                dampingRatio = (.72f - tuning.spring * .0018f).coerceIn(.52f, .80f),
-                stiffness = (320f * speed * speed).coerceIn(130f, 920f)
-            )
-        } else {
-            reMeshTween(tuning.duration(220), motion)
-        },
-        label = "pullRefreshShift"
-    )
-    val indicatorScale by animateFloatAsState(
-        targetValue = when {
-            state.isRefreshing -> 1f
-            thresholdReached -> 1.09f
-            state.progress > 0.04f -> (.72f + .28f * state.progress.coerceIn(0f, 1f))
-            else -> 0.72f
-        },
+    val indicatorPop by animateFloatAsState(
+        targetValue = if (thresholdReached) 1.08f else 1f,
         animationSpec = if (motion && tuning.spring > 0) {
             spring(
                 dampingRatio = (.58f - tuning.spring * .0016f).coerceIn(.42f, .68f),
-                stiffness = (440f * speed * speed).coerceIn(180f, 1200f)
+                stiffness = (460f * speed * speed).coerceIn(180f, 1250f)
             )
         } else {
-            reMeshTween(tuning.duration(180), motion)
+            reMeshTween(tuning.duration(160), motion)
         },
-        label = "pullRefreshScale"
+        label = "pullRefreshPop"
     )
 
     Box(
         modifier = modifier.nestedScroll(state.nestedScrollConnection)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    if (contentShift > 0.002f) {
-                        val depth = (tuning.depth / 25f).coerceIn(.4f, 1.3f)
-                        translationY = 26.dp.toPx() * depth * contentShift
-                    }
-                },
-            content = content
-        )
+        val contentModifier = if (motion && fluid && showIndicator) {
+            Modifier.fillMaxSize().graphicsLayer {
+                val raw = if (state.isRefreshing) 0.45f else state.progress.coerceIn(0f, 1.4f)
+                if (raw > 0.01f) {
+                    val resisted = (1f - (1f + raw * 1.35f).pow(-1.3f)).coerceIn(0f, 1f)
+                    val depth = (tuning.depth / 25f).coerceIn(.4f, 1.2f)
+                    translationY = 22.dp.toPx() * depth * resisted
+                }
+            }
+        } else Modifier.fillMaxSize()
 
-        if (state.isRefreshing || state.progress > 0.04f) {
+        Box(modifier = contentModifier, content = content)
+
+        if (showIndicator) {
             PullToRefreshContainer(
                 state = state,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer {
                         if (motion) {
-                            scaleX = indicatorScale
-                            scaleY = indicatorScale
+                            val p = if (state.isRefreshing) 1f else state.progress.coerceIn(0f, 1f)
+                            val s = (.76f + .24f * p) * indicatorPop
+                            scaleX = s
+                            scaleY = s
                         }
                     },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,

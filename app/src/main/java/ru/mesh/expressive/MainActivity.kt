@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.border
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import ru.mesh.expressive.ui.components.LocalAuroraContentBackdrop
 import ru.mesh.expressive.ui.components.LocalFloatingDockClearance
 import ru.mesh.expressive.ui.components.RadialAction
@@ -567,24 +568,30 @@ fun MeshMainApp(
     val context = LocalContext.current
 
     val appMotion = reMeshMotionEnabled()
-    val pagerTuning = LocalUiCustomization.current.motionTuning
+    val pagerOptions = LocalUiCustomization.current
+    val pagerTuning = pagerOptions.motionTuning
+    val pagerTransitionStyle = pagerOptions[UiOption.TRANSITION_STYLE]
     val pagerFluid = ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current &&
-        LocalUiCustomization.current[UiOption.FOCUS_MODE] == 0
+        pagerOptions[UiOption.FOCUS_MODE] == 0
     var pagerTab by remember(pagerState) { mutableStateOf(currentTab) }
     LaunchedEffect(currentTab, pagerState) {
         val targetIndex = dockTabs.indexOf(currentTab)
         if (targetIndex >= 0 && pagerState.settledPage != targetIndex) {
-            if (appMotion && pagerTab in dockTabs) {
+            if (appMotion && pagerTransitionStyle != 3 && pagerTab in dockTabs) {
+                val current = pagerState.currentPage
+                if (kotlin.math.abs(targetIndex - current) > 1) {
+                    // Jump adjacent before animating so distant tab clicks never compose 3-4 intermediate screens.
+                    pagerState.scrollToPage(if (targetIndex > current) targetIndex - 1 else targetIndex + 1)
+                }
                 val speed = pagerTuning.speed / 100f
-                val pagerSpec: androidx.compose.animation.core.AnimationSpec<Float> =
-                    if (pagerTuning.spring > 0 && pagerFluid) {
-                        spring(
-                            dampingRatio = (.88f - pagerTuning.spring * .0014f).coerceIn(.74f, .92f),
-                            stiffness = (370f * speed * speed).coerceIn(160f, 1020f)
-                        )
-                    } else {
-                        reMeshTween(pagerTuning.duration(300))
-                    }
+                val pagerSpec: androidx.compose.animation.core.AnimationSpec<Float> = when {
+                    pagerTransitionStyle == 2 -> reMeshTween(pagerTuning.duration(140))
+                    pagerTransitionStyle == 0 && pagerTuning.spring > 0 && pagerFluid -> spring(
+                        dampingRatio = (.88f - pagerTuning.spring * .0014f).coerceIn(.76f, .92f),
+                        stiffness = (430f * speed * speed).coerceIn(190f, 1150f)
+                    )
+                    else -> reMeshTween(pagerTuning.duration(230))
+                }
                 pagerState.animateScrollToPage(targetIndex, animationSpec = pagerSpec)
             } else {
                 pagerState.scrollToPage(targetIndex)
@@ -1335,6 +1342,7 @@ fun MeshMainApp(
                 CompositionLocalProvider(LocalFloatingDockClearance provides if (floatingDock) clearance else 0.dp) {
                 val screenFluid = ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current && uiOptions[UiOption.FOCUS_MODE] == 0
                 val screenHighContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
+                val transitionStyle = uiOptions[UiOption.TRANSITION_STYLE]
                 AnimatedContent(
                     targetState = currentTab.takeUnless(dockTabs::contains),
                     modifier = Modifier.fillMaxSize().padding(bottom = if (currentTab == MainTab.AUTH || floatingDock) 0.dp else
@@ -1346,16 +1354,15 @@ fun MeshMainApp(
                             tuning = uiOptions.motionTuning,
                             enabled = appMotion,
                             fluid = screenFluid,
-                            highContrast = screenHighContrast
+                            highContrast = screenHighContrast,
+                            transitionStyle = transitionStyle
                         )
                     },
                     label = "ReMeshScreen"
                 ) { tab ->
                     if (tab == null) {
-                        val fluidPager = appMotion && ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current &&
-                            uiOptions[UiOption.FOCUS_MODE] == 0
-                        val highContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
-                        val depthFactor = if (fluidPager) (uiOptions.motionTuning.depth / 25f).coerceIn(.35f, 1.35f) else 0f
+                        val depthPager = appMotion && transitionStyle == 0 && screenFluid
+                        val depthFactor = if (depthPager) (uiOptions.motionTuning.depth / 25f).coerceIn(.35f, 1.25f) else 0f
                         HorizontalPager(
                             state = pagerState,
                             userScrollEnabled = currentTab == pagerTab && currentTab in dockTabs && uiOptions[UiOption.DOCK_SWIPE] == 0 &&
@@ -1365,26 +1372,28 @@ fun MeshMainApp(
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
                             val pageTab = dockTabs[page]
-                            val pageModifier = if (fluidPager && depthFactor > 0f) {
+                            val pageModifier = if (depthPager && depthFactor > 0f) {
                                 Modifier.fillMaxSize().graphicsLayer {
-                                    val offset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                                        .coerceIn(-1f, 1f)
-                                    if (kotlin.math.abs(offset) > .001f) {
+                                    val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                    val dist = kotlin.math.abs(offset)
+                                    if (dist > .001f && dist < .999f) {
                                         val transform = ru.mesh.expressive.ui.components.pagerDepthTransform(
                                             pageOffset = offset,
                                             depthFactor = depthFactor,
-                                            highContrast = highContrast
+                                            highContrast = screenHighContrast
                                         )
                                         scaleX = transform.scale
                                         scaleY = transform.scale
-                                        alpha = transform.alpha
                                         translationX = size.width * transform.parallaxFraction
                                     }
                                 }
                             } else Modifier.fillMaxSize()
-                            Box(pageModifier) {
-                                dockStateHolder.SaveableStateProvider(pageTab.name) {
-                                    TabScreenContent(pageTab, viewModel, isMonetEnabled, onToggleMonet, active = pageTab == currentTab)
+                            // Clip each page strictly to its own slot so adjacent screens can never bleed past screen edges.
+                            Box(Modifier.fillMaxSize().clipToBounds()) {
+                                Box(pageModifier) {
+                                    dockStateHolder.SaveableStateProvider(pageTab.name) {
+                                        TabScreenContent(pageTab, viewModel, isMonetEnabled, onToggleMonet, active = pageTab == currentTab)
+                                    }
                                 }
                             }
                         }

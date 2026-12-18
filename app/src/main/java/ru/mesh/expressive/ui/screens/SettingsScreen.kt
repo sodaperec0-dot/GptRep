@@ -54,7 +54,7 @@ import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: MeshMainViewModel,
@@ -476,10 +476,61 @@ fun SettingsScreen(
         } // end GENERAL top
 
         if (selectedSettingsTab.first == "APPEARANCE") {
-            item {
+            item(key = "appearance_studio") {
                 SettingsActionRow(icon = ReMeshIcons.Palette, title = "ReMesh UI Studio",
                     subtitle = "Темы, навигация, фоны и виджеты",
                     onClick = { showStudio = true })
+            }
+            item(key = "appearance_transitions") {
+                val uiSpec by viewModel.uiCustomization.collectAsState()
+                val currentStyle = uiSpec[ru.mesh.expressive.ui.theme.UiOption.TRANSITION_STYLE]
+                val styleHint = when (currentStyle) {
+                    1 -> "Мягкое растворение и лёгкий сдвиг без масштабирования"
+                    2 -> "Короткие мгновенные переходы без пружинных хвостов"
+                    3 -> "Переключение вкладок, дней и диалогов без анимации"
+                    else -> "Глубина, параллакс, каскад и hero-раскрытие карточек"
+                }
+                ru.mesh.expressive.ui.components.MeshCard(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(ReMeshIcons.TouchApp, null, tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Переходы экранов",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    styleHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ru.mesh.expressive.ui.theme.UiOption.TRANSITION_STYLE.choices.forEachIndexed { idx, label ->
+                                FilterChip(
+                                    selected = currentStyle == idx,
+                                    onClick = {
+                                        viewModel.setUiCustomization(
+                                            uiSpec.update(ru.mesh.expressive.ui.theme.UiOption.TRANSITION_STYLE, idx)
+                                        )
+                                    },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 

@@ -129,9 +129,10 @@ class GlassProfileTest {
         assertTrue(crestAlpha(1, .35f, 1f) > crestAlpha(2, .50f, 1f))
 
         assertEquals(0f, waterRefractionDp(1), 0f)
+        assertEquals(0f, waterRefractionDp(2), 0f)
         assertTrue(waterRefractionDp(4) > waterRefractionDp(3))
         assertTrue(waterRefractionDp(3) > waterRefractionDp(0))
-        assertTrue(waterRefractionDp(0) > waterRefractionDp(2))
+        assertTrue(waterRefractionDp(0) > 0f)
 
         val smallDimple = dimpleRadius(0f, 120f, 3f)
         val deepDimple = dimpleRadius(1f, 120f, 3f)
@@ -147,21 +148,32 @@ class GlassProfileTest {
 
         val mid = pagerDepthTransform(.5f, 1f, highContrast = false)
         val edge = pagerDepthTransform(1f, 1f, highContrast = false)
-        assertTrue(mid.scale in .94f..1f && edge.scale < mid.scale)
-        assertTrue(mid.alpha in .64f..1f && edge.alpha < mid.alpha)
-        assertTrue(edge.parallaxFraction > mid.parallaxFraction)
+        val negEdge = pagerDepthTransform(-1f, 1f, highContrast = false)
+        assertTrue(mid.scale in .95f..1f && mid.scale < 1f)
+        assertEquals(1f, mid.alpha, 0f)
+        assertTrue(mid.parallaxFraction > 0f)
+        // Adjacent off-screen pages must have zero parallax at +/-1 so they never bleed into the active screen.
+        assertEquals(0f, edge.parallaxFraction, 0f)
+        assertEquals(0f, negEdge.parallaxFraction, 0f)
+        assertEquals(1f, edge.scale, 0f)
 
-        val hc = pagerDepthTransform(1f, 1f, highContrast = true)
+        val hc = pagerDepthTransform(.5f, 1f, highContrast = true)
         assertEquals(1f, hc.alpha, 0f)
+        assertTrue(hc.scale > mid.scale)
 
         val invalid = pagerDepthTransform(Float.NaN, Float.POSITIVE_INFINITY, highContrast = false)
         assertEquals(1f, invalid.scale, 0f)
         assertEquals(1f, invalid.alpha, 0f)
+        assertEquals(0f, invalid.parallaxFraction, 0f)
 
         assertEquals(0, odometerDirection('5', '5'))
         assertEquals(1, odometerDirection('4', '5'))
         assertEquals(-1, odometerDirection('5', '4'))
         assertEquals(1, odometerDirection('9', '0', descendingHint = false))
         assertEquals(-1, odometerDirection('0', '9', descendingHint = true))
+
+        val custom = UiCustomization().update(UiOption.TRANSITION_STYLE, 2)
+        assertEquals(2, custom[UiOption.TRANSITION_STYLE])
+        assertEquals(2, UiCustomization.decode(custom.encode())[UiOption.TRANSITION_STYLE])
     }
 }

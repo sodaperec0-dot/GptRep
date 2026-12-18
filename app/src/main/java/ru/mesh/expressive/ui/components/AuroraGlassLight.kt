@@ -193,37 +193,51 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
     val accent = MaterialTheme.colorScheme.primary
     val dark = MaterialTheme.colorScheme.background.luminance() < .4f
     var point by remember(tuning) { mutableStateOf(Offset.Unspecified) }
+    var surfaceActive by remember(tuning) { mutableStateOf(false) }
     val wave = remember(tuning) { Animatable(1f) }
     val energy = remember(tuning) { Animatable(0f) }
     val hold = remember(tuning) { Animatable(0f) }
     val power = strength.coerceAtMost(1f)
     val gestures = pointerInput(tuning) {
-        val waveMillis = tuning.duration(880)
+        val waveMillis = tuning.duration(820)
         val springs = tuning.spring > 0
         val speed = tuning.speed / 100f
         coroutineScope {
             var ripple: Job? = null
             var press: Job? = null
+            fun settleIfIdle() {
+                if (energy.value <= .002f && abs(hold.value) < .004f) {
+                    surfaceActive = false
+                    point = Offset.Unspecified
+                }
+            }
             fun emit(level: Float) {
+                surfaceActive = true
                 ripple?.cancel()
                 ripple = launch {
                     energy.snapTo(level)
                     wave.snapTo(0f)
                     wave.animateTo(1f, tween(waveMillis, easing = LinearEasing))
                     energy.snapTo(0f)
+                    settleIfIdle()
                 }
             }
             awaitEachGesture {
                 val touch = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                point = touch.position
-                emit(1f)
+                val startPos = touch.position
+                var emitted = false
                 press?.cancel()
                 press = launch {
-                    delay(tuning.duration(150).toLong())
+                    // Defer starting ripple/refraction briefly so fast list scrolls never spawn GPU waves.
+                    delay(60L)
+                    point = startPos
+                    emitted = true
+                    emit(1f)
+                    delay(tuning.duration(100).toLong())
                     hold.animateTo(
                         1f,
-                        if (springs) spring(dampingRatio = .92f, stiffness = (70f * speed * speed).coerceIn(35f, 160f))
-                        else tween(tuning.duration(460), easing = LinearOutSlowInEasing)
+                        if (springs) spring(dampingRatio = .92f, stiffness = (75f * speed * speed).coerceIn(35f, 165f))
+                        else tween(tuning.duration(420), easing = LinearOutSlowInEasing)
                     )
                 }
                 var tap = false
@@ -232,7 +246,7 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == touch.id } ?: break
                         if (event.changes.size != 1 ||
-                            (change.position - touch.position).getDistance() > viewConfiguration.touchSlop) break
+                            (change.position - startPos).getDistance() > viewConfiguration.touchSlop) break
                         if (!change.pressed) {
                             tap = true
                             break
@@ -243,19 +257,30 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
                     val held = hold.value
                     press = launch {
                         if (tap) {
-                            // The surface springs back past flat (a brief bulge) and sheds a softer second wave.
-                            if (held > .3f) emit((.5f + .45f * held).coerceAtMost(.95f))
-                            hold.animateTo(
-                                0f,
-                                if (springs) spring(
-                                    dampingRatio = (.62f - tuning.spring * .0026f).coerceIn(.36f, .62f),
-                                    stiffness = (210f * speed * speed).coerceIn(90f, 520f)
-                                ) else tween(tuning.duration(320))
-                            )
+                            point = startPos
+                            if (!emitted) {
+                                emit(1f)
+                            } else if (held > .3f) {
+                                emit((.5f + .45f * held).coerceAtMost(.95f))
+                            }
+                            if (abs(held) >= .004f) {
+                                hold.animateTo(
+                                    0f,
+                                    if (springs) spring(
+                                        dampingRatio = (.62f - tuning.spring * .0026f).coerceIn(.38f, .62f),
+                                        stiffness = (220f * speed * speed).coerceIn(95f, 540f)
+                                    ) else tween(tuning.duration(300))
+                                )
+                            }
+                            settleIfIdle()
                         } else {
-                            // Scrolling or a second finger: let the water calm down quickly.
-                            launch { energy.animateTo(0f, tween(tuning.duration(180))) }
-                            hold.animateTo(0f, tween(tuning.duration(180)))
+                            // Scrolling or multi-touch: immediately calm down with zero lingering GPU layers.
+                            ripple?.cancel()
+                            energy.snapTo(0f)
+                            wave.snapTo(1f)
+                            hold.snapTo(0f)
+                            surfaceActive = false
+                            point = Offset.Unspecified
                         }
                     }
                 }
@@ -263,27 +288,26 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
         }
     }
     val depthFactor = (tuning.depth / 25f).coerceIn(0f, 1.5f)
-    val surfaceLayer = Modifier.graphicsLayer {
+    val surfaceLayer = if (!surfaceActive) Modifier else Modifier.graphicsLayer {
         val p = point
         val t = wave.value
         val e = energy.value * power
         val h = hold.value
-        val waving = e > .001f && t < 1f
-        if (abs(h) >= .003f && depthFactor > 0f) {
-            // Subtle liquid sag under a held finger and a brief elastic rebound on release.
+        val waving = e > .004f && t < 1f
+        if (abs(h) >= .004f && depthFactor > 0f) {
             val sag = (1f - .014f * h * depthFactor).coerceIn(.965f, 1.012f)
             scaleX = sag
             scaleY = sag
         }
         if (refractionDp > 0f && Build.VERSION.SDK_INT >= 33) {
-            renderEffect = if (!p.isSpecified || size.minDimension <= 0f || (!waving && abs(h) < .01f)) null else {
+            renderEffect = if (!p.isSpecified || size.minDimension <= 0f || (!waving && abs(h) < .012f)) null else {
                 val reach = maxOf(110.dp.toPx(), hypot(size.width, size.height) * .96f)
                 val amp = refractionDp.dp.toPx()
                 val r0 = reach * crestRadius(0, t)
                 val r1 = reach * crestRadius(1, t)
                 val r2 = reach * crestRadius(2, t)
                 val band = 6.dp.toPx()
-                val dimple = if (abs(h) >= .01f) dimpleRadius(h, size.minDimension, density) else 0f
+                val dimple = if (abs(h) >= .012f) dimpleRadius(h, size.minDimension, density) else 0f
                 WaterRefraction.effect(
                     p.x.coerceIn(0f, size.width), p.y.coerceIn(0f, size.height),
                     r0, r1, r2,
@@ -291,12 +315,12 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
                     if (waving) crestAlpha(1, t, e) * amp else 0f,
                     if (waving) crestAlpha(2, t, e) * amp else 0f,
                     band + r0 * .06f, band + r1 * .06f, band + r2 * .06f,
-                    dimple, h.coerceIn(-.5f, 1.1f) * amp * 1.35f * power
+                    dimple, h.coerceIn(-.5f, 1.1f) * amp * 1.3f * power
                 )
             }
         }
     }
-    return this.then(gestures).then(surfaceLayer).drawWithCache {
+    val overlay = if (!surfaceActive) Modifier else Modifier.drawWithCache {
         if (size.minDimension <= 0f) return@drawWithCache onDrawWithContent { drawContent() }
         val outline = shape.createOutline(size, layoutDirection, this)
         val mask = Path().apply { addOutline(outline) }
@@ -308,55 +332,52 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
         // Unit-radius brushes, translated and scaled in the draw pass.
         val crestBrush = Brush.radialGradient(
             0f to Color.Transparent,
-            .78f to Color.Transparent,
-            .855f to Color.Black.copy(alpha = if (dark) .15f else .06f),
-            .905f to accent.copy(alpha = if (dark) .10f else .08f),
-            .935f to Color.White.copy(alpha = if (dark) .50f else .60f),
-            .958f to light.copy(alpha = if (dark) .34f else .30f),
-            .982f to prism.copy(alpha = .12f),
+            .80f to Color.Transparent,
+            .865f to Color.Black.copy(alpha = if (dark) .14f else .05f),
+            .91f to accent.copy(alpha = if (dark) .10f else .08f),
+            .938f to Color.White.copy(alpha = if (dark) .48f else .58f),
+            .962f to light.copy(alpha = if (dark) .32f else .28f),
+            .984f to prism.copy(alpha = .11f),
             1f to Color.Transparent,
             center = Offset.Zero, radius = 1f
         )
         val poolBrush = Brush.radialGradient(
-            0f to Color.White.copy(alpha = if (dark) .20f else .28f),
-            .34f to light.copy(alpha = if (dark) .12f else .15f),
-            .70f to accent.copy(alpha = if (dark) .05f else .06f),
+            0f to Color.White.copy(alpha = if (dark) .18f else .26f),
+            .36f to light.copy(alpha = if (dark) .11f else .14f),
+            .72f to accent.copy(alpha = if (dark) .04f else .05f),
             1f to Color.Transparent,
             center = Offset.Zero, radius = 1f
         )
         val glintBrush = Brush.radialGradient(
             0f to Color.White,
-            .40f to light.copy(alpha = .55f),
+            .42f to light.copy(alpha = .50f),
             1f to light.copy(alpha = 0f),
             center = Offset.Zero, radius = 1f
         )
         val dimpleBrush = Brush.radialGradient(
-            0f to Color.Black.copy(alpha = if (dark) .20f else .09f),
-            .55f to Color.Black.copy(alpha = if (dark) .07f else .03f),
+            0f to Color.Black.copy(alpha = if (dark) .18f else .08f),
+            .55f to Color.Black.copy(alpha = if (dark) .06f else .03f),
             .78f to Color.Transparent,
-            .90f to Color.White.copy(alpha = if (dark) .34f else .46f),
-            .96f to light.copy(alpha = .18f),
+            .90f to Color.White.copy(alpha = if (dark) .32f else .44f),
+            .96f to light.copy(alpha = .16f),
             1f to Color.Transparent,
             center = Offset.Zero, radius = 1f
         )
         val bulgeBrush = Brush.radialGradient(
-            0f to Color.White.copy(alpha = if (dark) .22f else .30f),
-            .65f to light.copy(alpha = .08f),
+            0f to Color.White.copy(alpha = if (dark) .20f else .28f),
+            .65f to light.copy(alpha = .07f),
             1f to Color.Transparent,
             center = Offset.Zero, radius = 1f
         )
-        // Cached edge sweep brush so touches never invalidate the draw cache.
         val rimBrush = Brush.linearGradient(
-            0f to Color.White.copy(alpha = .92f),
-            .28f to light.copy(alpha = .78f),
-            .55f to prism.copy(alpha = .36f),
-            .80f to light.copy(alpha = .72f),
-            1f to Color.White.copy(alpha = .88f),
+            0f to Color.White.copy(alpha = .88f),
+            .35f to light.copy(alpha = .72f),
+            .72f to prism.copy(alpha = .32f),
+            1f to Color.White.copy(alpha = .84f),
             start = Offset.Zero,
             end = Offset(size.width, size.height)
         )
-        val bevel = Stroke(5.2.dp.toPx())
-        val lip = Stroke(2.dp.toPx())
+        val lip = Stroke(1.8.dp.toPx())
         onDrawWithContent {
             drawContent()
             val p = point
@@ -364,16 +385,16 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
             val t = wave.value
             val e = energy.value * strength
             val h = hold.value
-            val waving = e > .001f && t < 1f
-            if (!waving && abs(h) < .004f) return@onDrawWithContent
+            val waving = e > .004f && t < 1f
+            if (!waving && abs(h) < .005f) return@onDrawWithContent
             val cx = p.x.coerceIn(0f, size.width)
             val cy = p.y.coerceIn(0f, size.height)
             clipPath(mask) {
                 if (waving) {
                     val fade = 1f - t
-                    val core = (e * fade * fade * .9f).coerceIn(0f, 1f)
-                    if (core > .002f) {
-                        val r = pool * (.5f + .7f * crestRadius(0, t))
+                    val core = (e * fade * fade * .85f).coerceIn(0f, 1f)
+                    if (core > .015f) {
+                        val r = pool * (.5f + .65f * crestRadius(0, t))
                         translate(cx, cy) {
                             scale(r, r, pivot = Offset.Zero) {
                                 drawCircle(poolBrush, radius = 1f, center = Offset.Zero, alpha = core)
@@ -382,35 +403,28 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
                     }
                     for (i in 0 until WATER_CRESTS) {
                         val a = crestAlpha(i, t, e)
-                        if (a <= .002f) continue
+                        if (a <= .014f) continue
                         val r = reach * crestRadius(i, t)
                         translate(cx, cy) {
                             scale(r, r, pivot = Offset.Zero) {
                                 drawCircle(crestBrush, radius = 1f, center = Offset.Zero, alpha = a)
                             }
                         }
-                        // Caustic glint where the crest faces the key light (top-left), plus a faint bounce opposite.
-                        val g = glintBase + r * .07f
-                        translate(cx - .5407f * r * .935f, cy - .8412f * r * .935f) {
-                            scale(g, g, pivot = Offset.Zero) {
-                                drawCircle(glintBrush, radius = 1f, center = Offset.Zero, alpha = (a * .85f).coerceAtMost(1f))
-                            }
-                        }
-                        translate(cx + .5588f * r * .935f, cy + .8293f * r * .935f) {
-                            scale(g * .7f, g * .7f, pivot = Offset.Zero) {
-                                drawCircle(glintBrush, radius = 1f, center = Offset.Zero, alpha = a * .35f)
+                        if (i == 0 && a > .04f) {
+                            val g = glintBase + r * .07f
+                            translate(cx - .5407f * r * .938f, cy - .8412f * r * .938f) {
+                                scale(g, g, pivot = Offset.Zero) {
+                                    drawCircle(glintBrush, radius = 1f, center = Offset.Zero, alpha = (a * .82f).coerceAtMost(1f))
+                                }
                             }
                         }
                     }
                     if (showEdge) {
-                        val rim = (e * fade * (.32f + .68f * crestRadius(0, t)) * .78f).coerceIn(0f, 1f)
-                        if (rim > .002f) {
-                            drawOutline(outline, rimBrush, alpha = rim * .32f, style = bevel)
-                            drawOutline(outline, rimBrush, alpha = rim, style = lip)
-                        }
+                        val rim = (e * fade * (.30f + .70f * crestRadius(0, t)) * .72f).coerceIn(0f, 1f)
+                        if (rim > .015f) drawOutline(outline, rimBrush, alpha = rim, style = lip)
                     }
                 }
-                if (abs(h) >= .004f) {
+                if (abs(h) >= .005f) {
                     val r = dimpleRadius(h, size.minDimension, density)
                     translate(cx, cy) {
                         scale(r, r, pivot = Offset.Zero) {
@@ -420,11 +434,12 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
                             )
                         }
                     }
-                    if (showEdge && h > .02f) {
-                        drawOutline(outline, rimBrush, alpha = (h * strength * .45f).coerceIn(0f, .6f), style = lip)
+                    if (showEdge && h > .03f) {
+                        drawOutline(outline, rimBrush, alpha = (h * strength * .42f).coerceIn(0f, .55f), style = lip)
                     }
                 }
             }
         }
     }
+    return this.then(gestures).then(surfaceLayer).then(overlay)
 }

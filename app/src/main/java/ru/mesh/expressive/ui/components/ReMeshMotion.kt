@@ -29,6 +29,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -39,9 +40,13 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -179,32 +184,41 @@ internal fun ReMeshVisibility(visible: Boolean, motionAllowed: Boolean = true, c
     )
 }
 
-/** Reveal a page or row once when its content changes. */
+/** Reveal a page or row once when its content changes. Releases its graphicsLayer once settled. */
 @Composable
 internal fun Modifier.reMeshEntrance(contentKey: Any, delayMillis: Int = 0, offsetDp: Float = 8f): Modifier {
-    if (!reMeshMotionEnabled()) return this
-    val tuning = LocalUiCustomization.current.motionTuning
+    val options = LocalUiCustomization.current
+    val style = options[UiOption.TRANSITION_STYLE]
+    if (!reMeshMotionEnabled() || style == 3) return this
+    var done by remember(contentKey) { mutableStateOf(false) }
+    if (done) return this
+    val tuning = options.motionTuning
     val phase = remember(contentKey) { Animatable(0f) }
     LaunchedEffect(phase) {
-        if (delayMillis > 0) delay(tuning.duration(delayMillis).toLong())
-        val spec: FiniteAnimationSpec<Float> = if (tuning.spring > 0) {
-            val speed = tuning.speed / 100f
-            spring(
-                dampingRatio = (.86f - tuning.spring * .0014f).coerceIn(.72f, .90f),
-                stiffness = (420f * speed * speed).coerceIn(180f, 1100f)
-            )
-        } else {
-            tween(durationMillis = tuning.duration(260), easing = reMeshEasing)
+        if (delayMillis > 0 && style == 0) delay(tuning.duration(delayMillis).toLong())
+        val spec: FiniteAnimationSpec<Float> = when {
+            style == 2 -> reMeshTween(tuning.duration(130), true)
+            style == 0 && tuning.spring > 0 -> {
+                val speed = tuning.speed / 100f
+                spring(
+                    dampingRatio = (.88f - tuning.spring * .0014f).coerceIn(.74f, .92f),
+                    stiffness = (460f * speed * speed).coerceIn(200f, 1200f)
+                )
+            }
+            else -> reMeshTween(tuning.duration(210), true)
         }
         phase.animateTo(1f, spec)
+        done = true
     }
     return graphicsLayer {
-        val p = phase.value.coerceIn(0f, 1.04f)
-        val depth = (tuning.depth / 25f).coerceIn(0f, 1.5f)
+        val p = phase.value
+        val depth = (tuning.depth / 25f).coerceIn(0f, 1.35f)
         alpha = p.coerceIn(0f, 1f)
-        val s = 1f - .025f * depth * (1f - p)
-        scaleX = s
-        scaleY = s
+        if (style == 0) {
+            val s = 1f - .022f * depth * (1f - p)
+            scaleX = s
+            scaleY = s
+        }
         translationY = offsetDp * depth * density * (1f - p)
     }
 }
@@ -237,129 +251,169 @@ internal fun rememberReMeshCascade(key: Any): ReMeshCascadeState =
 internal fun Modifier.reMeshCascadeItem(
     cascade: ReMeshCascadeState,
     index: Int,
-    stepMillis: Int = 30,
-    maxItems: Int = 6,
-    offsetDp: Float = 12f
+    stepMillis: Int = 28,
+    maxItems: Int = 5,
+    offsetDp: Float = 10f
 ): Modifier {
-    if (!reMeshMotionEnabled() || index !in 0 until maxItems) return this
     val options = LocalUiCustomization.current
+    if (!reMeshMotionEnabled() || options[UiOption.TRANSITION_STYLE] != 0 || index !in 0 until maxItems) return this
     val fluid = LocalFluidEffectsAllowed.current && options[UiOption.FOCUS_MODE] == 0
+    if (!fluid) return this
     val tuning = options.motionTuning
-    val windowMillis = (maxItems * stepMillis + 260).toLong()
+    val windowMillis = (maxItems * stepMillis + 220).toLong()
     val animate = remember(cascade, index) { cascade.shouldAnimate(index, maxItems, windowMillis) }
     if (!animate) return this
+    var done by remember(cascade, index) { mutableStateOf(false) }
+    if (done) return this
     val phase = remember(cascade, index) { Animatable(0f) }
     LaunchedEffect(phase) {
-        val stagger = tuning.duration((index * stepMillis).coerceAtMost(210))
+        val stagger = tuning.duration((index * stepMillis).coerceAtMost(150))
         if (stagger > 0) delay(stagger.toLong())
         val speed = tuning.speed / 100f
-        val spec: FiniteAnimationSpec<Float> = if (tuning.spring > 0 && fluid) {
+        val spec: FiniteAnimationSpec<Float> = if (tuning.spring > 0) {
             spring(
-                dampingRatio = (.86f - tuning.spring * .0016f).coerceIn(.70f, .90f),
-                stiffness = (390f * speed * speed).coerceIn(160f, 1050f)
+                dampingRatio = (.88f - tuning.spring * .0014f).coerceIn(.74f, .92f),
+                stiffness = (460f * speed * speed).coerceIn(200f, 1200f)
             )
         } else {
-            reMeshTween(tuning.duration(260), true)
+            reMeshTween(tuning.duration(220), true)
         }
         phase.animateTo(1f, spec)
+        done = true
     }
     return graphicsLayer {
         val p = phase.value
-        val depth = (tuning.depth / 25f).coerceIn(0f, 1.5f)
+        val depth = (tuning.depth / 25f).coerceIn(0f, 1.35f)
         alpha = p.coerceIn(0f, 1f)
-        val s = 1f - (if (fluid) .032f else .018f) * depth * (1f - p)
+        val s = 1f - .026f * depth * (1f - p)
         scaleX = s
         scaleY = s
         translationY = offsetDp * depth * density * (1f - p)
     }
 }
 
-/** Multi-layer depth transition (scale 0.96 <-> 1.0, directional parallax, fade, spring deceleration). */
+/**
+ * Multi-layer transition respecting UiOption.TRANSITION_STYLE:
+ * 0 = Глубина (scale + directional parallax + spring),
+ * 1 = Плавный (soft fade + light slide),
+ * 2 = Быстрый (short crisp fade),
+ * 3 = Без переходов (instant).
+ */
 internal fun reMeshDepthTransition(
     direction: Int = 1,
     vertical: Boolean = false,
     tuning: MotionTuning = MotionTuning(),
     enabled: Boolean = true,
     fluid: Boolean = true,
-    highContrast: Boolean = false
+    highContrast: Boolean = false,
+    transitionStyle: Int = 0
 ): ContentTransform {
-    if (!enabled) return EnterTransition.None togetherWith ExitTransition.None
+    if (!enabled || transitionStyle == 3) {
+        return ContentTransform(EnterTransition.None, ExitTransition.None)
+    }
     val safe = tuning.sanitized()
+    if (transitionStyle == 2) {
+        return ContentTransform(
+            targetContentEnter = fadeIn(reMeshTween(safe.duration(130), true)),
+            initialContentExit = fadeOut(reMeshTween(safe.duration(90), true)),
+            sizeTransform = SizeTransform(clip = false)
+        )
+    }
+    val sign = if (direction >= 0) 1 else -1
+    if (transitionStyle == 1) {
+        val slideSpec = reMeshTween<IntOffset>(safe.duration(210), true)
+        val slideIn = if (vertical) {
+            slideInVertically(slideSpec) { full -> (full * .035f * sign).toInt() }
+        } else {
+            slideInHorizontally(slideSpec) { full -> (full * .045f * sign).toInt() }
+        }
+        return ContentTransform(
+            targetContentEnter = fadeIn(reMeshTween(safe.duration(190), true)) + slideIn,
+            initialContentExit = fadeOut(reMeshTween(safe.duration(130), true)),
+            sizeTransform = SizeTransform(clip = false)
+        )
+    }
+
     val speed = safe.speed / 100f
     val speedSq = speed * speed
-    val depth = (safe.depth / 25f).coerceIn(.35f, 1.4f)
-    val sign = if (direction >= 0) 1 else -1
-    val scaleDelta = (if (fluid && !highContrast) .04f else .02f) * depth
-    val initialScale = (1f - scaleDelta).coerceIn(.94f, .99f)
-    val exitScale = (1f - scaleDelta * .85f).coerceIn(.94f, .99f)
+    val depth = (safe.depth / 25f).coerceIn(.35f, 1.3f)
+    val scaleDelta = (if (fluid && !highContrast) .032f else .018f) * depth
+    val initialScale = (1f - scaleDelta).coerceIn(.955f, .99f)
+    val exitScale = (1f - scaleDelta * .8f).coerceIn(.955f, .99f)
 
     val motionFloat: FiniteAnimationSpec<Float> = if (safe.spring > 0 && fluid) {
         spring(
-            dampingRatio = (.88f - safe.spring * .0015f).coerceIn(.74f, .92f),
-            stiffness = (380f * speedSq).coerceIn(160f, 1050f)
+            dampingRatio = (.88f - safe.spring * .0014f).coerceIn(.76f, .92f),
+            stiffness = (450f * speedSq).coerceIn(190f, 1200f)
         )
     } else {
-        reMeshTween(safe.duration(280), true)
+        reMeshTween(safe.duration(240), true)
     }
     val motionOffset: FiniteAnimationSpec<IntOffset> = if (safe.spring > 0 && fluid) {
         spring(
-            dampingRatio = (.88f - safe.spring * .0015f).coerceIn(.74f, .92f),
-            stiffness = (360f * speedSq).coerceIn(150f, 980f)
+            dampingRatio = (.88f - safe.spring * .0014f).coerceIn(.76f, .92f),
+            stiffness = (430f * speedSq).coerceIn(180f, 1150f)
         )
     } else {
-        reMeshTween(safe.duration(290), true)
+        reMeshTween(safe.duration(240), true)
     }
-    val fadeInSpec = reMeshTween<Float>(safe.duration(220), true)
-    val fadeOutSpec = reMeshTween<Float>(safe.duration(165), true)
+    val fadeInSpec = reMeshTween<Float>(safe.duration(190), true)
+    val fadeOutSpec = reMeshTween<Float>(safe.duration(140), true)
 
     val slideIn = if (vertical) {
-        slideInVertically(motionOffset) { full -> (full * .06f * depth * sign).toInt() }
+        slideInVertically(motionOffset) { full -> (full * .05f * depth * sign).toInt() }
     } else {
-        slideInHorizontally(motionOffset) { full -> (full * .09f * depth * sign).toInt() }
+        slideInHorizontally(motionOffset) { full -> (full * .07f * depth * sign).toInt() }
     }
     val slideOut = if (vertical) {
-        slideOutVertically(reMeshTween(safe.duration(200), true)) { full -> (-full * .035f * depth * sign).toInt() }
+        slideOutVertically(reMeshTween(safe.duration(170), true)) { full -> (-full * .025f * depth * sign).toInt() }
     } else {
-        slideOutHorizontally(reMeshTween(safe.duration(210), true)) { full -> (-full * .05f * depth * sign).toInt() }
+        slideOutHorizontally(reMeshTween(safe.duration(170), true)) { full -> (-full * .035f * depth * sign).toInt() }
     }
 
     return ContentTransform(
         targetContentEnter = fadeIn(fadeInSpec) + scaleIn(motionFloat, initialScale = initialScale) + slideIn,
-        initialContentExit = fadeOut(fadeOutSpec) + scaleOut(reMeshTween(safe.duration(200), true), targetScale = exitScale) + slideOut,
+        initialContentExit = fadeOut(fadeOutSpec) + scaleOut(reMeshTween(safe.duration(170), true), targetScale = exitScale) + slideOut,
         sizeTransform = SizeTransform(clip = false)
     )
 }
 
-/** Spring float-in entrance for dialogs and floating sheets (scale + subtle vertical lift + fade). */
+/** Spring float-in entrance for dialogs and floating sheets. Releases graphicsLayer after settling. */
 @Composable
 internal fun Modifier.reMeshDialogEntrance(
     key: Any = Unit,
-    offsetDp: Float = 20f
+    offsetDp: Float = 18f
 ): Modifier {
-    if (!reMeshMotionEnabled()) return this
     val options = LocalUiCustomization.current
+    val style = options[UiOption.TRANSITION_STYLE]
+    if (!reMeshMotionEnabled() || style == 3) return this
+    var done by remember(key) { mutableStateOf(false) }
+    if (done) return this
     val tuning = options.motionTuning
     val fluid = LocalFluidEffectsAllowed.current && options[UiOption.HIGH_CONTRAST] == 0
     val phase = remember(key) { Animatable(0f) }
     LaunchedEffect(phase) {
         val speed = tuning.speed / 100f
-        val spec: FiniteAnimationSpec<Float> = if (tuning.spring > 0 && fluid) {
-            spring(
-                dampingRatio = (.80f - tuning.spring * .0022f).coerceIn(.62f, .86f),
-                stiffness = (420f * speed * speed).coerceIn(170f, 1150f)
+        val spec: FiniteAnimationSpec<Float> = when {
+            style == 2 -> reMeshTween(tuning.duration(130), true)
+            style == 0 && tuning.spring > 0 && fluid -> spring(
+                dampingRatio = (.82f - tuning.spring * .0020f).coerceIn(.66f, .88f),
+                stiffness = (460f * speed * speed).coerceIn(190f, 1250f)
             )
-        } else {
-            reMeshTween(tuning.duration(260), true)
+            else -> reMeshTween(tuning.duration(220), true)
         }
         phase.animateTo(1f, spec)
+        done = true
     }
     return graphicsLayer {
         val p = phase.value
-        val depth = (tuning.depth / 25f).coerceIn(.4f, 1.4f)
+        val depth = (tuning.depth / 25f).coerceIn(.4f, 1.3f)
         alpha = p.coerceIn(0f, 1f)
-        val s = 1f - .065f * depth * (1f - p)
-        scaleX = s
-        scaleY = s
+        if (style == 0) {
+            val s = 1f - .055f * depth * (1f - p)
+            scaleX = s
+            scaleY = s
+        }
         translationY = offsetDp * depth * density * (1f - p)
     }
 }
@@ -370,28 +424,31 @@ internal fun animateReMeshProgress(
     targetValue: Float,
     label: String = "reMeshProgress"
 ): State<Float> {
-    val enabled = reMeshMotionEnabled()
     val options = LocalUiCustomization.current
+    val style = options[UiOption.TRANSITION_STYLE]
+    val enabled = reMeshMotionEnabled() && style != 3
     val tuning = options.motionTuning
     val clamped = if (targetValue.isFinite()) targetValue.coerceIn(0f, 1f) else 0f
     val fluid = LocalFluidEffectsAllowed.current && options[UiOption.FOCUS_MODE] == 0
     val spec: FiniteAnimationSpec<Float> = when {
         !enabled -> snap()
-        tuning.spring > 0 && fluid -> {
+        style == 2 -> reMeshTween(tuning.duration(150), true)
+        style == 0 && tuning.spring > 0 && fluid -> {
             val speed = tuning.speed / 100f
             spring(
                 dampingRatio = .92f,
-                stiffness = (240f * speed * speed).coerceIn(95f, 680f)
+                stiffness = (260f * speed * speed).coerceIn(100f, 700f)
             )
         }
-        else -> reMeshTween(tuning.duration(340), true)
+        else -> reMeshTween(tuning.duration(280), true)
     }
     return animateFloatAsState(targetValue = clamped, animationSpec = spec, label = label)
 }
 
 /**
- * Digital odometer with tabular numerals (tnum). Only changing digits roll vertically; punctuation and units stay still.
- * Automatically falls back to plain Text when motion is disabled or the value contains no digits.
+ * Lightweight digital odometer with tabular numerals (tnum).
+ * Static digits render as a single plain Text (zero AnimatedContent / SubcomposeLayout overhead).
+ * Only a digit that actually changed runs a brief GPU translationY/alpha roll.
  */
 @Composable
 internal fun ReMeshOdometerText(
@@ -411,7 +468,8 @@ internal fun ReMeshOdometerText(
         fontFeatureSettings = "tnum",
         fontWeight = fontWeight ?: style.fontWeight
     )
-    val motion = reMeshMotionEnabled()
+    val options = LocalUiCustomization.current
+    val motion = reMeshMotionEnabled() && options[UiOption.TRANSITION_STYLE] != 3
     if (!motion || value.none(Char::isDigit)) {
         Text(
             text = value,
@@ -424,9 +482,8 @@ internal fun ReMeshOdometerText(
         )
         return
     }
-    val tuning = LocalUiCustomization.current.motionTuning
-    val speed = tuning.speed / 100f
-    val fluid = LocalFluidEffectsAllowed.current && LocalUiCustomization.current[UiOption.FOCUS_MODE] == 0
+    val tuning = options.motionTuning
+    val duration = tuning.duration(if (options[UiOption.TRANSITION_STYLE] == 2) 120 else 200)
     Row(
         modifier = modifier.clearAndSetSemantics { contentDescription = value },
         verticalAlignment = Alignment.CenterVertically,
@@ -438,33 +495,13 @@ internal fun ReMeshOdometerText(
             val slotKey = len - 1 - i
             key(slotKey) {
                 if (ch.isDigit()) {
-                    AnimatedContent(
-                        targetState = ch,
-                        transitionSpec = {
-                            val dir = odometerDirection(initialState, targetState, descendingHint = descending)
-                            val slideSpec: FiniteAnimationSpec<IntOffset> = if (tuning.spring > 0 && fluid) {
-                                spring(
-                                    dampingRatio = (.82f - tuning.spring * .0016f).coerceIn(.68f, .88f),
-                                    stiffness = (520f * speed * speed).coerceIn(220f, 1300f)
-                                )
-                            } else {
-                                reMeshTween(tuning.duration(210), true)
-                            }
-                            val fadeSpec = reMeshTween<Float>(tuning.duration(170), true)
-                            val enter = slideInVertically(slideSpec) { h -> if (dir >= 0) h else -h } + fadeIn(fadeSpec)
-                            val exit = slideOutVertically(reMeshTween(tuning.duration(170), true)) { h -> if (dir >= 0) -h else h } + fadeOut(fadeSpec)
-                            enter.togetherWith(exit).using(SizeTransform(clip = true))
-                        },
-                        label = "odometerDigit"
-                    ) { digit ->
-                        Text(
-                            text = digit.toString(),
-                            style = tabularStyle,
-                            color = resolvedColor,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                    OdometerDigit(
+                        digit = ch,
+                        style = tabularStyle,
+                        color = resolvedColor,
+                        durationMillis = duration,
+                        descending = descending
+                    )
                 } else {
                     Text(
                         text = ch.toString(),
@@ -475,6 +512,68 @@ internal fun ReMeshOdometerText(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OdometerDigit(
+    digit: Char,
+    style: TextStyle,
+    color: Color,
+    durationMillis: Int,
+    descending: Boolean
+) {
+    var settled by remember { mutableStateOf(digit) }
+    var previous by remember { mutableStateOf(digit) }
+    var dir by remember { mutableIntStateOf(1) }
+    val progress = remember { Animatable(1f) }
+
+    LaunchedEffect(digit) {
+        if (digit != settled) {
+            previous = settled
+            dir = odometerDirection(settled, digit, descendingHint = descending)
+            settled = digit
+            progress.snapTo(0f)
+            progress.animateTo(1f, reMeshTween(durationMillis, true))
+            previous = digit
+        }
+    }
+
+    if (previous == settled || progress.value >= .995f) {
+        Text(
+            text = settled.toString(),
+            style = style,
+            color = color,
+            maxLines = 1,
+            softWrap = false
+        )
+    } else {
+        Box(Modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+            Text(
+                text = previous.toString(),
+                modifier = Modifier.graphicsLayer {
+                    val p = progress.value
+                    translationY = (if (dir >= 0) -size.height else size.height) * p
+                    alpha = (1f - p).coerceIn(0f, 1f)
+                },
+                style = style,
+                color = color,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = settled.toString(),
+                modifier = Modifier.graphicsLayer {
+                    val p = progress.value
+                    translationY = (if (dir >= 0) size.height else -size.height) * (1f - p)
+                    alpha = p.coerceIn(0f, 1f)
+                },
+                style = style,
+                color = color,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

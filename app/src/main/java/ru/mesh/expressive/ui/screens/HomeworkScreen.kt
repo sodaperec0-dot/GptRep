@@ -142,7 +142,8 @@ internal fun HomeworkContent(
                                     tuning = options.motionTuning,
                                     enabled = motion,
                                     fluid = fluid,
-                                    highContrast = highContrast
+                                    highContrast = highContrast,
+                                    transitionStyle = options[UiOption.TRANSITION_STYLE]
                                 )
                             },
                             modifier = Modifier.weight(1f),

@@ -69,6 +69,7 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
     val motion = reMeshMotionEnabled()
     val fluid = LocalFluidEffectsAllowed.current && uiOptions[UiOption.FOCUS_MODE] == 0
     val highContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
+    val transitionStyle = uiOptions[UiOption.TRANSITION_STYLE]
     AnimatedContent(
         targetState = viewMode,
         transitionSpec = {
@@ -78,7 +79,8 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                 tuning = uiOptions.motionTuning,
                 enabled = motion,
                 fluid = fluid,
-                highContrast = highContrast
+                highContrast = highContrast,
+                transitionStyle = transitionStyle
             )
         },
         label = "marksViewMode"

@@ -42,7 +42,8 @@ internal fun LayoutCoordinates.onScreenPosition(view: android.view.View): Offset
 internal fun LessonDetailTitle(title: String, origin: Offset?, accent: Color, modifier: Modifier = Modifier) {
     val view = LocalView.current
     val options = LocalUiCustomization.current
-    val animate = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current && origin != null && options[UiOption.MOTION_MORPH] == 0
+    val style = options[UiOption.TRANSITION_STYLE]
+    val animate = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current && origin != null && options[UiOption.MOTION_MORPH] == 0 && style == 0
     var destination by remember { mutableStateOf<Offset?>(null) }
     val progress = remember(title, origin, animate) { Animatable(if (animate) 0f else 1f) }
     val measured = destination != null
@@ -95,8 +96,9 @@ internal fun MeshDetailPane(
 ) {
     if (fullScreen) {
         val options = LocalUiCustomization.current
-        val animate = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current
-        val morph = animate && options[UiOption.MOTION_MORPH] == 0
+        val style = options[UiOption.TRANSITION_STYLE]
+        val animate = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current && style != 3
+        val morph = animate && options[UiOption.MOTION_MORPH] == 0 && style == 0
         val glass = LocalMeshGlass.current
         val contrast = options[UiOption.HIGH_CONTRAST] == 1
         val wallpaper = AuroraWallpaperStore.read(LocalContext.current, "app")
@@ -111,15 +113,15 @@ internal fun MeshDetailPane(
             if (!animate) {
                 progress.snapTo(if (closing) 0f else 1f)
             } else if (closing) {
-                progress.animateTo(0f, reMeshTween(tuning.duration(210), true))
+                progress.animateTo(0f, reMeshTween(tuning.duration(if (style == 2) 115 else 190), true))
             } else {
-                val openSpec: FiniteAnimationSpec<Float> = if (tuning.spring > 0 && morph) {
-                    spring(
-                        dampingRatio = (.86f - tuning.spring * .0016f).coerceIn(.72f, .90f),
-                        stiffness = (370f * speed * speed).coerceIn(155f, 1020f)
+                val openSpec: FiniteAnimationSpec<Float> = when {
+                    style == 2 -> reMeshTween(tuning.duration(135), true)
+                    tuning.spring > 0 && morph -> spring(
+                        dampingRatio = (.86f - tuning.spring * .0016f).coerceIn(.74f, .90f),
+                        stiffness = (420f * speed * speed).coerceIn(180f, 1120f)
                     )
-                } else {
-                    reMeshTween(tuning.duration(280), true)
+                    else -> reMeshTween(tuning.duration(240), true)
                 }
                 progress.animateTo(1f, openSpec)
             }
@@ -188,24 +190,28 @@ internal fun MeshDetailPane(
         }
     } else {
         val options = LocalUiCustomization.current
+        val style = options[UiOption.TRANSITION_STYLE]
         val tuning = options.motionTuning
-        val animate = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current && options[UiOption.HIGH_CONTRAST] == 0
-        val morph = animate && options[UiOption.MOTION_MORPH] == 0
+        val animate = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current && options[UiOption.HIGH_CONTRAST] == 0 && style != 3
+        val morph = animate && options[UiOption.MOTION_MORPH] == 0 && style == 0
+        var sheetSettled by remember(title, origin) { mutableStateOf(!animate) }
         val sheetPhase = remember(title, origin) { Animatable(if (animate) 0f else 1f) }
         LaunchedEffect(sheetPhase, animate) {
             if (!animate) {
                 sheetPhase.snapTo(1f)
+                sheetSettled = true
             } else {
                 val speed = tuning.speed / 100f
-                val spec: FiniteAnimationSpec<Float> = if (tuning.spring > 0) {
-                    spring(
-                        dampingRatio = (.84f - tuning.spring * .0016f).coerceIn(.70f, .88f),
-                        stiffness = (390f * speed * speed).coerceIn(160f, 1050f)
+                val spec: FiniteAnimationSpec<Float> = when {
+                    style == 2 -> reMeshTween(tuning.duration(130), true)
+                    tuning.spring > 0 && morph -> spring(
+                        dampingRatio = (.86f - tuning.spring * .0016f).coerceIn(.74f, .90f),
+                        stiffness = (430f * speed * speed).coerceIn(180f, 1150f)
                     )
-                } else {
-                    reMeshTween(tuning.duration(260), true)
+                    else -> reMeshTween(tuning.duration(220), true)
                 }
                 sheetPhase.animateTo(1f, spec)
+                sheetSettled = true
             }
         }
         val sheetView = LocalView.current
@@ -224,8 +230,8 @@ internal fun MeshDetailPane(
                 )
             }
         ) {
-            Column(
-                modifier = Modifier
+            val contentMod = if (animate && !sheetSettled) {
+                Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned {
                         val loc = IntArray(2)
@@ -233,24 +239,24 @@ internal fun MeshDetailPane(
                         sheetPosition = Offset(loc[0].toFloat(), loc[1].toFloat())
                     }
                     .graphicsLayer {
-                        if (animate) {
-                            val p = sheetPhase.value
-                            val inv = (1f - p).coerceAtLeast(0f)
-                            val depth = (tuning.depth / 25f).coerceIn(.35f, 1.4f)
-                            alpha = (.25f + .75f * p).coerceIn(0f, 1f)
-                            val scaleSpan = (if (morph && origin != null) .055f else .032f) * depth
-                            val s = (1f - scaleSpan * inv).coerceIn(.92f, 1.01f)
+                        val p = sheetPhase.value
+                        val inv = (1f - p).coerceAtLeast(0f)
+                        val depth = (tuning.depth / 25f).coerceIn(.35f, 1.3f)
+                        alpha = (.25f + .75f * p).coerceIn(0f, 1f)
+                        if (morph) {
+                            val scaleSpan = (if (origin != null) .048f else .028f) * depth
+                            val s = (1f - scaleSpan * inv).coerceIn(.93f, 1.01f)
                             scaleX = s
                             scaleY = s
-                            if (morph && origin != null && size.width > 0f) {
+                            if (origin != null && size.width > 0f) {
                                 val relX = ((origin.x - (sheetPosition?.x ?: 0f)) / size.width).coerceIn(.12f, .88f)
                                 transformOrigin = TransformOrigin(relX, .15f)
                             }
-                            translationY = 18.dp.toPx() * depth * inv
                         }
-                    },
-                content = content
-            )
+                        translationY = 16.dp.toPx() * depth * inv
+                    }
+            } else Modifier.fillMaxWidth()
+            Column(modifier = contentMod, content = content)
         }
     }
 }

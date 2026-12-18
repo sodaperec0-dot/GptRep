@@ -675,7 +675,8 @@ fun DashboardContent(
                                 tuning = dashOptions.motionTuning,
                                 enabled = dashMotion,
                                 fluid = dashFluid,
-                                highContrast = dashHighContrast
+                                highContrast = dashHighContrast,
+                                transitionStyle = dashOptions[UiOption.TRANSITION_STYLE]
                             )
                         },
                         label = "dashboardScheduleEmpty"

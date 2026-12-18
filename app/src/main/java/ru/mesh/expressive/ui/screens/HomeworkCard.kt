@@ -151,15 +151,17 @@ internal fun HomeworkCard(
                     Modifier
                         .width(4.dp)
                         .height(22.dp)
-                        .graphicsLayer { alpha = if (highContrast) 1f else (1f - .55f * doneProgress) }
-                        .background(subjectAccent(title), MaterialTheme.shapes.small)
+                        .background(
+                            subjectAccent(title).copy(alpha = if (highContrast) 1f else (1f - .55f * doneProgress)),
+                            MaterialTheme.shapes.small
+                        )
                 )
                 Text(
                     title,
-                    modifier = Modifier.weight(1f).graphicsLayer { alpha = dimAlpha },
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = titleColor,
+                    color = titleColor.copy(alpha = dimAlpha),
                     textDecoration = strike
                 )
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -187,10 +189,14 @@ internal fun HomeworkCard(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .graphicsLayer {
-                                scaleX = checkBounce.value
-                                scaleY = checkBounce.value
-                            }
+                            .then(
+                                if (kotlin.math.abs(checkBounce.value - 1f) > .002f) {
+                                    Modifier.graphicsLayer {
+                                        scaleX = checkBounce.value
+                                        scaleY = checkBounce.value
+                                    }
+                                } else Modifier
+                            )
                             .semantics {
                                 contentDescription = if (sending || retry) "Отметка · $title" else "$complete · $title"
                             }
@@ -200,9 +206,9 @@ internal fun HomeworkCard(
             if (homework.description.isNotBlank()) {
                 Text(
                     homework.description,
-                    Modifier.padding(end = 4.dp).graphicsLayer { alpha = dimAlpha },
+                    Modifier.padding(end = 4.dp),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = bodyColor,
+                    color = bodyColor.copy(alpha = dimAlpha),
                     textDecoration = strike,
                     maxLines = lines,
                     overflow = TextOverflow.Ellipsis

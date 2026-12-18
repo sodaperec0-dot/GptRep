@@ -205,7 +205,8 @@ internal fun ScheduleContent(
                                         tuning = uiOptions.motionTuning,
                                         enabled = motion,
                                         fluid = fluid,
-                                        highContrast = highContrast
+                                        highContrast = highContrast,
+                                        transitionStyle = uiOptions[UiOption.TRANSITION_STYLE]
                                     )
                                 },
                                 modifier = Modifier.align(Alignment.CenterVertically),

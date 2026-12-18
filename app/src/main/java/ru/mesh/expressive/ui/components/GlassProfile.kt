@@ -104,16 +104,19 @@ internal fun dimpleRadius(hold: Float, minDimension: Float, density: Float): Flo
     return base * (.55f + .45f * h.coerceAtMost(1f))
 }
 
-/** Delicate refraction strength in dp for each glass quality. Battery Saver never refracts. */
+/** Delicate refraction strength in dp for each glass quality. Only High/Ultra/Auto refract; Battery Saver and Balanced stay pure Canvas. */
 internal fun waterRefractionDp(quality: Int): Float = when (quality) {
-    4 -> 2.6f
-    3 -> 2.2f
-    0 -> 1.8f
-    2 -> 1.3f
+    4 -> 2.4f
+    3 -> 1.9f
+    0 -> 1.3f
     else -> 0f
 }
 
-/** Depth transform parameters for a HorizontalPager page synchronized with the floating dock lens. */
+/**
+ * Depth transform for a HorizontalPager page.
+ * Parallax peaks mid-swipe and returns strictly to 0 at rest (0 and +/-1) so adjacent pages never bleed past edges.
+ * Alpha stays at 1f to avoid full-screen FBO offscreen compositing during swipes.
+ */
 internal data class PagerDepthTransform(
     val scale: Float,
     val alpha: Float,
@@ -128,11 +131,11 @@ internal fun pagerDepthTransform(
     val offset = if (pageOffset.isFinite()) pageOffset.coerceIn(-1f, 1f) else 0f
     val depth = if (depthFactor.isFinite()) depthFactor.coerceIn(0f, 1.5f) else 0f
     val distance = abs(offset)
-    val smooth = distance * distance * (3f - 2f * distance)
-    val scale = (1f - .04f * smooth * depth).coerceIn(.94f, 1f)
-    val alpha = if (highContrast) 1f else (1f - .26f * smooth * depth.coerceAtMost(1.1f)).coerceIn(.64f, 1f)
-    val parallax = offset * .10f * depth
-    return PagerDepthTransform(scale, alpha, parallax)
+    val envelope = (1f - distance).coerceIn(0f, 1f)
+    val bell = 4f * distance * envelope
+    val scale = (1f - (if (highContrast) .015f else .032f) * bell * depth).coerceIn(.955f, 1f)
+    val parallax = offset * envelope * .10f * depth
+    return PagerDepthTransform(scale, 1f, parallax)
 }
 
 /** Vertical rolling direction for an odometer digit: 1 rolls up (increment), -1 rolls down (decrement), 0 static. */

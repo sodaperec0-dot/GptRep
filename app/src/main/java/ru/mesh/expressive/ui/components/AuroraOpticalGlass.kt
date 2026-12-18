@@ -359,12 +359,9 @@ internal object WaterRefraction {
             float2 samplePos = p - dir * shift;
             half4 col = content.eval(samplePos);
             float slopeMag = abs(shift);
-            if (slopeMag > 0.22) {
-                float2 spread = dir * (shift * 0.24);
-                col.r = min(content.eval(samplePos + spread).r, col.a);
-                col.b = min(content.eval(samplePos - spread).b, col.a);
+            if (slopeMag > 0.25) {
                 float lightCatch = max(dot(dir * sign(shift), float2(-0.5407, -0.8412)), 0.0);
-                col.rgb += (col.a - col.rgb) * min(slopeMag * 0.032, 0.14) * (0.35 + 0.65 * lightCatch);
+                col.rgb += (col.a - col.rgb) * min(slopeMag * 0.028, 0.12) * (0.35 + 0.65 * lightCatch);
             }
             return col;
         }
