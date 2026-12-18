@@ -66,7 +66,8 @@ internal fun LessonCard(
     val fill = if (active) colors.primaryContainer else colors.surfaceContainerLow
     val ink = if (active) colors.onPrimaryContainer else colors.onSurface
     val secondary = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
-    val click = if (onClick == null) Modifier else Modifier.reMeshPress(interaction, .985f)
+    val shape = meshCardShape()
+    val click = if (onClick == null) Modifier else Modifier.reMeshPress(interaction, .982f, shape, colors.primary)
         .combinedClickable(interactionSource = interaction, indication = null, role = Role.Button,
             onClickLabel = "Открыть урок", onClick = { onClick(origin) },
             onLongClickLabel = "Действия с уроком", onLongClick = { radialOpen = true })
@@ -75,7 +76,6 @@ internal fun LessonCard(
         emphasized -> 20.dp
         else -> 15.dp
     }
-    val shape = meshCardShape()
     MeshCard(Modifier.fillMaxWidth().clip(shape).then(click), shape = shape, containerColor = fill) {
         Column(Modifier.fillMaxWidth().padding(inset),
             verticalArrangement = Arrangement.spacedBy(if (isCompact) 5.dp else 8.dp)) {

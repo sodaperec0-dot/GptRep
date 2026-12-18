@@ -8,6 +8,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -20,6 +23,7 @@ import ru.mesh.expressive.ui.theme.ExpressiveCardShape
 import ru.mesh.expressive.ui.theme.LocalMeshGlass
 import ru.mesh.expressive.ui.theme.LocalMeshGlassOpacity
 import ru.mesh.expressive.ui.theme.LocalMeshModern
+import ru.mesh.expressive.ui.theme.allowsGlassEffects
 
 @Composable
 internal fun meshCardShape(classicShape: Shape = ExpressiveCardShape): Shape =
@@ -67,6 +71,20 @@ internal fun MeshCard(
         }
     }
     val lens = glass && opacity < 1f
+    val bodySheen = if (lens && !contrast && level != MeshCardLevel.FLAT && options.allowsGlassEffects) {
+        val accent = colors.primary
+        Modifier.drawWithCache {
+            val lift = Brush.linearGradient(
+                0f to Color.White.copy(alpha = if (raisedGlass) (if (dark) .09f else .18f) else (if (dark) .045f else .10f)),
+                .36f to Color.Transparent,
+                .74f to Color.Transparent,
+                1f to (if (dark) Color.Black.copy(alpha = .09f) else accent.copy(alpha = .05f)),
+                start = Offset.Zero,
+                end = Offset(size.width * .85f, size.height)
+            )
+            onDrawBehind { drawRect(lift) }
+        }
+    } else Modifier
     Surface(
         modifier = modifier
             .reactiveGlass(shape, enabled = glass && !contrast)
@@ -80,6 +98,6 @@ internal fun MeshCard(
             colors.outlineVariant.copy(alpha = if (contrast || outline == 1) 1f else 0.55f)
         )
     ) {
-        Column(content = content)
+        Column(modifier = bodySheen, content = content)
     }
 }

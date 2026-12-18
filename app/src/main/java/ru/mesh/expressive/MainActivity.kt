@@ -1727,9 +1727,10 @@ private fun ReMeshDockItem(
     track: GlassTrack?, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tuning = LocalUiCustomization.current.motionTuning
     val showLabel = labels == 0 || (labels == 1 && selected)
-    val iconScale by animateFloatAsState(if (selected) 1.08f else 1f,
-        animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIconScale")
+    val iconScale by animateFloatAsState(if (selected) 1.10f else 1f,
+        animationSpec = ru.mesh.expressive.ui.components.reMeshSpring(tuning, reMeshMotionEnabled(), fallbackDuration = 205), label = "dockIconScale")
     val liquid = track != null
     val selectedInk = track?.ink ?: colors.onPrimaryContainer
     val inactiveInk = track?.inactive ?: colors.onSurfaceVariant
@@ -1746,7 +1747,7 @@ private fun ReMeshDockItem(
     val height = if (liquid && labels in 0..1) 56.dp else 48.dp
     val interactive = modifier.heightIn(min = height).clip(MaterialTheme.shapes.medium)
         .selectable(selected = selected, interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Tab, onClick = onClick)
-        .reMeshPress(press, .94f)
+        .reMeshPress(press, .93f, MaterialTheme.shapes.medium, colors.primary)
     if (labels == 3) {
         Row(interactive.padding(2.dp).background(indicator, CircleShape).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {

@@ -65,11 +65,13 @@ internal fun HomeworkCard(
         })
     }, { radialOpen = false })
 
+    val cardShape = meshCardShape()
     MeshCard(
-        modifier = Modifier.fillMaxWidth().reMeshPress(interaction, .985f)
+        modifier = Modifier.fillMaxWidth().reMeshPress(interaction, .982f, cardShape, colors.primary)
             .combinedClickable(interactionSource = interaction, indication = null,
                 onClickLabel = "Открыть задание", role = Role.Button, onClick = onClick,
-                onLongClickLabel = "Действия с заданием", onLongClick = { radialOpen = true })
+                onLongClickLabel = "Действия с заданием", onLongClick = { radialOpen = true }),
+        shape = cardShape
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 5.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {

@@ -17,10 +17,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.ui.theme.LocalMeshGlass
+import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.PillShape
+import ru.mesh.expressive.ui.theme.UiOption
+import ru.mesh.expressive.ui.theme.allowsGlassEffects
 
 // Keep standard Material semantics, keyboard focus, disabled behavior and caller-specified colors.
 @Composable
@@ -31,8 +36,25 @@ private fun meshShape(requested: Shape): Shape {
 }
 
 @Composable
-private fun Modifier.meshPress(enabled: Boolean, source: MutableInteractionSource, minHeight: Int): Modifier {
-    return heightIn(min = minHeight.dp).reMeshPress(source, if (enabled) 0.97f else 1f)
+private fun Modifier.meshPress(
+    enabled: Boolean,
+    source: MutableInteractionSource,
+    minHeight: Int,
+    shape: Shape,
+    glowColor: Color,
+    pressedScale: Float = 0.96f,
+    reactive: Boolean = true
+): Modifier {
+    val options = LocalUiCustomization.current
+    val glassActive = enabled && LocalMeshGlass.current && options.allowsGlassEffects
+    return heightIn(min = minHeight.dp)
+        .reMeshPress(
+            source = source,
+            pressedScale = if (enabled) pressedScale else 1f,
+            glowShape = if (enabled && options[UiOption.HIGH_CONTRAST] == 0) shape else null,
+            glowColor = glowColor
+        )
+        .reactiveGlass(shape, enabled = reactive && glassActive)
 }
 
 @Composable
@@ -48,10 +70,34 @@ fun MeshButton(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable RowScope.() -> Unit
 ) {
-    Button(onClick = onClick, modifier = modifier.meshPress(enabled, interactionSource, 48),
-        enabled = enabled, shape = meshShape(shape), colors = colors, elevation = elevation,
-        border = border ?: if (LocalMeshGlass.current && enabled) BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.24f)) else null,
-        contentPadding = contentPadding, interactionSource = interactionSource, content = content)
+    val options = LocalUiCustomization.current
+    val resolvedShape = meshShape(shape)
+    val glassActive = LocalMeshGlass.current && enabled && options.allowsGlassEffects
+    val resolvedBorder = border ?: if (glassActive && options[UiOption.OUTLINE] != 2) {
+        val rim = MaterialTheme.colorScheme.onPrimary
+        BorderStroke(1.dp, Brush.verticalGradient(listOf(rim.copy(alpha = 0.42f), rim.copy(alpha = 0.14f))))
+    } else null
+    val resolvedElevation = elevation ?: if (glassActive) {
+        ButtonDefaults.buttonElevation(
+            defaultElevation = 2.dp,
+            pressedElevation = 0.dp,
+            hoveredElevation = 4.dp,
+            focusedElevation = 3.dp,
+            disabledElevation = 0.dp
+        )
+    } else null
+    Button(
+        onClick = onClick,
+        modifier = modifier.meshPress(enabled, interactionSource, 48, resolvedShape, MaterialTheme.colorScheme.onPrimary, pressedScale = 0.955f),
+        enabled = enabled,
+        shape = resolvedShape,
+        colors = colors,
+        elevation = resolvedElevation,
+        border = resolvedBorder,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        content = content
+    )
 }
 
 @Composable
@@ -67,9 +113,32 @@ fun MeshFilledTonalButton(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable RowScope.() -> Unit
 ) {
-    FilledTonalButton(onClick = onClick, modifier = modifier.meshPress(enabled, interactionSource, 48),
-        enabled = enabled, shape = meshShape(shape), colors = colors, elevation = elevation,
-        border = border, contentPadding = contentPadding, interactionSource = interactionSource, content = content)
+    val options = LocalUiCustomization.current
+    val resolvedShape = meshShape(shape)
+    val glassActive = LocalMeshGlass.current && enabled && options.allowsGlassEffects
+    val resolvedBorder = border ?: if (glassActive && options[UiOption.OUTLINE] == 0) {
+        BorderStroke(
+            1.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.34f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                )
+            )
+        )
+    } else null
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.meshPress(enabled, interactionSource, 48, resolvedShape, MaterialTheme.colorScheme.primary, pressedScale = 0.96f),
+        enabled = enabled,
+        shape = resolvedShape,
+        colors = colors,
+        elevation = elevation,
+        border = resolvedBorder,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        content = content
+    )
 }
 
 @Composable
@@ -85,10 +154,20 @@ fun MeshOutlinedButton(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable RowScope.() -> Unit
 ) {
-    OutlinedButton(onClick = onClick, modifier = modifier.meshPress(enabled, interactionSource, 48),
-        enabled = enabled, shape = meshShape(shape), colors = colors, elevation = elevation,
+    val resolvedShape = meshShape(shape)
+    val accent = MaterialTheme.colorScheme.primary
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.meshPress(enabled, interactionSource, 48, resolvedShape, accent, pressedScale = 0.96f),
+        enabled = enabled,
+        shape = resolvedShape,
+        colors = colors,
+        elevation = elevation,
         border = border ?: BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-        contentPadding = contentPadding, interactionSource = interactionSource, content = content)
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        content = content
+    )
 }
 
 @Composable
@@ -104,7 +183,17 @@ fun MeshTextButton(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable RowScope.() -> Unit
 ) {
-    TextButton(onClick = onClick, modifier = modifier.meshPress(enabled, interactionSource, 48),
-        enabled = enabled, shape = meshShape(shape), colors = colors, elevation = elevation, border = border,
-        contentPadding = contentPadding, interactionSource = interactionSource, content = content)
+    val resolvedShape = meshShape(shape)
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.meshPress(enabled, interactionSource, 48, resolvedShape, MaterialTheme.colorScheme.primary, pressedScale = 0.965f, reactive = false),
+        enabled = enabled,
+        shape = resolvedShape,
+        colors = colors,
+        elevation = elevation,
+        border = border,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        content = content
+    )
 }

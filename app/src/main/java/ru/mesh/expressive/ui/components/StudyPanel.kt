@@ -118,7 +118,11 @@ internal fun <T> StudySwitch(
                     else -> colors.onPrimary
                 }
                 val interaction = remember { MutableInteractionSource() }
-                val scale by animateFloatAsState(if (picked) 1f else .96f, reMeshTween(195, motion), label = "studyChoice")
+                val scale by animateFloatAsState(
+                    if (picked) 1.02f else .95f,
+                    reMeshSpring(options.motionTuning, motion, fallbackDuration = 195),
+                    label = "studyChoice"
+                )
                 Row(
                     width.then(lens?.slot(index) ?: Modifier).heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
                         .then(if (picked && lens == null) Modifier.background(colors.primary) else Modifier)
@@ -128,11 +132,11 @@ internal fun <T> StudySwitch(
                                     if (feedback) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(option)
                                 }
-                            }).reMeshPress(interaction, .965f).padding(6.dp),
+                            }).reMeshPress(interaction, .96f, MaterialTheme.shapes.medium, colors.primary).padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (withIcons) Icon(icon(option), null, Modifier.size(18.dp), tint = ink)
+                    if (withIcons) Icon(icon(option), null, Modifier.size(18.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = ink)
                     Text(names[index], style = style, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
                         fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium,
                         textAlign = TextAlign.Center, color = ink)

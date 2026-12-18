@@ -124,7 +124,7 @@ internal fun Modifier.auroraGlass(
     val custom = material == GlassMaterial.CUSTOM
     val bend = if (custom) spec[UiOption.GLASS_BEND] * 5f else material.bend
     val quality = spec[UiOption.GLASS_QUALITY]
-    val samplingScale = when (quality) { 4 -> 1f; 3 -> .66f; 2 -> .50f; else -> .42f }
+    val samplingScale = glassSamplingScale(quality)
     val source = LocalAuroraBackdrop.current.takeIf { sampleBackdrop && quality != 1 }
     val contentSource = LocalAuroraContentBackdrop.current.takeIf { quality != 1 }
     val dark = MaterialTheme.colorScheme.background.luminance() < .4f
@@ -146,12 +146,13 @@ internal fun Modifier.auroraGlass(
             rounded.bottomRightCornerRadius.x, rounded.bottomLeftCornerRadius.x
         )
         val blur = spec.glassBlur.dp.toPx() * material.diffusion * .62f
-        val dispersion = if (quality == 4 || (quality >= 3 && material == GlassMaterial.PRISM)) material.dispersion.dp.toPx() else 0f
+        val dispersionScale = glassDispersionScale(quality, material == GlassMaterial.PRISM)
+        val dispersion = material.dispersion.dp.toPx() * dispersionScale
         val profile = glassProfile(size.minDimension, bend.dp.toPx(), material.bevel.dp.toPx(), dispersion)
         val optics = if (source != null && Build.VERSION.SDK_INT >= 31 && size.minDimension >= 1f) {
             GlassOptics(
                 size.width.roundToInt(), size.height.roundToInt(), radii, blur,
-                profile.bend, profile.bevel, profile.dispersion, contrast, samplingScale
+                profile.bend, profile.bevel, profile.dispersion, contrast, dark, samplingScale
             )
         } else null
         val edge = if (rim && size.minDimension > 0f) {
@@ -176,7 +177,7 @@ internal fun Modifier.auroraGlass(
 @RequiresApi(31)
 private class GlassOptics(
     width: Int, height: Int, radii: FloatArray, blur: Float, bend: Float, bevel: Float, dispersion: Float,
-    contrast: Float, private val scale: Float
+    contrast: Float, dark: Boolean, private val scale: Float
 ) {
     private val margin = ceil((2 * blur + bend + dispersion + 2) * scale).toInt()
     private val sampleWidth = ceil(width * scale).toInt()
@@ -188,7 +189,7 @@ private class GlassOptics(
         val refraction = if (Build.VERSION.SDK_INT >= 33) {
             try {
                 glassRefraction(sampleWidth, sampleHeight, margin, FloatArray(4) { radii[it] * scale },
-                    bend * scale, bevel * scale, dispersion * scale, contrast)
+                    bend * scale, bevel * scale, dispersion * scale, contrast, if (dark) 1f else 0f)
             } catch (_: IllegalArgumentException) {
                 null
             }
@@ -242,7 +243,7 @@ private class GlassOptics(
 @RequiresApi(33)
 private fun glassRefraction(
     width: Int, height: Int, margin: Int, radii: FloatArray, bend: Float, bevel: Float, dispersion: Float,
-    contrast: Float
+    contrast: Float, isDark: Float
 ): RenderEffect {
     val shader = RuntimeShader(
         """
@@ -254,6 +255,7 @@ private fun glassRefraction(
         uniform float bevel;
         uniform float dispersion;
         uniform float contrast;
+        uniform float isDark;
 
         half4 main(float2 p) {
             float2 centered = p - halfExtent - margin;
@@ -270,25 +272,39 @@ private fun glassRefraction(
             float2 rounded = max(q, 0.0);
             float2 normal = sign(centered) * (length(rounded) > 0.001 ? normalize(rounded) : face);
             float slope = edge * edge;
+            float rimCurve = slope * (3.0 - 2.0 * edge);
+            float lip = slope * slope;
             float2 bent = p - normal * (slope * min(bend, shoulder));
             half4 color = backdrop.eval(bent);
             if (dispersion > 0.0 && slope > 0.001) {
-                float2 spread = normal * (slope * dispersion);
+                float prismWeight = edge * (0.45 + 0.55 * edge);
+                float2 spread = normal * (prismWeight * dispersion);
                 color.r = min(backdrop.eval(bent + spread).r, color.a);
                 color.b = min(backdrop.eval(bent - spread).b, color.a);
+                // Delicate caustic band along the steepest curved shoulder.
+                float shoulderBand = smoothstep(0.32, 0.88, edge) * (1.0 - smoothstep(0.88, 1.0, edge));
+                float causticAngle = 0.5 + 0.5 * dot(normal, float2(-0.5407, -0.8412));
+                color.rgb += float3(0.03, 0.075, 0.095) * color.a * shoulderBand * causticAngle * min(dispersion * 0.45, 0.85);
             }
-            float lighting = dot(normal, float2(-0.56, -0.83));
-            float fresnel = slope * slope;
+            float keyLight = dot(normal, float2(-0.5407, -0.8412));
+            float bounceLight = dot(normal, float2(0.5588, 0.8293));
             float3 rgb = color.rgb;
             float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));
-            rgb += (color.a - rgb) * fresnel * max(lighting, 0.0) * (0.18 + 0.24 * (1.0 - luma));
-            rgb *= 1.0 - fresnel * max(-lighting, 0.0) * 0.28;
+            // Top-left specular catch + thin lip glint.
+            float specularLift = mix(0.24, 0.19, isDark) + mix(0.16, 0.28, isDark) * (1.0 - luma);
+            rgb += (color.a - rgb) * (rimCurve * 0.55 + lip * 0.45) * max(keyLight, 0.0) * specularLift;
+            // Internal exit reflection along the opposing lower bevel.
+            rgb += (color.a - rgb) * lip * max(bounceLight, 0.0) * mix(0.12, 0.15, isDark);
+            // Volumetric depth trough just inside the outer bevel for physical separation.
+            float innerDepth = smoothstep(0.08, 0.44, edge) * (1.0 - smoothstep(0.50, 0.90, edge));
+            rgb *= 1.0 - innerDepth * mix(0.045, 0.11, isDark);
+            rgb *= 1.0 - lip * max(-keyLight, 0.0) * mix(0.14, 0.30, isDark);
             if (contrast > 0.0) {
                 rgb = mix(rgb, float3(color.a), .42 * (1.0 - smoothstep(.16, .64, luma)));
             } else if (contrast < 0.0) {
                 rgb *= 1.0 - .41 * smoothstep(.29, .86, luma);
             }
-            return half4(rgb, color.a);
+            return half4(clamp(rgb, 0.0, color.a), color.a);
         }
         """.trimIndent()
     )
@@ -299,5 +315,6 @@ private fun glassRefraction(
     shader.setFloatUniform("bend", bend)
     shader.setFloatUniform("bevel", bevel)
     shader.setFloatUniform("dispersion", dispersion)
+    shader.setFloatUniform("isDark", isDark)
     return RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
 }

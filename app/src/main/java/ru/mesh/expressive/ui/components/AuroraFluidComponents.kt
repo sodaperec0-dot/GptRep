@@ -67,7 +67,6 @@ internal fun RadialActionsDialog(
     val feedback = LocalHapticFeedbackEnabled.current
     val animate = reMeshMotionEnabled() && LocalFluidEffectsAllowed.current
     val options = LocalUiCustomization.current
-    val speed = options.motionSpeed
     val forceList = options[UiOption.RADIAL_ACTIONS] == 1
     val requestedLayout = if (configurable) options[UiOption.RADIAL_SHAPE] else 0
     // A six-action semicircle would place touch targets too close together.
@@ -75,7 +74,11 @@ internal fun RadialActionsDialog(
     val showLabels = !configurable || options[UiOption.RADIAL_LABELS] == 0
     val spacing = if (configurable) options[UiOption.RADIAL_SPACING] else 0
     val phase = remember { Animatable(if (animate) 0f else 1f) }
-    LaunchedEffect(animate) { if (animate) phase.animateTo(1f, tween(AuroraFluid.duration(240,speed))) else phase.snapTo(1f) }
+    val tuning = options.motionTuning
+    LaunchedEffect(animate, tuning) {
+        if (animate) phase.animateTo(1f, reMeshSpring(tuning, enabled = true, fallbackDuration = 240))
+        else phase.snapTo(1f)
+    }
     var actionTaken by remember { mutableStateOf(false) }
     fun select(action: RadialAction, alternate: Boolean = false) {
         if (actionTaken) return
@@ -112,27 +115,33 @@ internal fun RadialActionsDialog(
                 Box(Modifier.size(extent), contentAlignment = Alignment.Center) {
                     val color = MaterialTheme.colorScheme.primary
                     Canvas(Modifier.matchParentSize()) {
-                        drawCircle(color.copy(alpha=.09f), radius = size.minDimension*.38f)
-                        drawCircle(color.copy(alpha=.35f), radius = radius.toPx(), style = Stroke(1.dp.toPx()))
-                        drawCircle(Brush.radialGradient(listOf(color.copy(alpha=.25f),color.copy(alpha=.05f),Color.Transparent)),radius=size.minDimension*.44f)
+                        val p = AuroraPrism.reveal(phase.value)
+                        drawCircle(color.copy(alpha=.10f * p), radius = size.minDimension*.39f * (.84f + .16f * p))
+                        drawCircle(color.copy(alpha=.36f * p), radius = radius.toPx() * (.92f + .08f * p), style = Stroke(1.2.dp.toPx()))
+                        drawCircle(Color.White.copy(alpha=.22f * p), radius = radius.toPx() * (.92f + .08f * p) + 1.5.dp.toPx(), style = Stroke(.8.dp.toPx()))
+                        drawCircle(Brush.radialGradient(listOf(color.copy(alpha=.28f * p),color.copy(alpha=.06f * p),Color.Transparent)),radius=size.minDimension*.45f)
                     }
                     actions.forEachIndexed { index, action ->
                         val (x, y) = points[index]
                         val emphasis by animateFloatAsState(
-                            if (hovered == index) 1.13f else 1f,
-                            reMeshTween(150, animate), label = "radialFocus"
+                            if (hovered == index) 1.14f else 1f,
+                            reMeshSpring(tuning, animate, fallbackDuration = 150), label = "radialFocus"
                         )
                         val shape = MaterialTheme.shapes.extraLarge
+                        val itemPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         Surface(modifier = Modifier.offset(radius*x*AuroraPrism.reveal(phase.value),radius*y*AuroraPrism.reveal(phase.value)).size(buttonWidth, buttonHeight).graphicsLayer {
                                 val p = AuroraPrism.reveal(phase.value)
-                                alpha = p; scaleX = (.72f + .28f * p) * emphasis; scaleY = scaleX
-                            }.auroraGlass(shape),
+                                val bounce = phase.value.coerceIn(0f, 1.08f)
+                                alpha = p; scaleX = (.70f + .30f * bounce) * emphasis; scaleY = scaleX
+                            }.reMeshPress(itemPress, 0.92f, shape, color).auroraGlass(shape, raised = true),
                             shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=if (ru.mesh.expressive.ui.theme.LocalMeshGlass.current && LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 0) .88f else 1f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha=.5f))) {
+                            border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha=.46f))) {
                             Column(Modifier.fillMaxSize()
                                 .reactiveGlass(shape, ru.mesh.expressive.ui.theme.LocalMeshGlass.current)
                                 .combinedClickable(
                                     enabled = !actionTaken && phase.value >= .95f,
+                                    interactionSource = itemPress,
+                                    indication = androidx.compose.foundation.LocalIndication.current,
                                     role = Role.Button,
                                     onLongClickLabel = if (action.onLongPress != null) "Новая заметка" else null,
                                     onLongClick = action.onLongPress?.let { { select(action, alternate = true) } },
@@ -300,14 +309,19 @@ internal fun IslandCapsule(
         2 -> Modifier.widthIn(max = 240.dp)
         else -> Modifier
     }
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(modifier, contentAlignment = Alignment.Center) {
         Surface(
             onClick = onClick,
-            modifier = width.fillMaxWidth().reactiveGlass(shape, glass)
+            interactionSource = press,
+            modifier = width.fillMaxWidth()
+                .reMeshPress(press, 0.965f, shape, colors.primary)
+                .reactiveGlass(shape, glass)
                 .auroraGlass(shape, enabled = glass, raised = true, rim = options[UiOption.OUTLINE] != 2),
             shape = shape,
             color = background,
             contentColor = ink,
+            shadowElevation = if (glass) 8.dp else 0.dp,
             border = if (glass) null else androidx.compose.foundation.BorderStroke(1.dp, outline),
             content = content,
         )

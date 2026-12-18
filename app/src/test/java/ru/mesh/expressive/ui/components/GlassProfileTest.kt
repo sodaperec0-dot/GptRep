@@ -33,4 +33,85 @@ class GlassProfileTest {
         }
         assertEquals(0f, defaults.withMotionTuning(MotionTuning(100, 40, 0)).glassResponse, 0f)
     }
+
+    @Test fun qualityPresetsScaleSamplingAndDispersionSafely() {
+        assertEquals(1f, glassSamplingScale(4), 0f)
+        assertTrue(glassSamplingScale(3) > glassSamplingScale(0))
+        assertTrue(glassSamplingScale(0) > glassSamplingScale(2))
+        assertTrue(glassSamplingScale(2) > glassSamplingScale(1))
+
+        assertEquals(0f, glassDispersionScale(1, true), 0f)
+        assertEquals(0f, glassDispersionScale(2, true), 0f)
+        assertTrue(glassDispersionScale(0, false) > 0f)
+        assertTrue(glassDispersionScale(0, true) > glassDispersionScale(0, false))
+        assertTrue(glassDispersionScale(3, true) > glassDispersionScale(3, false))
+        assertEquals(1f, glassDispersionScale(4, false), 0f)
+    }
+
+    @Test fun geometryHelpersClampOvershootAndInvalidInputs() {
+        assertEquals(.28f, causticShoulderPhase(null), 0f)
+        assertEquals(.28f, causticShoulderPhase(Float.NaN), 0f)
+        assertEquals(0f, causticShoulderPhase(-.5f), 0f)
+        assertEquals(1f, causticShoulderPhase(2f), 0f)
+
+        assertEquals(0f, insetCornerRadius(2f, 5f), 0f)
+        assertEquals(0f, insetCornerRadius(Float.NaN, 2f), 0f)
+        assertEquals(14f, insetCornerRadius(18f, 4f), 0f)
+
+        assertEquals(0f, clampSlotPosition(2f, 0), 0f)
+        assertEquals(0f, clampSlotPosition(2f, 1), 0f)
+        assertEquals(0f, clampSlotPosition(Float.NaN, 4), 0f)
+        assertEquals(0f, clampSlotPosition(-.4f, 4), 0f)
+        assertEquals(3f, clampSlotPosition(3.6f, 4), 0f)
+        assertEquals(1.5f, clampSlotPosition(1.5f, 4), 0f)
+    }
+
+    @Test fun rippleExpandsMonotonicallyAndRespectsBounds() {
+        val disabled = rippleSample(.4f, 1f, 0f)
+        assertEquals(0f, disabled.ringAlpha, 0f)
+        assertEquals(0f, disabled.coreAlpha, 0f)
+        assertEquals(0f, disabled.rimAlpha, 0f)
+
+        val invalid = rippleSample(Float.NaN, Float.POSITIVE_INFINITY, Float.NaN)
+        assertEquals(0f, invalid.ringAlpha, 0f)
+        assertEquals(0f, invalid.rimAlpha, 0f)
+
+        val start = rippleSample(0f, 1f, 1f)
+        val mid = rippleSample(.35f, 1f, 1f)
+        val end = rippleSample(1f, 1f, 1f)
+        assertTrue(start.radiusFraction < mid.radiusFraction)
+        assertTrue(mid.radiusFraction < end.radiusFraction)
+        assertTrue(start.rimAlpha < mid.rimAlpha)
+        assertTrue(mid.rimAlpha < end.rimAlpha)
+        assertTrue(mid.coreAlpha > end.coreAlpha)
+        for (sample in listOf(start, mid, end)) {
+            assertTrue(sample.ringAlpha in 0f..1f)
+            assertTrue(sample.coreAlpha in 0f..1f)
+            assertTrue(sample.rimAlpha in 0f..1f)
+        }
+    }
+
+    @Test fun pressPhysicsAreStifferOnPressAndBoundedAcrossTuningExtremes() {
+        val press = pressPhysics(MotionTuning(100, 40, 25), pressing = true)
+        val release = pressPhysics(MotionTuning(100, 40, 25), pressing = false)
+        assertTrue(press.stiffness > release.stiffness)
+        assertTrue(press.dampingRatio > release.dampingRatio)
+        assertTrue(press.pressDipFraction > 0f)
+        assertEquals(0f, release.pressDipFraction, 0f)
+
+        val flat = pressPhysics(MotionTuning(100, 40, 0), pressing = true)
+        assertEquals(0f, flat.pressDipFraction, 0f)
+
+        for (speed in listOf(0, 50, 100, 150, 300)) {
+            for (spring in listOf(-10, 0, 40, 100, 200)) {
+                for (depth in listOf(-10, 0, 25, 100, 200)) {
+                    val down = pressPhysics(MotionTuning(speed, spring, depth), pressing = true)
+                    val up = pressPhysics(MotionTuning(speed, spring, depth), pressing = false)
+                    assertTrue(down.dampingRatio in .5f..1f && up.dampingRatio in .5f..1f)
+                    assertTrue(down.stiffness >= 180f && up.stiffness >= 120f)
+                    assertTrue(down.pressDipFraction in 0f..1.4f)
+                }
+            }
+        }
+    }
 }

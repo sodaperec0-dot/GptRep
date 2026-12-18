@@ -24,6 +24,8 @@ import ru.mesh.expressive.ui.components.MeshCard
 import ru.mesh.expressive.ui.components.LocalFloatingDockClearance
 import ru.mesh.expressive.ui.components.auroraGlass
 import ru.mesh.expressive.ui.components.reactiveGlass
+import ru.mesh.expressive.ui.components.reMeshPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -581,7 +583,14 @@ fun DashboardContent(
                                     if (recentMarks.isEmpty()) Text("Пока нет загруженных оценок", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 recentMarks.take(listOf(3, 5, 8)[blockSize]).forEach { (subject, mark) ->
-                                    MeshCard(Modifier.fillMaxWidth().clickable { openRecent(mark) }) {
+                                    val press = remember { MutableInteractionSource() }
+                                    val markShape = ru.mesh.expressive.ui.components.meshCardShape()
+                                    MeshCard(
+                                        Modifier.fillMaxWidth()
+                                            .reMeshPress(press, .982f, markShape, MaterialTheme.colorScheme.primary)
+                                            .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current) { openRecent(mark) },
+                                        shape = markShape
+                                    ) {
                                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(subject, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(mark.rawValue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge,
