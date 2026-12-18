@@ -476,7 +476,7 @@ fun UpdateAvailableDialog(
                                         color = contentInk
                                     )
                                 }
-                                else -> Unit
+                                UpdateStage.Idle, UpdateStage.Retry -> Unit
                             }
                         }
                     }
