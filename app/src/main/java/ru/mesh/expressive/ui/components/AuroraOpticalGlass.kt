@@ -114,7 +114,8 @@ internal fun Modifier.auroraGlass(
     shape: Shape,
     enabled: Boolean = LocalMeshGlass.current,
     rim: Boolean = true,
-    raised: Boolean = false
+    raised: Boolean = false,
+    sampleBackdrop: Boolean = true
 ): Modifier {
     val spec = LocalUiCustomization.current
     if (!enabled || spec[UiOption.HIGH_CONTRAST] == 1) return this
@@ -124,7 +125,7 @@ internal fun Modifier.auroraGlass(
     val bend = if (custom) spec[UiOption.GLASS_BEND] * 5f else material.bend
     val quality = spec[UiOption.GLASS_QUALITY]
     val samplingScale = when (quality) { 4 -> 1f; 3 -> .66f; 2 -> .50f; else -> .42f }
-    val source = LocalAuroraBackdrop.current.takeIf { quality != 1 }
+    val source = LocalAuroraBackdrop.current.takeIf { sampleBackdrop && quality != 1 }
     val contentSource = LocalAuroraContentBackdrop.current.takeIf { quality != 1 }
     val dark = MaterialTheme.colorScheme.background.luminance() < .4f
     val accent = MaterialTheme.colorScheme.primary

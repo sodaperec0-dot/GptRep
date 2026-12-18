@@ -56,6 +56,10 @@ import ru.mesh.expressive.ui.components.RadialDestination
 import ru.mesh.expressive.ui.components.LocalAuroraBackdrop
 import ru.mesh.expressive.ui.components.auroraBackdropSource
 import ru.mesh.expressive.ui.components.auroraGlass
+import ru.mesh.expressive.ui.components.glassSelection
+import ru.mesh.expressive.ui.components.GlassTrack
+import ru.mesh.expressive.ui.components.rememberGlassTrack
+import ru.mesh.expressive.ui.components.reactiveGlass
 import ru.mesh.expressive.ui.components.rememberAuroraBackdrop
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
@@ -1643,21 +1647,23 @@ fun ExpressiveFloatingDock(
     val horizontal = when (panelStyle) { 1 -> 0.dp; 3 -> 28.dp; else -> 10.dp }
     val minHeight = if (panelStyle == 3 || panelStyle == 5) 50.dp else 58.dp
     val colors = MaterialTheme.colorScheme
-    val fill = if (LocalMeshGlass.current) colors.background else colors.surface
     val glass = LocalMeshGlass.current || panelStyle == 4
+    val track = if (glass && uiOptions.allowsGlassEffects) rememberGlassTrack() else null
+    val fill = track?.base ?: if (LocalMeshGlass.current) colors.background else colors.surface
+    val passive = track?.inactive ?: colors.onSurfaceVariant
     val requested = if (glass) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f
     val wallpaper = LocalHasWallpaper.current
-    val alpha = remember(fill, colors.onSurfaceVariant, uiOptions, requested, wallpaper) {
-        uiOptions.readingAlpha(fill, colors.onSurfaceVariant, requested, wallpaper)
+    val alpha = remember(fill, passive, uiOptions, requested, wallpaper) {
+        uiOptions.readingAlpha(fill, passive, requested, wallpaper)
     }
     Surface(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp)
-            .auroraGlass(dockShape, enabled = LocalMeshGlass.current || panelStyle == 4),
+            .reactiveGlass(dockShape, enabled = glass)
+            .auroraGlass(dockShape, enabled = glass, raised = true, rim = uiOptions[UiOption.OUTLINE] != 2),
         shape = dockShape,
         color = fill.copy(alpha = alpha),
-        shadowElevation = if (LocalMeshGlass.current) 8.dp else 0.dp,
-        border = if (LocalMeshGlass.current) androidx.compose.foundation.BorderStroke(1.dp,
-            androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.primary.copy(alpha=.62f), colors.surface, colors.tertiary.copy(alpha=.48f))))
+        shadowElevation = if (glass) 8.dp else 0.dp,
+        border = if (glass && uiOptions[UiOption.HIGH_CONTRAST] == 0) null
             else androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp)) {
@@ -1677,14 +1683,16 @@ fun ExpressiveFloatingDock(
             val row = if (maxWidth < minWidth) Modifier.horizontalScroll(rememberScrollState()).width(minWidth)
                 else Modifier.fillMaxWidth()
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(row.heightIn(min = minHeight).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                val lens = glassSelection(track, active, names.size)
+                Row(row.heightIn(min = minHeight).selectableGroup().then(lens?.indicator ?: Modifier),
+                    verticalAlignment = Alignment.CenterVertically) {
                     names.forEachIndexed { index, label ->
                         val tab = tabs.getOrNull(index)
                         key(tab?.first) {
                             val width by animateFloatAsState(plan.widths[index],
                                 animationSpec = reMeshTween(240, motion && plan.labels == 3), label = "dockWidth")
                             ReMeshDockItem(index == active, tab?.second ?: ReMeshIcons.MoreHoriz, label, plan.labels,
-                                Modifier.weight(width)) {
+                                Modifier.weight(width).then(lens?.slot(index) ?: Modifier), track) {
                                 if (tab == null) onOpenMenu?.invoke() else onTabSelected(tab.first)
                             }
                         }
@@ -1699,44 +1707,52 @@ fun ExpressiveFloatingDock(
 }
 
 @Composable
-private fun ReMeshDockItem(selected: Boolean, image: ImageVector, label: String, labels: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun ReMeshDockItem(
+    selected: Boolean, image: ImageVector, label: String, labels: Int, modifier: Modifier,
+    track: GlassTrack?, onClick: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val showLabel = labels == 0 || (labels == 1 && selected)
     val iconScale by animateFloatAsState(if (selected) 1.06f else 1f,
         animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIconScale")
-    val indicator by androidx.compose.animation.animateColorAsState(
+    val liquid = track != null
+    val selectedInk = track?.ink ?: colors.onPrimaryContainer
+    val inactiveInk = track?.inactive ?: colors.onSurfaceVariant
+    val indicator = if (liquid) Color.Transparent else androidx.compose.animation.animateColorAsState(
         if (selected) colors.primaryContainer else Color.Transparent,
         animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIndicator"
-    )
+    ).value
     val press = remember { MutableInteractionSource() }
-    val interactive = modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
+    val height = if (liquid && labels in 0..1) 56.dp else 48.dp
+    val interactive = modifier.heightIn(min = height).clip(MaterialTheme.shapes.medium)
         .selectable(selected = selected, interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Tab, onClick = onClick)
         .reMeshPress(press, .94f)
     if (labels == 3) {
         Row(interactive.padding(2.dp).background(indicator, CircleShape).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Icon(image, if (selected) null else label, Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                tint = if (selected) selectedInk else inactiveInk)
             AnimatedVisibility(visible = selected, enter = if (reMeshMotionEnabled()) fadeIn(reMeshTween(180)) + expandHorizontally(reMeshTween(220)) else EnterTransition.None,
                 exit = if (reMeshMotionEnabled()) fadeOut(reMeshTween(100)) + shrinkHorizontally(reMeshTween(180)) else ExitTransition.None) {
                 Text(label, Modifier.padding(start = 4.dp).fillMaxWidth(), style = MaterialTheme.typography.labelSmall,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold, maxLines = 1,
+                    color = selectedInk, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
         return
     }
     Column(
-        interactive,
+        if (liquid && showLabel) interactive.padding(vertical = 6.dp) else interactive,
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.widthIn(min = 42.dp).height(29.dp).background(indicator, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+        Box(Modifier.widthIn(min = 42.dp).height(if (liquid) 26.dp else 29.dp).background(indicator, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
             Icon(image, if (showLabel) null else label, Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                tint = if (selected) selectedInk else inactiveInk)
         }
         if (showLabel) Text(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall, maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = if (liquid) (if (selected) selectedInk else inactiveInk) else Color.Unspecified,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 

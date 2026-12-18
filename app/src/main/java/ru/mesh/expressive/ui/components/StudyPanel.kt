@@ -29,6 +29,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.theme.LocalMeshGlass
+import ru.mesh.expressive.ui.theme.LocalHasWallpaper
+import ru.mesh.expressive.ui.theme.LocalMeshGlassOpacity
+import ru.mesh.expressive.ui.theme.allowsGlassEffects
+import ru.mesh.expressive.ui.theme.readingAlpha
 import ru.mesh.expressive.ui.theme.LocalUiCustomization
 import ru.mesh.expressive.ui.theme.UiOption
 
@@ -74,7 +78,16 @@ internal fun <T> StudySwitch(
     val density = LocalDensity.current
     val style = MaterialTheme.typography.labelLarge
     val motion = reMeshMotionEnabled()
-    Surface(modifier = modifier.selectableGroup(), color = colors.surfaceContainerHigh, shape = shape) {
+    val options = LocalUiCustomization.current
+    val glass = LocalMeshGlass.current && options.allowsGlassEffects
+    val alpha = options.glassAlpha(UiOption.GLASS_CARD, LocalMeshGlassOpacity.current)
+    val track = if (glass) rememberGlassTrack() else null
+    val fill = if (track != null) track.base.copy(alpha = options.readingAlpha(
+        track.base, track.inactive, alpha, LocalHasWallpaper.current
+    )) else colors.surfaceContainerHigh
+    Surface(modifier = modifier.selectableGroup().reactiveGlass(shape, glass)
+        .auroraGlass(shape, enabled = glass, rim = options[UiOption.OUTLINE] != 2, sampleBackdrop = false),
+        color = fill, shape = shape) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(3.dp)) {
             val cell = constraints.maxWidth / values.size
             val names = values.map(label)
@@ -87,14 +100,19 @@ internal fun <T> StudySwitch(
             val widest = widths.max()
             val withIcons = icon != null && widest + with(density) { 24.dp.roundToPx() } <= cell
             val stack = widths.sum() > constraints.maxWidth
+            val lens = glassSelection(track, values.indexOf(selected), values.size, vertical = stack)
             val button: @Composable (Int, T, Modifier) -> Unit = { index, option, width ->
                 val picked = option == selected
-                val ink = if (picked) colors.onPrimary else colors.onSurfaceVariant
+                val ink = when {
+                    !picked -> track?.inactive ?: colors.onSurfaceVariant
+                    track != null -> track.ink
+                    else -> colors.onPrimary
+                }
                 val interaction = remember { MutableInteractionSource() }
                 val scale by animateFloatAsState(if (picked) 1f else .96f, reMeshTween(195, motion), label = "studyChoice")
                 Row(
-                    width.heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-                        .then(if (picked) Modifier.background(colors.primary) else Modifier)
+                    width.then(lens?.slot(index) ?: Modifier).heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
+                        .then(if (picked && lens == null) Modifier.background(colors.primary) else Modifier)
                         .selectable(selected = picked, role = Role.Tab, interactionSource = interaction,
                             indication = androidx.compose.foundation.LocalIndication.current, onClick = {
                                 if (!picked) {
@@ -111,9 +129,10 @@ internal fun <T> StudySwitch(
                         textAlign = TextAlign.Center, color = ink)
                 }
             }
-            if (stack) Column {
+            val indicator = lens?.indicator ?: Modifier
+            if (stack) Column(indicator) {
                 values.forEachIndexed { index, value -> button(index, value, Modifier.fillMaxWidth()) }
-            } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).then(indicator)) {
                 values.forEachIndexed { index, value ->
                     val weight = if (widest <= cell) 1f else widths[index].toFloat()
                     button(index, value, Modifier.weight(weight).fillMaxHeight())
