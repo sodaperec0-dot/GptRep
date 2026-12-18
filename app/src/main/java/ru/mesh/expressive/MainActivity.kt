@@ -1492,6 +1492,7 @@ fun MeshMainApp(
                 releaseInfo = update.release,
                 downloadImmediately = update.downloadImmediately,
                 onDismiss = viewModel::dismissUpdateDialog,
+                onSkipRelease = { viewModel.skipUpdateRelease(update.release.tagName) },
                 onFallbackOpenBrowser = { targetUrl ->
                     try {
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl))

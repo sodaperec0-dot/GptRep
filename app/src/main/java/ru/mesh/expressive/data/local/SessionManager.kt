@@ -451,6 +451,10 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
         get() = prefs.getString("seen_release_version", "").orEmpty()
         set(value) = prefs.edit().putString("seen_release_version", value).apply()
 
+    var skippedUpdateTag: String
+        get() = prefs.getString("skipped_update_tag", "").orEmpty()
+        set(value) = prefs.edit().putString("skipped_update_tag", value).apply()
+
     var marksViewMode: String
         get() = prefs.getString("marks_view_mode", "BY_DATE") ?: "BY_DATE"
         set(value) = prefs.edit().putString("marks_view_mode", value).apply()

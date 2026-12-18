@@ -60,7 +60,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (buildUnsignedRelease) {
                 null
             } else if (hasReleaseKeystore) {

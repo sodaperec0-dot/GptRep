@@ -846,14 +846,16 @@ class MeshMainViewModel(
     fun triggerBackgroundUpdateAndCounterCheck() {
         if (!_isAutoUpdatesAndCounterEnabled.value || automaticUpdateCheck?.isActive == true) return
         automaticUpdateCheck = viewModelScope.launch {
+            delay(1_800L)
             val release = try {
                 gitHubUpdateManager.checkForUpdates()
             } catch (e: java.io.IOException) {
                 delay(20_000)
                 loadReleaseData { gitHubUpdateManager.checkForUpdates() }
             } ?: return@launch
+            val skipped = release.tagName.isNotBlank() && release.tagName == sessionManager.skippedUpdateTag
             val postponed = release.tagName == postponedUpdateTag && android.os.SystemClock.elapsedRealtime() < postponedUntil
-            if (!postponed && _availableUpdate.value == null && _isAutoUpdatesAndCounterEnabled.value) {
+            if (!skipped && !postponed && _availableUpdate.value == null && _isAutoUpdatesAndCounterEnabled.value) {
                 _availableUpdate.value = UpdatePrompt(release)
             }
         }
@@ -915,6 +917,13 @@ class MeshMainViewModel(
     fun dismissUpdateDialog() {
         postponedUpdateTag = _availableUpdate.value?.release?.tagName
         postponedUntil = android.os.SystemClock.elapsedRealtime() + 30 * 60 * 1000L
+        _availableUpdate.value = null
+    }
+
+    fun skipUpdateRelease(tagName: String) {
+        if (tagName.isNotBlank()) {
+            sessionManager.skippedUpdateTag = tagName
+        }
         _availableUpdate.value = null
     }
 

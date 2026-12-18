@@ -273,11 +273,15 @@ fun DashboardContent(
     val visibleWeek = remember(week, hiddenExtra) {
         if (hiddenExtra) week.mapValues { (_, rows) -> rows.filterNot { it.isExtraActivity } } else week
     }
-    val selectedDay = dashboardSelection(now, visibleWeek, dashboardDay)
-    val actualToday = if (week.isNotEmpty()) visibleWeek.lessonsOn(today) else scheduleToday.filter {
-        it.date.isBlank() || it.date.substringBefore('T') == today.toString()
+    val selectedDay = remember(now, visibleWeek, dashboardDay) {
+        dashboardSelection(now, visibleWeek, dashboardDay)
     }
-    val nextLesson = remember(week, now, hiddenExtra, scheduleToday, scheduleTomorrow) {
+    val actualToday = remember(week, visibleWeek, scheduleToday, today) {
+        if (week.isNotEmpty()) visibleWeek.lessonsOn(today) else scheduleToday.filter {
+            it.date.isBlank() || it.date.substringBefore('T') == today.toString()
+        }
+    }
+    val nextLesson = remember(week, now, hiddenExtra, scheduleToday, scheduleTomorrow, actualToday) {
         if (week.isEmpty()) ru.mesh.expressive.util.upcomingLesson(actualToday, scheduleTomorrow, now.toLocalTime())
         else week.upcomingAt(now, hiddenExtra)?.upcoming
     }
@@ -301,22 +305,26 @@ fun DashboardContent(
     }
     val endOfDay = agenda.lastBell
     val evening = endOfDay?.let { now.toLocalTime() >= it } == true
-    val priorityLesson = actualToday.filter {
-        !it.isCanceled && (!(adaptive || timerMode != null) || (it != agenda.focus && it != agenda.following)) &&
-            (it.isReplacement || it.isControlWork ||
-            it.lessonFormName?.contains("контрольн", ignoreCase = true) == true) &&
-            ru.mesh.expressive.util.parseLessonTime(it.endTime)?.let { end -> end > now.toLocalTime() } == true
-    }.minByOrNull { it.startTime }
-    val priorityHomework = homeworkList.firstOrNull {
-        !it.isDone && ru.mesh.expressive.util.homeworkDeadline(it) == today
+    val priorityLesson = remember(actualToday, adaptive, timerMode, agenda, now) {
+        actualToday.filter {
+            !it.isCanceled && (!(adaptive || timerMode != null) || (it != agenda.focus && it != agenda.following)) &&
+                (it.isReplacement || it.isControlWork ||
+                it.lessonFormName?.contains("контрольн", ignoreCase = true) == true) &&
+                ru.mesh.expressive.util.parseLessonTime(it.endTime)?.let { end -> end > now.toLocalTime() } == true
+        }.minByOrNull { it.startTime }
+    }
+    val priorityHomework = remember(homeworkList, today) {
+        homeworkList.firstOrNull {
+            !it.isDone && ru.mesh.expressive.util.homeworkDeadline(it) == today
+        }
     }
     val feedState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val next = ru.mesh.expressive.util.nextLessonDate(today, week)
-    val dayTitle = "к " + next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+    val next = remember(today, week) { ru.mesh.expressive.util.nextLessonDate(today, week) }
+    val dayTitle = remember(next) { "к " + next.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) }
     val nextBoard = remember(homeworkList, today, next) {
         buildHomeworkBoard(homeworkList, today, next, HomeworkFilter.NEXT)
     }
-    val tomorrowHw = nextBoard.rows.map { it.task }.filterNot { it.isDone }
+    val tomorrowHw = remember(nextBoard) { nextBoard.rows.map { it.task }.filterNot { it.isDone } }
     val homeworkState = homeworkCoverage.listState(today, homeworkList.isNotEmpty(), isRefreshing, !isLoggedIn)
     val nextState = homeworkCoverage.listState(today, nextBoard.total > 0, isRefreshing, !isLoggedIn, listOf(next))
     val preparation = when {
@@ -327,17 +335,19 @@ fun DashboardContent(
         else -> "осталось ${tomorrowHw.size} из ${nextBoard.total}"
     }
 
-    val order = when {
-        !adaptive -> dashboardLayout.order
-        parent && evening -> listOf("HOMEWORK", "RECENT_MARKS", "SERVICES", "SCHEDULE", "VACATIONS")
-        parent && endOfDay != null -> listOf("SCHEDULE", "RECENT_MARKS", "HOMEWORK", "SERVICES", "VACATIONS")
-        parent -> listOf("RECENT_MARKS", "HOMEWORK", "SERVICES", "SCHEDULE", "VACATIONS")
-        evening || endOfDay == null -> listOf("HOMEWORK","RECENT_MARKS","SCHEDULE","SUMMARY","SERVICES","VACATIONS")
-        else -> listOf("SCHEDULE","HOMEWORK","RECENT_MARKS","SUMMARY","SERVICES","VACATIONS")
+    val order = remember(adaptive, dashboardLayout, parent, evening, endOfDay) {
+        when {
+            !adaptive -> dashboardLayout.order
+            parent && evening -> listOf("HOMEWORK", "RECENT_MARKS", "SERVICES", "SCHEDULE", "VACATIONS")
+            parent && endOfDay != null -> listOf("SCHEDULE", "RECENT_MARKS", "HOMEWORK", "SERVICES", "VACATIONS")
+            parent -> listOf("RECENT_MARKS", "HOMEWORK", "SERVICES", "SCHEDULE", "VACATIONS")
+            evening || endOfDay == null -> listOf("HOMEWORK","RECENT_MARKS","SCHEDULE","SUMMARY","SERVICES","VACATIONS")
+            else -> listOf("SCHEDULE","HOMEWORK","RECENT_MARKS","SUMMARY","SERVICES","VACATIONS")
+        }
     }
     val hasTomorrowHw = tomorrowHw.isNotEmpty()
     val sectionTitle = if (hasTomorrowHw) "Задания $dayTitle" else "Ближайшие задания"
-    val displayedHw = remember(homeworkList, today, next) {
+    val displayedHw = remember(homeworkList, today, next, hasTomorrowHw, tomorrowHw) {
         if (hasTomorrowHw) tomorrowHw else {
             val rows = buildHomeworkBoard(homeworkList, today, next, HomeworkFilter.DEADLINE).rows
             rows.sortedBy { row -> when {
