@@ -1340,6 +1340,9 @@ fun MeshMainApp(
                 val dockBackdrop = rememberAuroraBackdrop(floatingDock)
                 val clearance = with(density) { dockHeight.toDp() }
                 val pagerMoving = remember(pagerState) { { pagerState.isScrollInProgress } }
+                val freezeDockBackdrop = remember(pagerState, currentTab) {
+                    { pagerState.isScrollInProgress || currentTab != MainTab.DASHBOARD }
+                }
                 CompositionLocalProvider(
                     LocalFloatingDockClearance provides if (floatingDock) clearance else 0.dp,
                     ru.mesh.expressive.ui.components.LocalGlassMotionFreeze provides pagerMoving
@@ -1350,7 +1353,7 @@ fun MeshMainApp(
                 AnimatedContent(
                     targetState = currentTab.takeUnless(dockTabs::contains),
                     modifier = Modifier.fillMaxSize().padding(bottom = if (currentTab == MainTab.AUTH || floatingDock) 0.dp else
-                        clearance).auroraBackdropSource(dockBackdrop, freezeWhile = pagerMoving),
+                        clearance).auroraBackdropSource(dockBackdrop, freezeWhile = freezeDockBackdrop),
                     transitionSpec = {
                         ru.mesh.expressive.ui.components.reMeshDepthTransition(
                             direction = if (targetState != null) 1 else -1,
@@ -1371,7 +1374,7 @@ fun MeshMainApp(
                             state = pagerState,
                             userScrollEnabled = currentTab == pagerTab && currentTab in dockTabs && uiOptions[UiOption.DOCK_SWIPE] == 0 &&
                                 (currentTab != MainTab.MARKS || marksMode != MarksViewMode.BY_DATE),
-                            beyondBoundsPageCount = 0,
+                            beyondBoundsPageCount = (dockTabs.size - 1).coerceIn(1, 3),
                             key = { dockTabs[it].name },
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
@@ -1416,7 +1419,7 @@ fun MeshMainApp(
                     val isHaptic = ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled.current
                     val haptic = LocalHapticFeedback.current
                     CompositionLocalProvider(
-                        LocalAuroraContentBackdrop provides dockBackdrop,
+                        LocalAuroraContentBackdrop provides if (currentTab == MainTab.DASHBOARD) dockBackdrop else null,
                         ru.mesh.expressive.ui.components.LocalGlassMotionFreeze provides pagerMoving
                     ) {
                     ExpressiveFloatingDock(
