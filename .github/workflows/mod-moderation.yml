@@ -1,0 +1,71 @@
+name: ReMesh Mods Moderation Gate
+
+on:
+  pull_request:
+    branches: [mods-catalog]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-mod-submission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Anti-spam and integrity check
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, subprocess, sys
+
+          base_ref = "origin/" + os.environ.get("GITHUB_BASE_REF", "mods-catalog")
+          diff = subprocess.check_output(["git", "diff", "--name-only", base_ref + "...HEAD"], text=True).splitlines()
+          diff = [f.strip() for f in diff if f.strip()]
+
+          if not diff:
+              sys.exit("No changed files in PR.")
+
+          allowed_re = re.compile(r"^(index\.json|mods/[a-z0-9][a-z0-9._-]{1,63}\.remeshmod)$")
+          mod_files = []
+          for f in diff:
+              if not allowed_re.match(f):
+                  sys.exit(f"Disallowed file in mod submission PR: {f}")
+              if f.startswith("mods/"):
+                  mod_files.append(f)
+
+          # Anti-spam: maximum 1 mod file per PR so every submission is reviewed individually.
+          if len(mod_files) > 1:
+              sys.exit(f"Anti-spam limit: at most 1 .remeshmod per PR (found {len(mod_files)}).")
+
+          with open("index.json", "r", encoding="utf-8") as fh:
+              index = json.load(fh)
+          if not isinstance(index, dict) or not isinstance(index.get("mods"), list):
+              sys.exit("index.json must be an object with a 'mods' array.")
+
+          seen_ids = set()
+          for entry in index["mods"]:
+              mid = entry.get("id", "")
+              if not re.match(r"^[a-z0-9][a-z0-9._-]{1,63}$", mid):
+                  sys.exit(f"Invalid mod id in index.json: {mid}")
+              if mid in seen_ids:
+                  sys.exit(f"Duplicate mod id in index.json: {mid}")
+              seen_ids.add(mid)
+              url = entry.get("downloadUrl", "")
+              if not url.startswith("https://"):
+                  sys.exit(f"Non-HTTPS downloadUrl for {mid}")
+              local_path = f"mods/{mid}.remeshmod"
+              if not os.path.isfile(local_path):
+                  sys.exit(f"Missing mod file referenced by index.json: {local_path}")
+              data = open(local_path, "rb").read()
+              if len(data) == 0 or len(data) > 2 * 1024 * 1024:
+                  sys.exit(f"Invalid mod size for {local_path}: {len(data)} bytes")
+              actual_sha = hashlib.sha256(data).hexdigest()
+              declared_sha = (entry.get("sha256") or "").lower()
+              if declared_sha != actual_sha:
+                  sys.exit(f"SHA-256 mismatch for {mid}: declared={declared_sha}, actual={actual_sha}")
+
+          print(f"Moderation gate passed: {len(index['mods'])} mods verified.")
+          PY
