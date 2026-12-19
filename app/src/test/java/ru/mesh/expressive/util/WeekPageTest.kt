@@ -57,4 +57,16 @@ class WeekPageTest {
         assertEquals(2,page.lessonCount)
         assertEquals(data,rows.weekPage(monday,monday,all,false,false,false).first().lessons)
     }
+
+    @Test fun fullyEmptyKnownHolidayWeekShowsAllSevenDaysInsteadOfMondayOnly() {
+        val holidayMonday = LocalDate.of(2027, 1, 4)
+        val holidayDates = scheduleWeek(holidayMonday)
+        val holidayCovered = holidayDates.mapTo(mutableSetOf()) { it.toString() }
+        val holidayData = holidayCovered.associateWith { emptyList<LessonScheduleItem>() }
+        val today = LocalDate.of(2026, 12, 19)
+
+        val page = holidayData.weekPage(holidayMonday, today, holidayCovered, hideEmpty = true, hideExtra = false, timeline = true)
+        assertEquals(7, page.size)
+        assertEquals(holidayDates, page.map { it.date })
+    }
 }

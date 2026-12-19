@@ -21,10 +21,11 @@ internal enum class RadialDestination(val code: Int, val title: String, val icon
     SCHEDULE(6, "Расписание", ReMeshIcons.CalendarMonth),
     MARKS(7, "Оценки", ReMeshIcons.Grade),
     HOMEWORK(8, "Домашние задания", ReMeshIcons.Assignment),
-    STUDIO(9, "Radial Glass Studio", ReMeshIcons.Layers);
+    STUDIO(9, "Radial Glass Studio", ReMeshIcons.Layers),
+    MODS(10, "Модификации", ReMeshIcons.Widgets);
 
     companion object {
-        val standard = listOf(HOME_STUDIO, GLASS, NOTES, MOTION, NAVIGATION)
+        val standard = listOf(HOME_STUDIO, GLASS, NOTES, MOTION, NAVIGATION, MODS)
         val school = listOf(SCHEDULE, MARKS, HOMEWORK, NOTES)
         val styling = listOf(GLASS, MOTION, NAVIGATION, STUDIO)
 

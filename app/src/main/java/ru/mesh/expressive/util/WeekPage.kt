@@ -38,14 +38,22 @@ internal data class ScheduleDay(
 internal fun DiarySchedule.weekPage(
     selected: LocalDate, today: LocalDate, covered: Set<String>,
     hideEmpty: Boolean, hideExtra: Boolean, timeline: Boolean
-): List<ScheduleDay> = scheduleWeek(selected).mapNotNull { date ->
-    val rows = lessonsOn(date)
-    val known = date.toString() in covered && hasDayData(date)
-    if (hideEmpty && known && rows.isEmpty() && date != selected && date != today) return@mapNotNull null
-    val visible = if (hideExtra) rows.filterNot { it.isExtraActivity } else rows
-    val sorted = if (timeline) visible.sortedWith(
-        compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: java.time.LocalTime.MAX }
-            .thenBy { it.lessonNumber }
-    ) else visible
-    ScheduleDay(date, sorted, known, rows.isNotEmpty() && visible.isEmpty())
+): List<ScheduleDay> {
+    val allDays = scheduleWeek(selected).map { date ->
+        val rows = lessonsOn(date)
+        val known = date.toString() in covered && hasDayData(date)
+        val visible = if (hideExtra) rows.filterNot { it.isExtraActivity } else rows
+        val sorted = if (timeline) visible.sortedWith(
+            compareBy<LessonScheduleItem> { parseLessonTime(it.startTime) ?: java.time.LocalTime.MAX }
+                .thenBy { it.lessonNumber }
+        ) else visible
+        ScheduleDay(date, sorted, known, rows.isNotEmpty() && visible.isEmpty())
+    }
+    if (!hideEmpty) return allDays
+    // Keep all 7 days on completely empty holiday weeks (e.g. New Year break) so the week strip never collapses to Monday only.
+    val entireWeekKnownAndFree = allDays.all { it.known && it.lessons.isEmpty() && !it.filtered }
+    if (entireWeekKnownAndFree) return allDays
+    return allDays.filter { day ->
+        !(day.known && day.lessons.isEmpty() && !day.filtered && day.date != selected && day.date != today)
+    }
 }

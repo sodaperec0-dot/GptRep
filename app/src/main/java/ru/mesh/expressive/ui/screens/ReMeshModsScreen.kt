@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -23,11 +24,13 @@ import kotlinx.coroutines.launch
 import ru.mesh.expressive.data.local.ReMeshModStore
 import ru.mesh.expressive.data.model.InstalledReMeshMod
 import ru.mesh.expressive.data.model.ModParseResult
+import ru.mesh.expressive.data.model.ModPlacement
 import ru.mesh.expressive.data.model.REMESH_MOD_EXTENSION
 import ru.mesh.expressive.data.model.ReMeshModPackage
 import ru.mesh.expressive.data.model.ReMeshModParser
 import ru.mesh.expressive.data.remote.CatalogModEntry
 import ru.mesh.expressive.data.remote.GitHubModsCatalog
+import ru.mesh.expressive.data.remote.ModPublishResult
 import ru.mesh.expressive.ui.components.*
 import ru.mesh.expressive.ui.icons.ReMeshIcons
 import ru.mesh.expressive.ui.viewmodel.MainTab
@@ -35,10 +38,9 @@ import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun ReMeshModsDialog(
+internal fun ReMeshModsScreen(
     viewModel: MeshMainViewModel,
-    onNavigate: (MainTab) -> Unit,
-    onDismiss: () -> Unit
+    onNavigate: (MainTab) -> Unit
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -65,15 +67,23 @@ internal fun ReMeshModsDialog(
         )
     }
 
-    var selectedTab by remember { mutableIntStateOf(if (mods.isEmpty()) 1 else 0) }
+    // 0 = Каталог (Modrinth-style), 1 = Установленные, 2 = Настройки и публикация
+    var selectedTab by remember { mutableIntStateOf(0) }
     var pendingInstall by remember { mutableStateOf<ReMeshModPackage?>(null) }
     var parseError by remember { mutableStateOf<String?>(null) }
     var fullscreenMod by remember { mutableStateOf<ReMeshModPackage?>(null) }
 
-    // GitHub Catalog state
+    // Catalog & GitHub branch state
     var catalogRepo by remember { mutableStateOf(ReMeshModStore.getCatalogRepo(context)) }
-    var editingRepo by remember { mutableStateOf(false) }
+    var catalogBranch by remember { mutableStateOf(ReMeshModStore.getCatalogBranch(context)) }
+    var publishToken by remember { mutableStateOf(ReMeshModStore.getPublishToken(context)) }
     var repoInput by remember(catalogRepo) { mutableStateOf(catalogRepo) }
+    var branchInput by remember(catalogBranch) { mutableStateOf(catalogBranch) }
+    var tokenInput by remember(publishToken) { mutableStateOf(publishToken) }
+    var publishCategory by remember { mutableStateOf("Сообщество") }
+    var publishing by remember { mutableStateOf(false) }
+    var publishFeedback by remember { mutableStateOf<String?>(null) }
+
     var catalogEntries by remember { mutableStateOf(GitHubModsCatalog.builtInStarterCatalog()) }
     var catalogLoading by remember { mutableStateOf(false) }
     var catalogRemoteOk by remember { mutableStateOf(false) }
@@ -81,29 +91,30 @@ internal fun ReMeshModsDialog(
     var downloadingId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Все") }
+    var selectedPlacement by remember { mutableStateOf<ModPlacement?>(null) }
 
-    fun refreshCatalog(repo: String = catalogRepo) {
+    fun refreshCatalog(repo: String = catalogRepo, branch: String = catalogBranch) {
         scope.launch {
             catalogLoading = true
-            val result = GitHubModsCatalog.fetchCatalog(repo)
+            val result = GitHubModsCatalog.fetchCatalog(repo, branch)
             catalogEntries = result.entries
             catalogRemoteOk = result.fromRemote
             catalogNote = if (result.fromRemote) {
-                "Синхронизировано с GitHub ($repo)"
+                "GitHub: $repo ($branch)"
             } else {
-                "Показана встроенная коллекция (GitHub: ${result.remoteError ?: "недоступен"})"
+                "Встроенная коллекция · ветка $branch (${result.remoteError ?: "офлайн"})"
             }
             catalogLoading = false
         }
     }
 
-    LaunchedEffect(selectedTab, catalogRepo) {
-        if (selectedTab == 1 && !catalogRemoteOk && !catalogLoading) {
-            refreshCatalog(catalogRepo)
+    LaunchedEffect(catalogRepo, catalogBranch) {
+        if (!catalogRemoteOk && !catalogLoading) {
+            refreshCatalog(catalogRepo, catalogBranch)
         }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val installPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             when (val res = readModFromUri(context, uri)) {
                 is ModParseResult.Success -> pendingInstall = res.mod
@@ -112,244 +123,112 @@ internal fun ReMeshModsDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize().reMeshDialogEntrance("remesh_mods_manager"),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                TopAppBar(
-                    title = { Text("Модификации ReMesh") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(ReMeshIcons.ArrowBack, contentDescription = "Назад")
+    val publishPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            when (val res = readModFromUri(context, uri)) {
+                is ModParseResult.Error -> parseError = res.message
+                is ModParseResult.Success -> {
+                    scope.launch {
+                        publishing = true
+                        publishFeedback = null
+                        val out = GitHubModsCatalog.publishModToBranch(
+                            repo = catalogRepo,
+                            branch = catalogBranch,
+                            githubToken = publishToken,
+                            mod = res.mod,
+                            category = publishCategory
+                        )
+                        publishing = false
+                        when (out) {
+                            is ModPublishResult.Success -> {
+                                publishFeedback = out.message
+                                Toast.makeText(context, out.message, Toast.LENGTH_LONG).show()
+                                refreshCatalog(catalogRepo, catalogBranch)
+                            }
+                            is ModPublishResult.Error -> {
+                                publishFeedback = out.message
+                            }
                         }
-                    },
-                    actions = {
-                        IconButton(onClick = { picker.launch(arrayOf("*/*")) }) {
-                            Icon(ReMeshIcons.Add, contentDescription = "Установить файл .remeshmod")
-                        }
-                    },
-                    windowInsets = WindowInsets(0, 0, 0, 0)
-                )
+                    }
+                }
+            }
+        }
+    }
 
-                MeshScrollableTabs(selectedTab, Modifier.padding(horizontal = 12.dp)) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("Установленные (${mods.size})", maxLines = 1) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Каталог GitHub", maxLines = 1) }
-                    )
+    Column(Modifier.fillMaxSize()) {
+        MeshScrollableTabs(selectedTab, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text("Каталог", maxLines = 1) }
+            )
+            Tab(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                text = { Text("Установленные (${mods.size})", maxLines = 1) }
+            )
+            Tab(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                text = { Text("Настройки", maxLines = 1) }
+            )
+        }
+
+        when (selectedTab) {
+            0 -> {
+                val categories = remember(catalogEntries) {
+                    listOf("Все") + catalogEntries.map { it.category }.distinct()
+                }
+                val filteredEntries = remember(catalogEntries, searchQuery, selectedCategory, selectedPlacement) {
+                    val q = searchQuery.trim()
+                    catalogEntries.filter { e ->
+                        (selectedCategory == "Все" || e.category == selectedCategory) &&
+                            (selectedPlacement == null || e.placement == selectedPlacement) &&
+                            (q.isEmpty() ||
+                                e.name.contains(q, true) ||
+                                e.description.contains(q, true) ||
+                                e.author.contains(q, true))
+                    }
                 }
 
-                if (selectedTab == 0) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item(key = "mods_actions") {
-                            MeshCard(Modifier.fillMaxWidth()) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "modrinth_search") {
+                        MeshCard(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        "Моды .remeshmod · SDK v2",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                                    OutlinedTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        placeholder = { Text("Поиск модов, тем, шейдеров…") },
+                                        leadingIcon = { Icon(ReMeshIcons.Search, null) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Text(
-                                        "Открывайте файлы $REMESH_MOD_EXTENSION напрямую из Telegram/загрузок или ставьте из каталога GitHub. Моды могут менять тему/CSS, добавлять пункты в Настройки, включать AGSL-шейдеры и добавлять JS-виджеты.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    MeshButton(
-                                        onClick = { picker.launch(arrayOf("*/*")) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Icon(ReMeshIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Установить файл $REMESH_MOD_EXTENSION")
-                                    }
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        MeshFilledTonalButton(onClick = { selectedTab = 1 }) {
-                                            Text("Открыть каталог")
-                                        }
-                                        MeshOutlinedButton(
-                                            onClick = {
-                                                val sampleJson = ReMeshModParser.toJsonString(ReMeshModParser.sampleEcoModeMod())
-                                                clipboard.setText(AnnotatedString(sampleJson))
-                                                Toast.makeText(context, "Шаблон .remeshmod скопирован", Toast.LENGTH_SHORT).show()
-                                            }
-                                        ) {
-                                            Icon(ReMeshIcons.ContentCopy, null, Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Шаблон")
-                                        }
+                                    IconButton(onClick = { refreshCatalog() }, enabled = !catalogLoading) {
+                                        Icon(ReMeshIcons.Refresh, contentDescription = "Обновить")
                                     }
                                 }
-                            }
-                        }
-
-                        if (mods.isEmpty()) {
-                            item(key = "mods_empty") {
-                                ExpressiveEmptyState(
-                                    title = "Модификаций пока нет",
-                                    subtitle = "Откройте вкладку «Каталог GitHub» (Эко-режим, AGSL-шейдер, Помодоро) или выберите файл $REMESH_MOD_EXTENSION",
-                                    icon = ReMeshIcons.Widgets
-                                )
-                            }
-                        } else {
-                            items(mods, key = { it.pkg.id }) { installed ->
-                                InstalledModRow(
-                                    installed = installed,
-                                    onToggle = { enabled ->
-                                        ReMeshModStore.setEnabled(context, installed.pkg.id, enabled)
-                                    },
-                                    onOpen = { fullscreenMod = installed.pkg },
-                                    onDelete = {
-                                        ReMeshModStore.uninstall(context, installed.pkg.id)
-                                        Toast.makeText(context, "Удалено: ${installed.pkg.name}", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                            }
-                        }
-
-                        item(key = "mods_sdk_guide") {
-                            MeshCard(Modifier.fillMaxWidth()) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
+                                if (catalogLoading) {
+                                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                                }
+                                catalogNote?.let { note ->
                                     Text(
-                                        "Возможности ReMesh Mod SDK v2",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        "• theme: цвета, appCss, disableGlass, disableAnimations, uiOptions\n" +
-                                            "• shader: AGSL RuntimeShader (API 33+) + Canvas-фильтр (API 26–32)\n" +
-                                            "• settingsItems: toggle / choice / slider / action в Настройки\n" +
-                                            "• JS API: remesh.diary.getSnapshot(), remesh.storage.*, remesh.ui.*",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        note,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            }
-                        }
-                    }
-                } else {
-                    val categories = remember(catalogEntries) {
-                        listOf("Все") + catalogEntries.map { it.category }.distinct()
-                    }
-                    val filteredEntries = remember(catalogEntries, searchQuery, selectedCategory) {
-                        val q = searchQuery.trim()
-                        catalogEntries.filter { e ->
-                            (selectedCategory == "Все" || e.category == selectedCategory) &&
-                                (q.isEmpty() ||
-                                    e.name.contains(q, true) ||
-                                    e.description.contains(q, true) ||
-                                    e.author.contains(q, true))
-                        }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item(key = "catalog_source") {
-                            MeshCard(Modifier.fillMaxWidth()) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text("Источник GitHub", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                catalogRepo,
-                                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        IconButton(onClick = { refreshCatalog(catalogRepo) }, enabled = !catalogLoading) {
-                                            Icon(ReMeshIcons.Refresh, contentDescription = "Обновить каталог")
-                                        }
-                                    }
-                                    if (catalogLoading) {
-                                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    }
-                                    catalogNote?.let { note ->
-                                        Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    if (editingRepo) {
-                                        OutlinedTextField(
-                                            value = repoInput,
-                                            onValueChange = { repoInput = it },
-                                            label = { Text("owner/repo или https://.../index.json") },
-                                            singleLine = true,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MeshButton(onClick = {
-                                                val clean = repoInput.trim().ifEmpty { GitHubModsCatalog.DEFAULT_REPO }
-                                                ReMeshModStore.setCatalogRepo(context, clean)
-                                                catalogRepo = clean
-                                                editingRepo = false
-                                                refreshCatalog(clean)
-                                            }) { Text("Сохранить") }
-                                            MeshTextButton(onClick = { editingRepo = false }) { Text("Отмена") }
-                                        }
-                                    } else {
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            MeshOutlinedButton(onClick = { editingRepo = true }) {
-                                                Text("Сменить репозиторий")
-                                            }
-                                            MeshTextButton(onClick = {
-                                                clipboard.setText(AnnotatedString(GitHubModsCatalog.sampleIndexJson(catalogRepo)))
-                                                Toast.makeText(context, "Шаблон index.json скопирован", Toast.LENGTH_SHORT).show()
-                                            }) {
-                                                Icon(ReMeshIcons.ContentCopy, null, Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("index.json")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item(key = "catalog_filter") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = { Text("Поиск модов…") },
-                                    leadingIcon = { Icon(ReMeshIcons.Search, null) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -362,9 +241,55 @@ internal fun ReMeshModsDialog(
                                         )
                                     }
                                 }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = selectedPlacement == null,
+                                        onClick = { selectedPlacement = null },
+                                        label = { Text("Все типы") }
+                                    )
+                                    ModPlacement.entries.forEach { place ->
+                                        FilterChip(
+                                            selected = selectedPlacement == place,
+                                            onClick = { selectedPlacement = if (selectedPlacement == place) null else place },
+                                            label = { Text(place.title) }
+                                        )
+                                    }
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    MeshOutlinedButton(
+                                        onClick = { installPicker.launch(arrayOf("*/*")) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(ReMeshIcons.Add, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Файл .remeshmod", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    MeshFilledTonalButton(
+                                        onClick = { selectedTab = 2 },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Загрузить мод", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
+                    }
 
+                    if (filteredEntries.isEmpty()) {
+                        item(key = "catalog_empty") {
+                            ExpressiveEmptyState(
+                                title = "Ничего не найдено",
+                                subtitle = "Измените поисковый запрос или сбросьте фильтры",
+                                icon = ReMeshIcons.Search
+                            )
+                        }
+                    } else {
                         items(filteredEntries, key = { "cat_${it.id}" }) { entry ->
                             val existing = mods.firstOrNull { it.pkg.id == entry.id }
                             CatalogModRow(
@@ -382,6 +307,195 @@ internal fun ReMeshModsDialog(
                                     }
                                 }
                             )
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "installed_header") {
+                        MeshButton(
+                            onClick = { installPicker.launch(arrayOf("*/*")) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(ReMeshIcons.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Установить файл $REMESH_MOD_EXTENSION")
+                        }
+                    }
+                    if (mods.isEmpty()) {
+                        item(key = "installed_empty") {
+                            ExpressiveEmptyState(
+                                title = "Модификаций пока нет",
+                                subtitle = "Установите готовый мод из вкладки «Каталог» или откройте файл $REMESH_MOD_EXTENSION",
+                                icon = ReMeshIcons.Widgets
+                            )
+                        }
+                    } else {
+                        items(mods, key = { it.pkg.id }) { installed ->
+                            InstalledModRow(
+                                installed = installed,
+                                onToggle = { enabled ->
+                                    ReMeshModStore.setEnabled(context, installed.pkg.id, enabled)
+                                },
+                                onOpen = { fullscreenMod = installed.pkg },
+                                onDelete = {
+                                    ReMeshModStore.uninstall(context, installed.pkg.id)
+                                    Toast.makeText(context, "Удалено: ${installed.pkg.name}", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            2 -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "mods_repo_settings") {
+                        MeshCard(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "Репозиторий и ветка каталога",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                OutlinedTextField(
+                                    value = repoInput,
+                                    onValueChange = { repoInput = it },
+                                    label = { Text("GitHub репозиторий (owner/repo)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = branchInput,
+                                    onValueChange = { branchInput = it },
+                                    label = { Text("Ветка каталога модов") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MeshButton(onClick = {
+                                        val cleanRepo = repoInput.trim().ifEmpty { GitHubModsCatalog.DEFAULT_REPO }
+                                        val cleanBranch = branchInput.trim().ifEmpty { GitHubModsCatalog.DEFAULT_BRANCH }
+                                        ReMeshModStore.setCatalogRepo(context, cleanRepo)
+                                        ReMeshModStore.setCatalogBranch(context, cleanBranch)
+                                        catalogRepo = cleanRepo
+                                        catalogBranch = cleanBranch
+                                        refreshCatalog(cleanRepo, cleanBranch)
+                                        Toast.makeText(context, "Источник обновлён: $cleanRepo ($cleanBranch)", Toast.LENGTH_SHORT).show()
+                                    }) { Text("Сохранить и обновить") }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "mods_publish_card") {
+                        MeshCard(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "Загрузить новый мод в ветку $catalogBranch",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Выберите готовый .remeshmod — ReMesh загрузит файл в mods/<id>.remeshmod и автоматически обновит index.json с SHA-256 в ветке $catalogBranch репозитория $catalogRepo.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedTextField(
+                                    value = publishCategory,
+                                    onValueChange = { publishCategory = it },
+                                    label = { Text("Категория мода") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = tokenInput,
+                                    onValueChange = {
+                                        tokenInput = it
+                                        publishToken = it.trim()
+                                        ReMeshModStore.setPublishToken(context, it)
+                                    },
+                                    label = { Text("GitHub Token (contents:write, хранится локально)") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (publishing) {
+                                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                                }
+                                publishFeedback?.let { msg ->
+                                    Text(
+                                        msg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                MeshButton(
+                                    onClick = { publishPicker.launch(arrayOf("*/*")) },
+                                    enabled = !publishing,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(ReMeshIcons.Download, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Выбрать .remeshmod и опубликовать")
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    MeshOutlinedButton(onClick = {
+                                        clipboard.setText(AnnotatedString(GitHubModsCatalog.sampleIndexJson(catalogRepo, catalogBranch)))
+                                        Toast.makeText(context, "Шаблон index.json скопирован", Toast.LENGTH_SHORT).show()
+                                    }) {
+                                        Icon(ReMeshIcons.ContentCopy, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("index.json")
+                                    }
+                                    MeshOutlinedButton(onClick = {
+                                        clipboard.setText(AnnotatedString(ReMeshModParser.toJsonString(ReMeshModParser.sampleEcoModeMod())))
+                                        Toast.makeText(context, "Шаблон .remeshmod скопирован", Toast.LENGTH_SHORT).show()
+                                    }) {
+                                        Icon(ReMeshIcons.ContentCopy, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Шаблон мода")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "mods_sdk_ref") {
+                        MeshCard(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("ReMesh Mod SDK v2", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "• theme: цвета, appCss, disableGlass, disableAnimations, uiOptions\n" +
+                                        "• shader: AGSL RuntimeShader (API 33+) + Canvas-фильтр (API 26–32)\n" +
+                                        "• settingsItems: toggle / choice / slider / action в Настройки\n" +
+                                        "• JS API: remesh.diary.getSnapshot(), remesh.storage.*, remesh.ui.*",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -420,11 +534,47 @@ internal fun ReMeshModsDialog(
             diarySnapshot = diarySnapshot,
             onNavigate = { tab ->
                 fullscreenMod = null
-                onDismiss()
                 onNavigate(tab)
             },
             onDismiss = { fullscreenMod = null }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReMeshModsDialog(
+    viewModel: MeshMainViewModel,
+    onNavigate: (MainTab) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize().reMeshDialogEntrance("remesh_mods_manager"),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(Modifier.fillMaxSize().systemBarsPadding()) {
+                TopAppBar(
+                    title = { Text("Модификации") },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(ReMeshIcons.ArrowBack, contentDescription = "Назад")
+                        }
+                    },
+                    windowInsets = WindowInsets(0, 0, 0, 0)
+                )
+                ReMeshModsScreen(
+                    viewModel = viewModel,
+                    onNavigate = { tab ->
+                        onDismiss()
+                        onNavigate(tab)
+                    }
+                )
+            }
+        }
     }
 }
 

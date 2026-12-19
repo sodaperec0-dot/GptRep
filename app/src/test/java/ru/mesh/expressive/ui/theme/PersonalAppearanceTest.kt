@@ -59,8 +59,8 @@ class PersonalAppearanceTest {
     @Test
     fun circlePlacesEveryDefaultAndCustomAction() {
         val standard = RadialDestination.standard
-        assertEquals(5, standard.size)
-        assertEquals(RadialDestination.NAVIGATION, standard.last())
+        assertEquals(6, standard.size)
+        assertEquals(RadialDestination.MODS, standard.last())
         for (count in 5..6) {
             val points = List(count) { ru.mesh.expressive.shared.AuroraFluid.radialPoint(it, count) }
             assertEquals(count, points.distinct().size)

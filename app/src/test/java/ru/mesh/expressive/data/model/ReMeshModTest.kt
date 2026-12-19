@@ -138,18 +138,23 @@ class ReMeshModTest {
 
     @Test fun parsesGitHubCatalogIndexAndEnforcesHttps() {
         assertEquals(
-            "https://raw.githubusercontent.com/user/repo/main/index.json",
+            "https://raw.githubusercontent.com/user/repo/mods-catalog/index.json",
             GitHubModsCatalog.resolveIndexUrl("user/repo")
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/user/repo/main/index.json",
+            GitHubModsCatalog.resolveIndexUrl("user/repo", "main")
         )
         assertEquals(
             "https://example.com/mods/index.json",
             GitHubModsCatalog.resolveIndexUrl("https://example.com/mods/index.json")
         )
 
-        val indexJson = GitHubModsCatalog.sampleIndexJson("sodaperec0-dot/ReMesh-Mods")
+        val indexJson = GitHubModsCatalog.sampleIndexJson("sodaperec0-dot/GptRep", "mods-catalog")
         val parsed = GitHubModsCatalog.parseIndexJson(indexJson)
         assertEquals(3, parsed.size)
         assertTrue(parsed.all { it.downloadUrl?.startsWith("https://") == true })
+        assertTrue(parsed.all { it.sha256?.length == 64 })
 
         val insecure = """{"mods":[{"id":"bad","name":"HTTP","downloadUrl":"http://evil.example/a.remeshmod"}]}"""
         assertTrue(GitHubModsCatalog.parseIndexJson(insecure).isEmpty())

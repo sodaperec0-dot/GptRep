@@ -33,12 +33,28 @@ object ReMeshModStore {
         context.applicationContext.getSharedPreferences("remesh_mod_catalog", Context.MODE_PRIVATE)
 
     fun getCatalogRepo(context: Context): String =
-        catalogPrefs(context).getString("repo", "sodaperec0-dot/ReMesh-Mods")?.trim().orEmpty()
-            .ifEmpty { "sodaperec0-dot/ReMesh-Mods" }
+        catalogPrefs(context).getString("repo", "sodaperec0-dot/GptRep")?.trim().orEmpty()
+            .ifEmpty { "sodaperec0-dot/GptRep" }
 
     fun setCatalogRepo(context: Context, repo: String) {
-        val clean = repo.trim().ifEmpty { "sodaperec0-dot/ReMesh-Mods" }
+        val clean = repo.trim().ifEmpty { "sodaperec0-dot/GptRep" }
         catalogPrefs(context).edit().putString("repo", clean).apply()
+    }
+
+    fun getCatalogBranch(context: Context): String =
+        catalogPrefs(context).getString("branch", "mods-catalog")?.trim().orEmpty()
+            .ifEmpty { "mods-catalog" }
+
+    fun setCatalogBranch(context: Context, branch: String) {
+        val clean = branch.trim().ifEmpty { "mods-catalog" }
+        catalogPrefs(context).edit().putString("branch", clean).apply()
+    }
+
+    fun getPublishToken(context: Context): String =
+        catalogPrefs(context).getString("publish_token", "").orEmpty()
+
+    fun setPublishToken(context: Context, token: String) {
+        catalogPrefs(context).edit().putString("publish_token", token.trim()).apply()
     }
 
     private fun modsDir(context: Context): File =

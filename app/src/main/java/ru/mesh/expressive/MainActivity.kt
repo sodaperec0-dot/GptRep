@@ -505,6 +505,7 @@ fun MeshMainApp(
                     RadialDestination.MARKS -> viewModel.selectTab(MainTab.MARKS)
                     RadialDestination.HOMEWORK -> viewModel.selectTab(MainTab.HOMEWORK)
                     RadialDestination.STUDIO -> studioSection = StudioSection.Radial
+                    RadialDestination.MODS -> viewModel.selectTab(MainTab.MODS)
                 }
             }
             RadialAction(
@@ -707,6 +708,7 @@ fun MeshMainApp(
 
     val systemServices = remember(viewModel.isLoggedIn) {
         listOf(
+            DrawerEntry(MainTab.MODS, "Модификации", ReMeshIcons.Widgets),
             DrawerEntry(MainTab.SETTINGS, "Настройки", ReMeshIcons.Settings),
             DrawerEntry(MainTab.AUTH, if (viewModel.isLoggedIn) "Сменить аккаунт" else "Вход mos.ru", ReMeshIcons.AccountCircle)
         )
@@ -1219,6 +1221,7 @@ fun MeshMainApp(
                                         MainTab.DIARY_TOOLS -> "Инструменты"
                                         MainTab.NOTES -> "Заметки"
                                         MainTab.GLOBAL_SEARCH -> "Глобальный поиск"
+                                        MainTab.MODS -> "Модификации"
                                         MainTab.SETTINGS -> "Настройки"
                                         MainTab.AUTH -> "Авторизация"
                                     },
@@ -1244,6 +1247,7 @@ fun MeshMainApp(
                                         Icon(ReMeshIcons.Menu, contentDescription = "Меню")
                                     }
                                     DropdownMenu(expanded = showMenuActions, onDismissRequest = { showMenuActions = false }) {
+                                        DropdownMenuItem(text = { Text("Модификации") }, leadingIcon = { Icon(ReMeshIcons.Widgets, null) }, onClick = { showMenuActions = false; viewModel.selectTab(MainTab.MODS) })
                                         DropdownMenuItem(text = { Text("Редактор главной") }, leadingIcon = { Icon(ReMeshIcons.Home, null) }, onClick = { showMenuActions = false; studioSection = StudioSection.Home })
                                         DropdownMenuItem(text = { Text("Стекло и размытие") }, leadingIcon = { Icon(ReMeshIcons.Palette, null) }, onClick = { showMenuActions = false; quickAppearance = true })
                                         DropdownMenuItem(text = { Text("Настройки навигации") }, leadingIcon = { Icon(ReMeshIcons.Menu, null) }, onClick = { showMenuActions = false; studioSection = StudioSection.Navigation })
@@ -1667,6 +1671,7 @@ private fun tabTitle(tab: MainTab): String = when (tab) {
     MainTab.DIARY_TOOLS -> "Инструменты"
                                         MainTab.NOTES -> "Заметки"
                                         MainTab.GLOBAL_SEARCH -> "Глобальный поиск"
+    MainTab.MODS -> "Модификации"
     MainTab.SETTINGS -> "Настройки"
     MainTab.AUTH -> "Авторизация"
 }
@@ -1707,6 +1712,7 @@ private fun TabScreenContent(
                     MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
                     MainTab.NOTES -> ru.mesh.expressive.ui.components.PersonalNotesList(viewModel)
                     MainTab.GLOBAL_SEARCH -> DiarySearch(viewModel)
+                    MainTab.MODS -> ReMeshModsScreen(viewModel = viewModel, onNavigate = { viewModel.selectTab(it) })
                     MainTab.SETTINGS -> SettingsScreen(
                         viewModel = viewModel,
                         isMonetEnabled = isMonetEnabled,
@@ -1767,6 +1773,7 @@ private fun dockIcon(tab: MainTab): ImageVector = when (tab) {
     MainTab.ATTENDANCE -> ReMeshIcons.CheckCircle
     MainTab.PORTFOLIO -> ReMeshIcons.MilitaryTech
     MainTab.MEALS -> ReMeshIcons.Restaurant
+    MainTab.MODS -> ReMeshIcons.Widgets
     MainTab.SETTINGS -> ReMeshIcons.Settings
     else -> ReMeshIcons.MoreHoriz
 }
