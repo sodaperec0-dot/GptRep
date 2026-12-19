@@ -28,7 +28,9 @@ import ru.mesh.expressive.data.model.InstalledReMeshMod
 import ru.mesh.expressive.data.model.ModPermission
 import ru.mesh.expressive.data.model.ReMeshModDecor
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 internal data class ActiveModDecor(
@@ -74,11 +76,21 @@ internal fun resolveActiveModDecor(
     return null
 }
 
-private data class WipeSpot(
+private class WipeSpot(
     val center: Offset,
     var strength: Float,
-    var radiusScale: Float,
-    var updatedAtMs: Long
+    var radiusScale: Float
+)
+
+private class WaterDroplet(
+    var x: Float,
+    var y: Float,
+    var radiusPx: Float,
+    var vy: Float = 0f,
+    var vx: Float = 0f,
+    var pauseFrames: Int = 0,
+    var active: Boolean = true,
+    val trail: MutableList<Offset> = mutableListOf()
 )
 
 private data class FrostSegment(val start: Offset, val end: Offset, val alphaScale: Float, val widthScale: Float)
@@ -114,11 +126,6 @@ private fun buildSnowCapPath(width: Float, height: Float, density: Float, intens
     }
 }
 
-/**
- * Builds Antigravity-style frosted corner rime (concentrated in top-right & bottom-left corners:
- * soft mist glow + crisp intersecting hairline ice scratches + fine crystalline speckle dust)
- * plus uneven patchy translucent frost fog across the card.
- */
 private class CachedCardFrost(
     width: Float,
     height: Float,
@@ -135,9 +142,8 @@ private class CachedCardFrost(
 
     init {
         val rng = Random(seed + 31)
-        val fogBase = (0.36f * fogIntensity).coerceIn(0f, 0.44f)
+        val fogBase = (0.38f * fogIntensity).coerceIn(0f, 0.46f)
 
-        // 1. Uneven patchy translucent window fog across the entire card (thicker in some spots, clearer in others)
         fogPuffs = if (fogBase > 0.01f) {
             val count = 9
             List(count) { i ->
@@ -159,7 +165,6 @@ private class CachedCardFrost(
             }
         } else emptyList()
 
-        // 2. Signature diagonal corner frost (top-right & bottom-left, matching the reference photo!)
         val tr = Offset(width, 0f)
         val bl = Offset(0f, height)
         val cornerAlpha = (0.48f * intensity).coerceIn(0f, 0.56f)
@@ -189,8 +194,7 @@ private class CachedCardFrost(
             )
         )
 
-        // 3. Delicate intersecting ice scratches in top-right and bottom-left corners
-        val scratchList = ArrayList<FrostSegment>(28)
+        val scratchList = ArrayList<FrostSegment>(24)
         fun addCornerScratches(origin: Offset, reach: Float, dirX: Float, dirY: Float, count: Int) {
             repeat(count) {
                 val ox = origin.x + dirX * rng.nextFloat() * reach * 0.48f
@@ -206,7 +210,6 @@ private class CachedCardFrost(
         addCornerScratches(bl, blRadius * 0.68f, 1f, -1f, 8)
         scratches = scratchList
 
-        // 4. Fine crystalline white rime speckles (dense near top-right & bottom-left, sparse dust across card)
         val speckList = ArrayList<FrostSpeck>(96)
         fun addSpeckCluster(origin: Offset, reach: Float, dirX: Float, dirY: Float, count: Int) {
             repeat(count) {
@@ -244,10 +247,9 @@ private class CachedCardFrost(
 
 /**
  * High-performance Mod SDK v3 surface decoration modifier:
- * - Cached uneven window-frost fog + Antigravity-style top-right/bottom-left rime crystals
- * - Progressive hold-to-melt wiping (the longer you hold/rub, the deeper and wider the frost melts!)
- * - Smooth unclipped snow cap along the top edge of large cards & wide buttons
- * - Zero per-frame allocations; saveLayer used ONLY while wiped spots exist.
+ * - Gradual warm-thaw wiping with NO auto-refreeze and NO wipe limit (resets only when screen reloads)
+ * - Realistic stick-slip merging water droplets with thin wet trails on long hold
+ * - Smooth unclipped snow caps on large cards & wide buttons, zero per-frame allocations when idle
  */
 @Composable
 internal fun Modifier.applyModSurfaceDecor(
@@ -267,16 +269,70 @@ internal fun Modifier.applyModSurfaceDecor(
         Random(seedBase xor Random.nextInt()).nextInt(1, 999_999)
     }
 
+    // Persists until this composable leaves composition (screen/page reload) — NO auto-refreeze!
     val spots = remember(decor.modId, spec.wipeable) { mutableStateListOf<WipeSpot>() }
-    var tick by remember { mutableLongStateOf(0L) }
+    val droplets = remember(decor.modId, spec.wipeable) { mutableStateListOf<WaterDroplet>() }
+    var cardHeightPx by remember { mutableFloatStateOf(0f) }
+    var cardWidthPx by remember { mutableFloatStateOf(0f) }
+    var frameTick by remember { mutableIntStateOf(0) }
 
-    if (spec.wipeable) {
-        LaunchedEffect(spots.size) {
-            while (spots.isNotEmpty()) {
-                delay(280L)
-                val now = System.currentTimeMillis()
-                tick = now
-                spots.removeAll { now - it.updatedAtMs > 12_000L }
+    // Droplet physics loop: runs ONLY while at least one droplet is actively sliding down!
+    val hasActiveDrops = droplets.any { it.active }
+    if (spec.wipeable && hasActiveDrops) {
+        LaunchedEffect(decor.modId, hasActiveDrops) {
+            val rng = Random(itemSeed + 99)
+            while (isActive) {
+                var anyMoving = false
+                val h = cardHeightPx
+                val w = cardWidthPx
+                for (i in droplets.indices) {
+                    val d = droplets[i]
+                    if (!d.active) continue
+                    anyMoving = true
+                    if (d.pauseFrames > 0) {
+                        d.pauseFrames--
+                        continue
+                    }
+                    // Stick-slip: occasionally stall briefly, then resume with slight random weave
+                    if (rng.nextFloat() < 0.06f) {
+                        d.pauseFrames = 4 + rng.nextInt(10)
+                        d.vy *= 0.25f
+                        continue
+                    }
+                    val gravity = 0.22f + (d.radiusPx * 0.032f)
+                    d.vy = (d.vy + gravity).coerceAtMost(4.2f)
+                    d.vx = (d.vx * 0.78f + (rng.nextFloat() - 0.5f) * 0.95f).coerceIn(-1.6f, 1.6f)
+                    d.x = (d.x + d.vx).coerceIn(d.radiusPx, (w - d.radiusPx).coerceAtLeast(d.radiusPx))
+                    d.y += d.vy
+                    val lastTrail = d.trail.lastOrNull()
+                    if (lastTrail == null || hypot((d.x - lastTrail.x).toDouble(), (d.y - lastTrail.y).toDouble()) > 4.5) {
+                        d.trail.add(Offset(d.x, d.y))
+                        if (d.trail.size > 90) d.trail.removeAt(0)
+                    }
+                    if (h > 0f && d.y >= h - d.radiusPx * 0.6f) {
+                        d.y = h - d.radiusPx * 0.6f
+                        d.active = false
+                    }
+                }
+                // Merge nearby droplets into one heavier, faster path!
+                for (i in 0 until droplets.size) {
+                    val a = droplets[i]
+                    if (!a.active) continue
+                    for (j in i + 1 until droplets.size) {
+                        val b = droplets[j]
+                        if (!b.active) continue
+                        val dist = hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()).toFloat()
+                        if (dist < (a.radiusPx + b.radiusPx) * 1.15f) {
+                            a.radiusPx = sqrt(a.radiusPx * a.radiusPx + b.radiusPx * b.radiusPx).coerceAtMost(18f)
+                            a.vy = maxOf(a.vy, b.vy) + 0.55f
+                            a.pauseFrames = 0
+                            b.active = false
+                        }
+                    }
+                }
+                frameTick++
+                if (!anyMoving) break
+                delay(28L)
             }
         }
     }
@@ -298,31 +354,48 @@ internal fun Modifier.applyModSurfaceDecor(
         } else Modifier
     } else Modifier
 
-    // Progressive hold-to-melt gesture: holding longer melts deeper (strength 0.16 -> 1.0) & wider (0.65 -> 1.45)!
+    // Smooth gradual thaw (starts subtle, melts deeper the longer you hold) + spawns water droplet on long hold!
     val wipePointerMod = if (spec.wipeable) {
         Modifier.pointerInput(decor.modId, intensity, fogIntensity) {
+            val densityPx = density
             coroutineScope {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    var currentSpot = WipeSpot(
-                        center = down.position,
-                        strength = 0.18f,
-                        radiusScale = 0.65f,
-                        updatedAtMs = System.currentTimeMillis()
-                    )
-                    tick = currentSpot.updatedAtMs
-                    spots.add(currentSpot)
-                    if (spots.size > 16) spots.removeAt(0)
+                    fun findOrCreateSpot(pos: Offset, initialStrength: Float): WipeSpot {
+                        val existing = spots.lastOrNull { (it.center - pos).getDistance() < 22f * densityPx }
+                        if (existing != null) return existing
+                        val created = WipeSpot(pos, initialStrength, 0.55f)
+                        spots.add(created)
+                        return created
+                    }
+
+                    var currentSpot = findOrCreateSpot(down.position, initialStrength = 0.04f)
+                    frameTick++
 
                     var pressed = true
+                    var holdMs = 0L
+                    var spawnedDrop = false
                     val meltJob = launch {
                         while (isActive && pressed) {
-                            delay(65L)
-                            val now = System.currentTimeMillis()
-                            currentSpot.strength = (currentSpot.strength + 0.085f).coerceAtMost(1f)
-                            currentSpot.radiusScale = (currentSpot.radiusScale + 0.065f).coerceAtMost(1.48f)
-                            currentSpot.updatedAtMs = now
-                            tick = now
+                            delay(45L)
+                            holdMs += 45L
+                            // Gradual smooth thawing (~1.5s to reach full clarity)
+                            currentSpot.strength = (currentSpot.strength + 0.032f).coerceAtMost(1f)
+                            currentSpot.radiusScale = (currentSpot.radiusScale + 0.028f).coerceAtMost(1.45f)
+                            // Spawn a realistic droplet when holding long enough on frost!
+                            if (!spawnedDrop && holdMs >= 520L) {
+                                spawnedDrop = true
+                                val drop = WaterDroplet(
+                                    x = currentSpot.center.x,
+                                    y = currentSpot.center.y,
+                                    radiusPx = (3.4f + Random.nextFloat() * 1.8f) * densityPx,
+                                    vy = 0.5f,
+                                    trail = mutableListOf(currentSpot.center)
+                                )
+                                droplets.add(drop)
+                                if (droplets.size > 24) droplets.removeAt(0)
+                            }
+                            frameTick++
                         }
                     }
 
@@ -331,17 +404,10 @@ internal fun Modifier.applyModSurfaceDecor(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
-                            if ((change.position - currentSpot.center).getDistance() > 20f) {
-                                val next = WipeSpot(
-                                    center = change.position,
-                                    strength = (currentSpot.strength * 0.65f).coerceIn(0.22f, 0.72f),
-                                    radiusScale = (currentSpot.radiusScale * 0.85f).coerceIn(0.75f, 1.25f),
-                                    updatedAtMs = System.currentTimeMillis()
-                                )
-                                currentSpot = next
-                                tick = next.updatedAtMs
-                                spots.add(next)
-                                if (spots.size > 16) spots.removeAt(0)
+                            if ((change.position - currentSpot.center).getDistance() > 16f * densityPx) {
+                                currentSpot = findOrCreateSpot(change.position, initialStrength = 0.08f)
+                                currentSpot.strength = (currentSpot.strength + 0.06f).coerceAtMost(1f)
+                                frameTick++
                             }
                         }
                     } finally {
@@ -361,6 +427,8 @@ internal fun Modifier.applyModSurfaceDecor(
         .then(buttonShaderMod)
         .then(wipePointerMod)
         .drawWithCache {
+            cardWidthPx = size.width
+            cardHeightPx = size.height
             val minW = minWidth.toPx()
             val eligible = size.width >= minW && size.height >= 40.dp.toPx()
             if (!eligible) {
@@ -393,27 +461,24 @@ internal fun Modifier.applyModSurfaceDecor(
             } else null
 
             onDrawWithContent {
+                val _tick = frameTick // observe wipe & droplet animation ticks
                 drawContent()
 
-                // 1. Clipped frost fog + corner rime (saveLayer ONLY while actively wiped!)
+                // 1. Clipped frost fog + corner rime + permanent-until-reload wipes + droplet trails
                 if (spec.cornerPattern != "none") {
-                    val hasWipes = spec.wipeable && spots.isNotEmpty()
-                    val now = tick
+                    val hasWipes = spec.wipeable && (spots.isNotEmpty() || droplets.isNotEmpty())
                     clipPath(clip) {
                         if (hasWipes) {
                             drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint())
                         }
                         when (spec.cornerPattern) {
                             "frost" -> if (cachedFrost != null) {
-                                // Uneven patchy window fog across card
                                 for (puff in cachedFrost.fogPuffs) {
                                     drawCircle(brush = puff.brush, radius = puff.radius, center = puff.center)
                                 }
-                                // Top-right & bottom-left Antigravity-style corner frost glow
                                 for (glow in cachedFrost.cornerGlows) {
                                     drawCircle(brush = glow.brush, radius = glow.radius, center = glow.center)
                                 }
-                                // Fine intersecting ice scratches
                                 for (seg in cachedFrost.scratches) {
                                     drawLine(
                                         color = cornerColor.copy(alpha = seg.alphaScale.coerceAtMost(0.75f)),
@@ -423,7 +488,6 @@ internal fun Modifier.applyModSurfaceDecor(
                                         cap = StrokeCap.Round
                                     )
                                 }
-                                // Crystalline rime dust speckles
                                 for (sp in cachedFrost.specks) {
                                     drawCircle(
                                         color = cornerColor.copy(alpha = sp.alpha.coerceAtMost(0.85f)),
@@ -436,15 +500,15 @@ internal fun Modifier.applyModSurfaceDecor(
                             "sparkles" -> drawCornerSparkles(intensity, itemSeed, cornerColor)
                         }
                         if (hasWipes) {
+                            // Clear melted finger spots (permanent until screen reload)
                             for (spot in spots) {
-                                val age = ((now - spot.updatedAtMs).coerceAtLeast(0L) / 12_000f).coerceIn(0f, 1f)
-                                val clearAlpha = (spot.strength * (1f - age)).coerceIn(0f, 1f)
-                                if (clearAlpha > 0.02f) {
-                                    val radius = wipeRadiusBase * spot.radiusScale * (0.85f + 0.15f * (1f - age))
+                                val clearAlpha = spot.strength.coerceIn(0f, 1f)
+                                if (clearAlpha > 0.01f) {
+                                    val radius = wipeRadiusBase * spot.radiusScale
                                     drawCircle(
                                         brush = Brush.radialGradient(
                                             0f to Color.White.copy(alpha = clearAlpha),
-                                            0.58f to Color.White.copy(alpha = clearAlpha * 0.72f),
+                                            0.55f to Color.White.copy(alpha = clearAlpha * 0.72f),
                                             1f to Color.Transparent,
                                             center = spot.center,
                                             radius = radius
@@ -455,12 +519,61 @@ internal fun Modifier.applyModSurfaceDecor(
                                     )
                                 }
                             }
+                            // Thin wet melted trails behind sliding droplets
+                            for (drop in droplets) {
+                                if (drop.trail.size >= 2) {
+                                    val trailW = (drop.radiusPx * 0.72f).coerceIn(2.2.dp.toPx(), 5.5.dp.toPx())
+                                    for (k in 1 until drop.trail.size) {
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.82f),
+                                            start = drop.trail[k - 1],
+                                            end = drop.trail[k],
+                                            strokeWidth = trailW,
+                                            cap = StrokeCap.Round,
+                                            blendMode = BlendMode.Clear
+                                        )
+                                    }
+                                }
+                            }
                             drawContext.canvas.restore()
+
+                            // Draw glossy realistic water droplets & faint wet trail sheen on top
+                            for (drop in droplets) {
+                                if (drop.trail.size >= 2) {
+                                    for (k in 1 until drop.trail.size) {
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.16f),
+                                            start = drop.trail[k - 1],
+                                            end = drop.trail[k],
+                                            strokeWidth = 1.1.dp.toPx(),
+                                            cap = StrokeCap.Round
+                                        )
+                                    }
+                                }
+                                val c = Offset(drop.x, drop.y)
+                                val r = drop.radiusPx
+                                // Subtle shadow below droplet
+                                drawCircle(Color.Black.copy(alpha = 0.24f), r * 1.05f, Offset(c.x, c.y + r * 0.28f))
+                                // Translucent refractive body
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        0f to Color.White.copy(alpha = 0.22f),
+                                        0.72f to Color(0xFFCDEEFF).copy(alpha = 0.34f),
+                                        1f to Color.White.copy(alpha = 0.65f),
+                                        center = c,
+                                        radius = r
+                                    ),
+                                    radius = r,
+                                    center = c
+                                )
+                                // Crisp upper-left specular highlight dot
+                                drawCircle(Color.White.copy(alpha = 0.92f), r * 0.28f, Offset(c.x - r * 0.30f, c.y - r * 0.30f))
+                            }
                         }
                     }
                 }
 
-                // 2. Top cap (drawn OUTSIDE clip so snowdrift rises smoothly above the top border)
+                // 2. Top cap (drawn OUTSIDE clip)
                 when (spec.topCapStyle) {
                     "snow" -> if (snowPath != null && snowBrush != null) {
                         drawPath(snowPath, color = capAccent.copy(alpha = 0.24f * intensity))
@@ -535,7 +648,6 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
             val cornerGlows = ArrayList<MistPuff>(4)
 
             if (spec.screenBorderPattern == "frost_lace") {
-                // Soft crystalline glow & speckle rime in top-right and bottom-left screen corners (like reference photo)
                 val trR = w * 0.42f
                 val blR = w * 0.36f
                 cornerGlows.add(
