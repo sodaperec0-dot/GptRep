@@ -117,6 +117,23 @@ data class ReMeshModThemeOverride(
     val uiOptions: Map<String, Int> = emptyMap()
 )
 
+data class ReMeshModDecor(
+    val topCapStyle: String = "none",           // none | snow | neon_bar | glow_rim
+    val topCapColorHex: String? = null,
+    val topCapAccentHex: String? = null,
+    val cornerPattern: String = "none",         // none | frost | cyber_brackets | sparkles
+    val cornerColorHex: String? = null,
+    val wipeable: Boolean = false,
+    val randomizePerSession: Boolean = true,
+    val screenBorderPattern: String = "none",   // none | frost_lace | cyber_hud | vignette_glow
+    val screenBorderColorHex: String? = null,
+    val topLightsHex: List<String> = emptyList(),
+    val buttonAgsl: String = "",
+    val intensityKey: String? = null,
+    val enabledKey: String? = null,
+    val defaultIntensity: Float = 0.72f
+)
+
 data class ReMeshModPackage(
     val id: String,
     val name: String,
@@ -131,6 +148,7 @@ data class ReMeshModPackage(
     val cardHeightDp: Int = 220,
     val themeOverride: ReMeshModThemeOverride? = null,
     val shader: ReMeshModShader? = null,
+    val decor: ReMeshModDecor? = null,
     val settingsItems: List<ReMeshModSettingItem> = emptyList()
 )
 
@@ -299,7 +317,7 @@ object ReMeshModParser {
         val css = (externalCss ?: json.str("css")).trim()
         val script = (externalScript ?: json.str("script")).trim()
 
-        val themeEl = json.get("theme")
+        val themeEl = json.get("theme") ?: json.get("themeOverride")
         val themeOverride = if (themeEl != null && themeEl.isJsonObject) {
             val themeObj = themeEl.asJsonObject
             val accent = normalizeColorHex(themeObj.str("accentHex"))
@@ -398,8 +416,47 @@ object ReMeshModParser {
             }
         }
 
-        if (html.isEmpty() && script.isEmpty() && themeOverride == null && shader == null && settingsItems.isEmpty()) {
-            return ModParseResult.Error("Модификация не содержит кода, темы, шейдера или пунктов настроек")
+        val decorEl = json.get("decor")
+        val decor = if (decorEl != null && decorEl.isJsonObject) {
+            val dObj = decorEl.asJsonObject
+            val topCapStyle = dObj.str("topCapStyle", "none").trim().lowercase(Locale.ROOT)
+                .takeIf { it in setOf("none", "snow", "neon_bar", "glow_rim") } ?: "none"
+            val cornerPattern = dObj.str("cornerPattern", "none").trim().lowercase(Locale.ROOT)
+                .takeIf { it in setOf("none", "frost", "cyber_brackets", "sparkles") } ?: "none"
+            val screenBorderPattern = dObj.str("screenBorderPattern", "none").trim().lowercase(Locale.ROOT)
+                .takeIf { it in setOf("none", "frost_lace", "cyber_hud", "vignette_glow") } ?: "none"
+            val lights = ArrayList<String>()
+            val lightsEl = dObj.get("topLightsHex")
+            if (lightsEl != null && lightsEl.isJsonArray) {
+                lightsEl.asJsonArray.take(10).forEach { c ->
+                    if (c.isJsonPrimitive) normalizeColorHex(c.asString)?.let { lights.add(it) }
+                }
+            }
+            val buttonAgsl = dObj.str("buttonAgsl").trim()
+            if (topCapStyle != "none" || cornerPattern != "none" || screenBorderPattern != "none" ||
+                lights.isNotEmpty() || buttonAgsl.isNotEmpty()
+            ) {
+                ReMeshModDecor(
+                    topCapStyle = topCapStyle,
+                    topCapColorHex = normalizeColorHex(dObj.str("topCapColorHex")),
+                    topCapAccentHex = normalizeColorHex(dObj.str("topCapAccentHex")),
+                    cornerPattern = cornerPattern,
+                    cornerColorHex = normalizeColorHex(dObj.str("cornerColorHex")),
+                    wipeable = dObj.boolVal("wipeable", false),
+                    randomizePerSession = dObj.boolVal("randomizePerSession", true),
+                    screenBorderPattern = screenBorderPattern,
+                    screenBorderColorHex = normalizeColorHex(dObj.str("screenBorderColorHex")),
+                    topLightsHex = lights,
+                    buttonAgsl = buttonAgsl,
+                    intensityKey = dObj.str("intensityKey").trim().ifEmpty { null },
+                    enabledKey = dObj.str("enabledKey").trim().ifEmpty { null },
+                    defaultIntensity = dObj.floatVal("defaultIntensity", 0.72f).coerceIn(0f, 1f)
+                )
+            } else null
+        } else null
+
+        if (html.isEmpty() && script.isEmpty() && themeOverride == null && shader == null && decor == null && settingsItems.isEmpty()) {
+            return ModParseResult.Error("Модификация не содержит кода, темы, шейдера, декора или пунктов настроек")
         }
 
         return ModParseResult.Success(
@@ -417,6 +474,7 @@ object ReMeshModParser {
                 cardHeightDp = cardHeightDp,
                 themeOverride = themeOverride,
                 shader = shader,
+                decor = decor,
                 settingsItems = settingsItems
             )
         )
@@ -464,6 +522,28 @@ object ReMeshModParser {
             s.intensityKey?.let { so.addProperty("intensityKey", it) }
             so.addProperty("defaultIntensity", s.defaultIntensity)
             obj.add("shader", so)
+        }
+        mod.decor?.let { d ->
+            val doObj = JsonObject()
+            if (d.topCapStyle != "none") doObj.addProperty("topCapStyle", d.topCapStyle)
+            d.topCapColorHex?.let { doObj.addProperty("topCapColorHex", it) }
+            d.topCapAccentHex?.let { doObj.addProperty("topCapAccentHex", it) }
+            if (d.cornerPattern != "none") doObj.addProperty("cornerPattern", d.cornerPattern)
+            d.cornerColorHex?.let { doObj.addProperty("cornerColorHex", it) }
+            if (d.wipeable) doObj.addProperty("wipeable", true)
+            if (!d.randomizePerSession) doObj.addProperty("randomizePerSession", false)
+            if (d.screenBorderPattern != "none") doObj.addProperty("screenBorderPattern", d.screenBorderPattern)
+            d.screenBorderColorHex?.let { doObj.addProperty("screenBorderColorHex", it) }
+            if (d.topLightsHex.isNotEmpty()) {
+                val la = JsonArray()
+                d.topLightsHex.forEach { la.add(it) }
+                doObj.add("topLightsHex", la)
+            }
+            if (d.buttonAgsl.isNotEmpty()) doObj.addProperty("buttonAgsl", d.buttonAgsl)
+            d.intensityKey?.let { doObj.addProperty("intensityKey", it) }
+            d.enabledKey?.let { doObj.addProperty("enabledKey", it) }
+            doObj.addProperty("defaultIntensity", d.defaultIntensity)
+            obj.add("decor", doObj)
         }
         if (mod.settingsItems.isNotEmpty()) {
             val arr = JsonArray()

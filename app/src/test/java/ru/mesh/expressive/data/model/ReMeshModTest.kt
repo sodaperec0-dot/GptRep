@@ -190,4 +190,39 @@ class ReMeshModTest {
         val emptyCode = """{"id":"valid.id","name":"Empty"}"""
         assertTrue(ReMeshModParser.parse(emptyCode.toByteArray()) is ModParseResult.Error)
     }
+
+    @Test fun parsesAndRoundTripsModDecorSdkV3() {
+        val raw = """
+            {
+              "id": "winter-frost",
+              "name": "Winter Frost",
+              "permissions": ["theme.override", "shader.effect"],
+              "decor": {
+                "topCapStyle": "snow",
+                "topCapColorHex": "#FFFFFF",
+                "cornerPattern": "frost",
+                "wipeable": true,
+                "randomizePerSession": true,
+                "screenBorderPattern": "frost_lace",
+                "topLightsHex": ["#FFE08A", "#9BE8FF"],
+                "intensityKey": "frost_intensity",
+                "enabledKey": "snow_caps",
+                "defaultIntensity": 0.72
+              }
+            }
+        """.trimIndent()
+        val parsed = ReMeshModParser.parse(raw.toByteArray())
+        assertTrue(parsed is ModParseResult.Success)
+        val mod = (parsed as ModParseResult.Success).mod
+        assertNotNull(mod.decor)
+        assertEquals("snow", mod.decor?.topCapStyle)
+        assertEquals("frost", mod.decor?.cornerPattern)
+        assertEquals("frost_lace", mod.decor?.screenBorderPattern)
+        assertTrue(mod.decor?.wipeable == true)
+        assertEquals(2, mod.decor?.topLightsHex?.size)
+
+        val roundTrip = ReMeshModParser.parse(ReMeshModParser.toJsonString(mod).toByteArray())
+        assertTrue(roundTrip is ModParseResult.Success)
+        assertEquals(mod.decor, (roundTrip as ModParseResult.Success).mod.decor)
+    }
 }

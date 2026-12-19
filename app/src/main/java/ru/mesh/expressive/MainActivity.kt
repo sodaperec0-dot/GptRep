@@ -289,9 +289,9 @@ class MainActivity : ComponentActivity() {
                     }
                     val focusMode = customization[UiOption.FOCUS_MODE] == 1
                     val fluidAllowed = ru.mesh.expressive.ui.components.glassAnimationAllowed() && !focusMode && effectiveAppearance.springPhysicsEnabled
-                    val winterFrostIntensity = remember(installedMods, modStorageRev, customization) {
-                        if (customization[UiOption.HIGH_CONTRAST] == 1) 0f
-                        else ru.mesh.expressive.ui.components.resolveWinterFrostIntensity(installedMods) { modId, key ->
+                    val activeModDecor = remember(installedMods, modStorageRev, customization) {
+                        if (customization[UiOption.HIGH_CONTRAST] == 1) null
+                        else ru.mesh.expressive.ui.components.resolveActiveModDecor(installedMods) { modId, key ->
                             ru.mesh.expressive.data.local.ReMeshModStore.getStorageValue(this@MainActivity, modId, key)
                         }
                     }
@@ -299,7 +299,7 @@ class MainActivity : ComponentActivity() {
                         ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed provides fluidAllowed,
                         ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides (effectiveAppearance.springPhysicsEnabled && !focusMode),
                         ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
-                        ru.mesh.expressive.ui.components.LocalWinterFrostMod provides winterFrostIntensity
+                        ru.mesh.expressive.ui.components.LocalModDecor provides activeModDecor
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxSize().applyModShaderOverlay(effectiveAppearance.activeShader),
@@ -314,7 +314,7 @@ class MainActivity : ComponentActivity() {
                                         sessionManager.isMonetEnabled = it
                                     }
                                 )
-                                ru.mesh.expressive.ui.components.WinterScreenFrostOverlay(winterFrostIntensity)
+                                ru.mesh.expressive.ui.components.ModScreenDecorOverlay(activeModDecor)
                             }
                             pendingModInstall.value?.let { pkg ->
                                 ru.mesh.expressive.ui.components.ReMeshModInstallDialog(
