@@ -119,6 +119,8 @@ class MainActivity : ComponentActivity() {
     }
     private val pendingModInstall = mutableStateOf<ru.mesh.expressive.data.model.ReMeshModPackage?>(null)
     private val pendingModError = mutableStateOf<String?>(null)
+    private val pendingKeyPayload = mutableStateOf<ru.mesh.expressive.data.local.SocialKeyPayload?>(null)
+    private val pendingKeyError = mutableStateOf<String?>(null)
     private companion object {
         const val NAVIGATION = "remesh.diary.navigation"
         const val HANDLED = "remesh.launch.handled"
@@ -192,6 +194,15 @@ class MainActivity : ComponentActivity() {
         val scheme = uri.scheme?.lowercase()
         if (intent.action == android.content.Intent.ACTION_VIEW && (scheme == "content" || scheme == "file")) {
             val fileName = ru.mesh.expressive.ui.components.resolveDisplayName(this, uri)
+            val looksLikeKey = fileName?.lowercase()?.endsWith(".remeshkey") == true ||
+                intent.type == "application/vnd.remesh.key"
+            if (looksLikeKey) {
+                intent.data = null
+                runCatching { ru.mesh.expressive.data.local.SocialKeyFileStore.readFromUri(this, uri) }
+                    .onSuccess { pendingKeyPayload.value = it }
+                    .onFailure { pendingKeyError.value = it.message ?: "Не удалось прочитать файл-ключ .remeshkey" }
+                return
+            }
             val looksLikeMod = ru.mesh.expressive.data.model.ReMeshModParser.isRemeshModFileName(fileName) ||
                 intent.type == "application/vnd.remesh.mod"
             if (looksLikeMod) {
@@ -319,6 +330,72 @@ class MainActivity : ComponentActivity() {
                                     text = { Text(err) },
                                     confirmButton = {
                                         TextButton(onClick = { pendingModError.value = null }) { Text("Понятно") }
+                                    }
+                                )
+                            }
+                            pendingKeyPayload.value?.let { payload ->
+                                var keyBusy by remember(payload) { mutableStateOf(false) }
+                                var keyErr by remember(payload) { mutableStateOf("") }
+                                val keyScope = rememberCoroutineScope()
+                                AlertDialog(
+                                    onDismissRequest = { if (!keyBusy) pendingKeyPayload.value = null },
+                                    title = { Text("Вход по файлу-ключу") },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            val titleLabel = payload.label.ifBlank { payload.accountId.ifBlank { "Аккаунт ReMesh Social" } }
+                                            Text("Найден сохранённый ключ: $titleLabel.", style = MaterialTheme.typography.titleSmall)
+                                            Text("При подтверждении этот аккаунт ReMesh Social станет активным на устройстве, а локальный файл-ключ обновится.")
+                                            if (keyErr.isNotBlank()) {
+                                                Text(keyErr, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(
+                                            enabled = !keyBusy,
+                                            onClick = {
+                                                keyBusy = true
+                                                keyErr = ""
+                                                keyScope.launch {
+                                                    try {
+                                                        val member = ru.mesh.expressive.data.remote.VipAccounts.me(payload.invite)
+                                                        require(!member.banned) { "Этот аккаунт ReMesh заблокирован." }
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                            sessionManager.vipInvite = payload.invite
+                                                            ru.mesh.expressive.data.local.SocialKeyFileStore.syncActiveKey(
+                                                                applicationContext,
+                                                                payload.invite,
+                                                                accountId = member.id,
+                                                                label = payload.label.ifBlank { member.id },
+                                                            )
+                                                        }
+                                                        pendingKeyPayload.value = null
+                                                        android.widget.Toast.makeText(
+                                                            applicationContext,
+                                                            "Вход в ReMesh Social (${member.id}) выполнен",
+                                                            android.widget.Toast.LENGTH_LONG
+                                                        ).show()
+                                                    } catch (e: Exception) {
+                                                        keyErr = e.message ?: "Не удалось проверить ключ на сервере."
+                                                    } finally {
+                                                        keyBusy = false
+                                                    }
+                                                }
+                                            }
+                                        ) { Text(if (keyBusy) "Проверяем…" else "Войти") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(enabled = !keyBusy, onClick = { pendingKeyPayload.value = null }) { Text("Отмена") }
+                                    }
+                                )
+                            }
+                            pendingKeyError.value?.let { err ->
+                                AlertDialog(
+                                    onDismissRequest = { pendingKeyError.value = null },
+                                    title = { Text("Не удалось открыть .remeshkey") },
+                                    text = { Text(err) },
+                                    confirmButton = {
+                                        TextButton(onClick = { pendingKeyError.value = null }) { Text("Понятно") }
                                     }
                                 )
                             }

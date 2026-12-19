@@ -92,7 +92,7 @@ internal fun ReMeshSocialScreen(
     val api = remember(session, local) { StableSocial(session, local) }
     var hasAccount by remember(api) { mutableStateOf(api.hasAccount()) }
     var showRecovery by remember { mutableStateOf(false) }
-    if (showRecovery) ReMeshRecoveryDialog(session, { hasAccount = api.hasAccount() }) { showRecovery = false }
+    var recoveryStartMode by remember { mutableStateOf(RecoveryStartMode.DEFAULT) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     var profile by remember { mutableStateOf(SocialProfile()) }
@@ -306,12 +306,73 @@ internal fun ReMeshSocialScreen(
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error.isNotBlank()) Text(error, Modifier.padding(16.dp), color = colors.error, style = MaterialTheme.typography.bodyMedium)
                 if (message.isNotBlank()) Text(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = colors.primary)
+                if (showRecovery) ReMeshRecoveryDialog(
+                    session = session,
+                    restored = {
+                        hasAccount = api.hasAccount()
+                        message = "Аккаунт подключён, файл-ключ обновлён."
+                    },
+                    accountLabel = profile.nickname.ifBlank { profile.alias }.ifBlank { profile.id },
+                    startMode = recoveryStartMode,
+                    onSignOut = if (hasAccount && !local) ({
+                        hasAccount = false
+                        profile = SocialProfile()
+                        links = emptyList()
+                        blocked = emptyList()
+                        reactions = emptyList()
+                        market = null
+                        editing = false
+                        message = "Вы вышли из ReMesh Social. Локальный файл-ключ удалён."
+                    }) else null,
+                    close = {
+                        showRecovery = false
+                        recoveryStartMode = RecoveryStartMode.DEFAULT
+                    }
+                )
                 if (!hasAccount) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("Вход в ReMesh", style = MaterialTheme.typography.headlineSmall)
-                        Text("Войди с помощью кода восстановления или зарегистрируй новый аккаунт.")
-                        MeshButton(onClick = { launchAction { api.register(); hasAccount = api.hasAccount() } }, enabled = !busy) { Text("Регистрация") }
-                        if (!local) TextButton({ showRecovery = true }, enabled = !busy) { Text("Войти по коду восстановления") }
+                    Column(
+                        Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Вход в ReMesh Social", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            "Создай новый аккаунт или войди в существующий через менеджер паролей, отпечаток, файл-ключ (.remeshkey) или QR-код.",
+                            color = colors.onSurfaceVariant
+                        )
+                        MeshButton(
+                            onClick = {
+                                launchAction {
+                                    api.register()
+                                    hasAccount = api.hasAccount()
+                                    if (hasAccount && !local) {
+                                        message = "Аккаунт создан. Ключ сохранён в ${ru.mesh.expressive.data.local.SocialKeyFileStore.DISPLAY_PATH}."
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Создать новый аккаунт") }
+                        if (!local) {
+                            OutlinedButton(
+                                onClick = {
+                                    recoveryStartMode = RecoveryStartMode.IMPORT_PICKER
+                                    showRecovery = true
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(ReMeshIcons.Key, null); Spacer(Modifier.width(8.dp))
+                                Text("Войти: отпечаток, файл-ключ или QR")
+                            }
+                            TextButton(
+                                onClick = {
+                                    recoveryStartMode = RecoveryStartMode.MANUAL_CODE
+                                    showRecovery = true
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Ввести код восстановления вручную") }
+                        }
                     }
                 } else {
                     MeshScrollableTabs(tab, Modifier.padding(horizontal = 16.dp)) {
@@ -427,6 +488,16 @@ internal fun ReMeshSocialScreen(
                                             OutlinedButton(onClick = { clipboard.setText(AnnotatedString(profile.id)); message = "ID скопирован" },
                                                 modifier = Modifier.fillMaxWidth()) {
                                                 Icon(ReMeshIcons.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Копировать ID")
+                                            }
+                                            if (!local) {
+                                                SocialDestination(
+                                                    "Ключ, перенос и выход",
+                                                    "Файл .remeshkey · менеджер паролей · QR",
+                                                    ReMeshIcons.Key
+                                                ) {
+                                                    recoveryStartMode = RecoveryStartMode.DEFAULT
+                                                    showRecovery = true
+                                                }
                                             }
                                             OutlinedButton(onClick = { qrOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Мой QR-код") }
                                             if (market == null && local) OutlinedButton(onClick = { wallet = true },

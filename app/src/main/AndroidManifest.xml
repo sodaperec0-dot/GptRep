@@ -84,6 +84,30 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" android:mimeType="application/vnd.remesh.mod" />
             </intent-filter>
+            <!-- Open ReMesh Social account key files (.remeshkey) directly from file managers, downloads, and messengers -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.remeshkey" />
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\..*\\.remeshkey" />
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\..*\\..*\\.remeshkey" />
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\..*\\..*\\..*\\.remeshkey" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\.remeshkey" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\.remeshkey" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\..*\\.remeshkey" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\..*\\..*\\.remeshkey" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.remesh.key" />
+            </intent-filter>
         </activity>
 
         <provider

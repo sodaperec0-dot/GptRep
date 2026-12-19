@@ -11,8 +11,11 @@ import ru.mesh.expressive.data.model.*
 import ru.mesh.expressive.data.remote.RegionConfig
 import ru.mesh.expressive.data.remote.RegionRegistry
 
-class SessionManager internal constructor(private val prefs: SharedPreferences) {
-    constructor(context: Context) : this(getOrCreateEncryptedPrefs(context.applicationContext))
+class SessionManager internal constructor(
+    private val prefs: SharedPreferences,
+    private val appContext: Context? = null,
+) {
+    constructor(context: Context) : this(getOrCreateEncryptedPrefs(context.applicationContext), context.applicationContext)
     internal val temporaryStorage get() = prefs is VolatileSessionPreferences
     private val gson = Gson()
 
@@ -357,6 +360,7 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
             remove("college_role_id")
         }.apply()
         RegionRegistry.setCollegeRoleId("32")
+        appContext?.let { SocialKeyFileStore.deleteActiveKey(it) }
     }
 
     val isLoggedIn: Boolean
@@ -731,13 +735,30 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
 
     internal var vipInvite: String
         get() = studyNotesKey?.let { prefs.getString("${it}_vip", "") }.orEmpty()
-        set(value) { studyNotesKey?.let { prefs.edit().putString("${it}_vip", value).apply() } }
+        set(value) {
+            studyNotesKey?.let { prefs.edit().putString("${it}_vip", value).apply() }
+            val ctx = appContext ?: return
+            if (value.isBlank()) {
+                SocialKeyFileStore.deleteActiveKey(ctx)
+            } else {
+                SocialKeyFileStore.syncActiveKey(ctx, value)
+            }
+        }
+
+    internal fun clearSocialAccount() {
+        studyNotesKey?.let { prefs.edit().remove("${it}_vip").apply() }
+        appContext?.let { SocialKeyFileStore.deleteActiveKey(it) }
+    }
 
     @Synchronized
     internal fun restoreVipInvite(expectedScope: String?, expectedInvite: String, value: String): Boolean {
         val scope = studyNotesKey ?: return false
         if (scope != expectedScope || vipInvite != expectedInvite) return false
         if (!prefs.edit().putString("${scope}_vip", value).commit()) throw java.io.IOException("Could not save restored account")
+        appContext?.let { ctx ->
+            if (value.isBlank()) SocialKeyFileStore.deleteActiveKey(ctx)
+            else SocialKeyFileStore.syncActiveKey(ctx, value)
+        }
         return true
     }
 
@@ -996,6 +1017,7 @@ class SessionManager internal constructor(private val prefs: SharedPreferences) 
             .remove("epgu_is_college")
             .apply()
         RegionRegistry.setCollegeRoleId("32")
+        appContext?.let { SocialKeyFileStore.deleteActiveKey(it) }
     }
 
     fun clearCache() = prefs.edit().removeDiaryCache().apply()
