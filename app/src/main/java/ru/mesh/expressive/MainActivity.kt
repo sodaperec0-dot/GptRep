@@ -93,6 +93,7 @@ import ru.mesh.expressive.data.repository.MeshRepository
 import ru.mesh.expressive.ui.components.TokenRefreshOverlay
 import ru.mesh.expressive.ui.components.ReAuthDialog
 
+import ru.mesh.expressive.ui.components.reMeshDialogEntrance
 import ru.mesh.expressive.ui.components.reMeshMotionEnabled
 import ru.mesh.expressive.ui.components.reMeshTween
 import ru.mesh.expressive.ui.screens.*
@@ -115,6 +116,8 @@ class MainActivity : ComponentActivity() {
     private val mainViewModel by viewModels<MeshMainViewModel> {
         MeshMainViewModel.Factory(MeshRepository(sessionManager), sessionManager)
     }
+    private val pendingModInstall = mutableStateOf<ru.mesh.expressive.data.model.ReMeshModPackage?>(null)
+    private val pendingModError = mutableStateOf<String?>(null)
     private companion object {
         const val NAVIGATION = "remesh.diary.navigation"
         const val HANDLED = "remesh.launch.handled"
@@ -183,10 +186,25 @@ class MainActivity : ComponentActivity() {
         if (ru.mesh.expressive.data.remote.authCallback(uri) != null) {
             intent.data = null
             vm.handleAuthDeepLink(uri)
+            return
+        }
+        val scheme = uri.scheme?.lowercase()
+        if (intent.action == android.content.Intent.ACTION_VIEW && (scheme == "content" || scheme == "file")) {
+            val fileName = ru.mesh.expressive.ui.components.resolveDisplayName(this, uri)
+            val looksLikeMod = ru.mesh.expressive.data.model.ReMeshModParser.isRemeshModFileName(fileName) ||
+                intent.type == "application/vnd.remesh.mod"
+            if (looksLikeMod) {
+                intent.data = null
+                when (val parsed = ru.mesh.expressive.ui.components.readModFromUri(this, uri)) {
+                    is ru.mesh.expressive.data.model.ModParseResult.Success -> pendingModInstall.value = parsed.mod
+                    is ru.mesh.expressive.data.model.ModParseResult.Error -> pendingModError.value = parsed.message
+                }
+            }
         }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ru.mesh.expressive.data.local.ReMeshModStore.ensureLoaded(applicationContext)
         enableEdgeToEdge()
         val freshLaunch = savedInstanceState?.getBoolean(HANDLED) != true
         mainViewModel.initializeNavigation(savedInstanceState?.getStringArrayList(NAVIGATION),
@@ -255,6 +273,41 @@ class MainActivity : ComponentActivity() {
                                     sessionManager.isMonetEnabled = it
                                 }
                             )
+                            val installedMods by ru.mesh.expressive.data.local.ReMeshModStore.mods.collectAsState()
+                            pendingModInstall.value?.let { pkg ->
+                                ru.mesh.expressive.ui.components.ReMeshModInstallDialog(
+                                    mod = pkg,
+                                    alreadyInstalled = installedMods.any { it.pkg.id == pkg.id },
+                                    onConfirm = {
+                                        ru.mesh.expressive.data.local.ReMeshModStore.install(this@MainActivity, pkg)
+                                        if (ru.mesh.expressive.data.model.ModPermission.THEME_OVERRIDE in pkg.permissions) {
+                                            pkg.themeOverride?.accentHex?.let { hex ->
+                                                mainViewModel.setUiCustomization(
+                                                    mainViewModel.uiCustomization.value.withColor(AppColorRole.PRIMARY, hex)
+                                                )
+                                            }
+                                        }
+                                        pendingModInstall.value = null
+                                        android.widget.Toast.makeText(
+                                            this@MainActivity,
+                                            "Модификация «${pkg.name}» установлена",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    onDismiss = { pendingModInstall.value = null }
+                                )
+                            }
+                            pendingModError.value?.let { err ->
+                                AlertDialog(
+                                    onDismissRequest = { pendingModError.value = null },
+                                    modifier = Modifier.reMeshDialogEntrance(),
+                                    title = { Text("Не удалось открыть .remeshmod") },
+                                    text = { Text(err) },
+                                    confirmButton = {
+                                        TextButton(onClick = { pendingModError.value = null }) { Text("Понятно") }
+                                    }
+                                )
+                            }
                         }
                     }
                 }

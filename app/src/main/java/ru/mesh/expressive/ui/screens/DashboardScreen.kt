@@ -382,6 +382,27 @@ fun DashboardContent(
     }
     val scheduleCascade = rememberReMeshCascade(selectedDay to adaptive)
     val modeCascade = rememberReMeshCascade(adaptive)
+    val installedMods by ru.mesh.expressive.data.local.ReMeshModStore.mods.collectAsState()
+    val dashboardMods = remember(installedMods) {
+        installedMods.filter {
+            it.enabled &&
+                it.pkg.placement == ru.mesh.expressive.data.model.ModPlacement.DASHBOARD_CARD &&
+                (it.pkg.html.isNotEmpty() || it.pkg.script.isNotEmpty())
+        }
+    }
+    var fullscreenMod by remember { mutableStateOf<ru.mesh.expressive.data.model.ReMeshModPackage?>(null) }
+    val modSnapshot = remember(profile, activeGpa, meals, homeworkList, actualToday, dashboardMods.isNotEmpty()) {
+        if (dashboardMods.isEmpty()) null else ru.mesh.expressive.ui.components.ModDiarySnapshot(
+            firstName = profile.firstName,
+            className = profile.className,
+            gpa = activeGpa,
+            mealsBalanceRub = meals.clientBalanceRub,
+            homeworkActiveCount = homeworkList.count { !it.isDone },
+            homeworkTotalCount = homeworkList.size,
+            todayLessons = actualToday,
+            homeworkItems = homeworkList
+        )
+    }
 
     ExpressivePullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -787,6 +808,29 @@ fun DashboardContent(
                     else -> Unit
                 }
             }
+            if (dashboardMods.isNotEmpty() && modSnapshot != null) {
+                items(items = dashboardMods, key = { "remesh_mod_${it.pkg.id}" }, contentType = { "remesh_mod" }) { installed ->
+                    ru.mesh.expressive.ui.components.ReMeshModDashboardCard(
+                        mod = installed.pkg,
+                        diarySnapshot = modSnapshot,
+                        onNavigate = onNavigate,
+                        onOpenFullscreen = { fullscreenMod = installed.pkg }
+                    )
+                }
+            }
+    }
+    fullscreenMod?.let { pkg ->
+        modSnapshot?.let { snap ->
+            ru.mesh.expressive.ui.components.ReMeshModFullscreenDialog(
+                mod = pkg,
+                diarySnapshot = snap,
+                onNavigate = { tab ->
+                    fullscreenMod = null
+                    onNavigate(tab)
+                },
+                onDismiss = { fullscreenMod = null }
+            )
+        }
     }
 }
 }

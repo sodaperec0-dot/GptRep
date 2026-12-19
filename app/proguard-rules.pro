@@ -13,6 +13,9 @@
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
 # Retrofit service interfaces
 -keep,allowobfuscation,allowshrinking interface retrofit2.Call

@@ -60,6 +60,30 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="gosuslugi-school" android:host="delegatedauth" />
             </intent-filter>
+            <!-- Open user modifications (.remeshmod) directly from file managers, downloads, and messengers -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.remeshmod" />
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\..*\\.remeshmod" />
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\..*\\..*\\.remeshmod" />
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\..*\\..*\\..*\\.remeshmod" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\.remeshmod" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\.remeshmod" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\..*\\.remeshmod" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\..*\\..*\\.remeshmod" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.remesh.mod" />
+            </intent-filter>
         </activity>
 
         <provider

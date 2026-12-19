@@ -107,6 +107,17 @@ fun SettingsScreen(
     var showStudio by rememberSaveable { mutableStateOf(false) }
     var studioInitial by rememberSaveable { mutableStateOf<StudioSection?>(null) }
     if (showStudio) AuroraUiStudio(viewModel, isMonetEnabled, onToggleMonet, initial = studioInitial) { showStudio = false; studioInitial = null }
+    var showModsDialog by rememberSaveable { mutableStateOf(false) }
+    if (showModsDialog) {
+        ReMeshModsDialog(
+            viewModel = viewModel,
+            onNavigate = { tab ->
+                showModsDialog = false
+                viewModel.selectTab(tab)
+            },
+            onDismiss = { showModsDialog = false }
+        )
+    }
     val scheduleTimeline by viewModel.scheduleTimeline.collectAsState()
     val fullScreenDetails by viewModel.fullScreenDetails.collectAsState()
     val isCompactSchedule by viewModel.isCompactSchedule.collectAsState()
@@ -480,6 +491,14 @@ fun SettingsScreen(
                 SettingsActionRow(icon = ReMeshIcons.Palette, title = "ReMesh UI Studio",
                     subtitle = "Темы, навигация, фоны и виджеты",
                     onClick = { showStudio = true })
+            }
+            item(key = "appearance_mods") {
+                SettingsActionRow(
+                    icon = ReMeshIcons.Widgets,
+                    title = "Пользовательские модификации",
+                    subtitle = "Моды .remeshmod на JavaScript + HTML/CSS",
+                    onClick = { showModsDialog = true }
+                )
             }
             item(key = "appearance_transitions") {
                 val uiSpec by viewModel.uiCustomization.collectAsState()
