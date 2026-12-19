@@ -36,8 +36,8 @@ android {
         applicationId = "ru.mesh.expressive"
         minSdk = 26
         targetSdk = 34
-        versionCode = System.getenv("MESH_VERSION_CODE")?.toIntOrNull() ?: 67
-        versionName = System.getenv("MESH_VERSION_NAME") ?: "4.0.9"
+        versionCode = System.getenv("MESH_VERSION_CODE")?.toIntOrNull() ?: 68
+        versionName = System.getenv("MESH_VERSION_NAME") ?: "4.1.0"
 
         buildConfigField("boolean", "TEACHER_DIAGNOSTICS", "false")
 

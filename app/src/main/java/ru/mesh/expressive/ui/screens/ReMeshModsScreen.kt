@@ -128,12 +128,23 @@ internal fun ReMeshModsScreen(
             when (val res = readModFromUri(context, uri)) {
                 is ModParseResult.Error -> parseError = res.message
                 is ModParseResult.Success -> {
+                    val cooldownSec = ReMeshModStore.remainingSubmitCooldownSeconds(context)
+                    if (cooldownSec > 0L) {
+                        val mins = (cooldownSec + 59) / 60
+                        publishFeedback = "Анти-спам: следующая отправка на модерацию доступна через $mins мин."
+                        return@rememberLauncherForActivityResult
+                    }
+                    val sha = GitHubModsCatalog.computeModSha256(res.mod)
+                    if (ReMeshModStore.wasRecentlySubmittedSha(context, sha)) {
+                        publishFeedback = "Этот файл уже был отправлен на модерацию ранее."
+                        return@rememberLauncherForActivityResult
+                    }
                     scope.launch {
                         publishing = true
                         publishFeedback = null
-                        val out = GitHubModsCatalog.publishModToBranch(
+                        val out = GitHubModsCatalog.submitModForModeration(
                             repo = catalogRepo,
-                            branch = catalogBranch,
+                            targetBranch = catalogBranch,
                             githubToken = publishToken,
                             mod = res.mod,
                             category = publishCategory
@@ -141,6 +152,7 @@ internal fun ReMeshModsScreen(
                         publishing = false
                         when (out) {
                             is ModPublishResult.Success -> {
+                                ReMeshModStore.recordModSubmission(context, sha)
                                 publishFeedback = out.message
                                 Toast.makeText(context, out.message, Toast.LENGTH_LONG).show()
                                 refreshCatalog(catalogRepo, catalogBranch)
@@ -284,9 +296,13 @@ internal fun ReMeshModsScreen(
                     if (filteredEntries.isEmpty()) {
                         item(key = "catalog_empty") {
                             ExpressiveEmptyState(
-                                title = "Ничего не найдено",
-                                subtitle = "Измените поисковый запрос или сбросьте фильтры",
-                                icon = ReMeshIcons.Search
+                                title = if (catalogEntries.isEmpty()) "Каталог модов пока пуст" else "Ничего не найдено",
+                                subtitle = if (catalogEntries.isEmpty()) {
+                                    "Здесь появятся проверенные модерацией модификации ReMesh. Вы можете установить файл $REMESH_MOD_EXTENSION с устройства или отправить свой мод на модерацию."
+                                } else {
+                                    "Измените поисковый запрос или сбросьте фильтры"
+                                },
+                                icon = if (catalogEntries.isEmpty()) ReMeshIcons.Widgets else ReMeshIcons.Search
                             )
                         }
                     } else {
@@ -408,12 +424,12 @@ internal fun ReMeshModsScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    "Загрузить новый мод в ветку $catalogBranch",
+                                    "Отправить мод на модерацию ($catalogBranch)",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "Выберите готовый .remeshmod — ReMesh загрузит файл в mods/<id>.remeshmod и автоматически обновит index.json с SHA-256 в ветке $catalogBranch репозитория $catalogRepo.",
+                                    "Анти-спам защита: моды не пушатся напрямую в каталог. ReMesh создаёт отдельную ветку и открывает Pull Request в $catalogRepo ($catalogBranch) для автопроверки и ручной модерации (лимит: 1 отправка раз в 10 минут).",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -453,7 +469,7 @@ internal fun ReMeshModsScreen(
                                 ) {
                                     Icon(ReMeshIcons.Download, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Выбрать .remeshmod и опубликовать")
+                                    Text("Отправить .remeshmod на модерацию (PR)")
                                 }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),

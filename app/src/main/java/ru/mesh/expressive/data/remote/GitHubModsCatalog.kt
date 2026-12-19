@@ -62,11 +62,8 @@ object GitHubModsCatalog {
         return "https://raw.githubusercontent.com/$DEFAULT_REPO/$safeBranch/index.json"
     }
 
-    fun builtInStarterCatalog(): List<CatalogModEntry> = listOf(
-        ReMeshModParser.sampleEcoModeMod().toBuiltInEntry("Производительность"),
-        ReMeshModParser.sampleWarmShaderMod().toBuiltInEntry("Шейдеры и визуал"),
-        ReMeshModParser.sampleFocusTrackerMod().toBuiltInEntry("Учёба и виджеты")
-    )
+    /** Empty by default until curated community/official mods are approved in the mods-catalog branch. */
+    fun builtInStarterCatalog(): List<CatalogModEntry> = emptyList()
 
     private fun ReMeshModPackage.toBuiltInEntry(category: String) = CatalogModEntry(
         id = id,
@@ -139,25 +136,27 @@ object GitHubModsCatalog {
     }
 
     /**
-     * Publishes a validated .remeshmod file and updates index.json in the target GitHub branch via Contents API.
+     * Moderated submission flow (anti-spam):
+     * Never pushes directly to mods-catalog. Instead creates an isolated branch mod-submission/<id>-<ts>,
+     * uploads the .remeshmod + updated index.json, and opens a GitHub Pull Request for manual & CI moderation.
      */
-    suspend fun publishModToBranch(
+    suspend fun submitModForModeration(
         repo: String,
-        branch: String,
+        targetBranch: String,
         githubToken: String,
         mod: ReMeshModPackage,
         category: String = "Сообщество"
     ): ModPublishResult = withContext(Dispatchers.IO) {
         val slug = repo.trim()
-        val safeBranch = branch.trim().ifEmpty { DEFAULT_BRANCH }
+        val safeBranch = targetBranch.trim().ifEmpty { DEFAULT_BRANCH }
         if (!REPO_SLUG_REGEX.matches(slug)) {
             return@withContext ModPublishResult.Error("Укажите репозиторий в формате owner/repo")
         }
         if (!BRANCH_REGEX.matches(safeBranch)) {
-            return@withContext ModPublishResult.Error("Некорректное имя ветки")
+            return@withContext ModPublishResult.Error("Некорректное имя ветки каталога")
         }
         if (githubToken.isBlank()) {
-            return@withContext ModPublishResult.Error("Укажите GitHub Token (с правом contents:write) для загрузки мода в ветку $safeBranch")
+            return@withContext ModPublishResult.Error("Укажите GitHub Token (с правом contents:write и pull_requests:write) для отправки мода на модерацию")
         }
 
         try {
@@ -166,19 +165,29 @@ object GitHubModsCatalog {
             val modSha256 = sha256Hex(modBytes)
             val modPath = "mods/${mod.id}.remeshmod"
 
-            val existingModSha = fetchFileSha(slug, safeBranch, modPath, githubToken)
+            // 1. Resolve current HEAD of target catalog branch
+            val baseSha = fetchBranchHeadSha(slug, safeBranch, githubToken)
+                ?: return@withContext ModPublishResult.Error("Ветка $safeBranch не найдена в $slug")
+
+            // 2. Create isolated submission branch for moderation PR
+            val cleanId = mod.id.replace(Regex("[^a-z0-9._-]"), "-")
+            val submissionBranch = "mod-submission/$cleanId-${System.currentTimeMillis() / 1000L}"
+            createGitBranch(slug, submissionBranch, baseSha, githubToken)
+
+            // 3. Upload .remeshmod into the submission branch
+            val existingModSha = fetchFileSha(slug, submissionBranch, modPath, githubToken)
             putGitHubFile(
                 repo = slug,
-                branch = safeBranch,
+                branch = submissionBranch,
                 path = modPath,
                 contentBytes = modBytes,
                 existingSha = existingModSha,
-                commitMessage = "Publish mod ${mod.id} v${mod.version}",
+                commitMessage = "Mod submission: ${mod.id} v${mod.version}",
                 token = githubToken
             )
 
-            // Update index.json in the same branch
-            val (existingIndexBytes, existingIndexSha) = fetchFileBytesAndSha(slug, safeBranch, "index.json", githubToken)
+            // 4. Update index.json in the submission branch
+            val (existingIndexBytes, existingIndexSha) = fetchFileBytesAndSha(slug, submissionBranch, "index.json", githubToken)
             val existingEntries = existingIndexBytes?.let {
                 runCatching { parseIndexJson(it.toString(StandardCharsets.UTF_8)) }.getOrDefault(emptyList())
             } ?: emptyList()
@@ -199,18 +208,52 @@ object GitHubModsCatalog {
             val updatedIndexJson = serializeIndexJson(updatedList)
             putGitHubFile(
                 repo = slug,
-                branch = safeBranch,
+                branch = submissionBranch,
                 path = "index.json",
                 contentBytes = updatedIndexJson.toByteArray(StandardCharsets.UTF_8),
                 existingSha = existingIndexSha,
-                commitMessage = "Update mods index for ${mod.id} v${mod.version}",
+                commitMessage = "Add ${mod.id} v${mod.version} to index.json",
                 token = githubToken
             )
-            ModPublishResult.Success("Мод «${mod.name}» опубликован в $slug ($safeBranch)")
+
+            // 5. Open Pull Request into mods-catalog for moderation
+            val permsList = if (mod.permissions.isEmpty()) "нет" else mod.permissions.joinToString(", ") {
+                if (it.sensitive) "⚠️ `${it.key}`" else "`${it.key}`"
+            }
+            val prBody = buildString {
+                appendLine("### Заявка на публикацию модификации ReMesh")
+                appendLine()
+                appendLine("- **ID:** `${mod.id}`")
+                appendLine("- **Название:** ${mod.name}")
+                appendLine("- **Версия:** `${mod.version}`")
+                appendLine("- **Автор:** ${mod.author}")
+                appendLine("- **Категория:** $category")
+                appendLine("- **Тип:** ${mod.placement.title}")
+                appendLine("- **Разрешения:** $permsList")
+                appendLine("- **Размер:** ${modBytes.size} байт")
+                appendLine("- **SHA-256:** `$modSha256`")
+                appendLine()
+                appendLine("#### Чек-лист модератора")
+                appendLine("- [ ] Автопроверка GitHub Actions пройдена")
+                appendLine("- [ ] Проверен исходный код (нет вредоносных действий / спама)")
+                appendLine("- [ ] Мод соответствует правилам ReMesh")
+            }
+            val prNumber = openPullRequest(
+                repo = slug,
+                title = "[Mod] ${mod.name} (${mod.id} v${mod.version})",
+                headBranch = submissionBranch,
+                baseBranch = safeBranch,
+                body = prBody,
+                token = githubToken
+            )
+            ModPublishResult.Success("Заявка PR #$prNumber отправлена на модерацию в $slug ($safeBranch)")
         } catch (e: Exception) {
-            ModPublishResult.Error("Ошибка публикации: ${e.message ?: "проверьте токен и наличие ветки $safeBranch"}")
+            ModPublishResult.Error("Ошибка отправки на модерацию: ${e.message ?: "проверьте токен и права"}")
         }
     }
+
+    fun computeModSha256(mod: ReMeshModPackage): String =
+        sha256Hex(ReMeshModParser.toJsonString(mod).toByteArray(StandardCharsets.UTF_8))
 
     fun serializeIndexJson(entries: List<CatalogModEntry>): String {
         val modsArr = JsonArray()
@@ -273,6 +316,90 @@ object GitHubModsCatalog {
             )
         }
         return serializeIndexJson(entries)
+    }
+
+    private fun fetchBranchHeadSha(repo: String, branch: String, token: String): String? {
+        val conn = (URL("https://api.github.com/repos/$repo/git/ref/heads/$branch").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 10000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "ReMesh-Mods/2.0")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            val obj = JsonParser.parseString(body).asJsonObject
+            obj.getAsJsonObject("object")?.str("sha")?.ifEmpty { null }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun createGitBranch(repo: String, newBranch: String, baseSha: String, token: String) {
+        val conn = (URL("https://api.github.com/repos/$repo/git/refs").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 10000
+            readTimeout = 15000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("User-Agent", "ReMesh-Mods/2.0")
+        }
+        try {
+            val payload = JsonObject().apply {
+                addProperty("ref", "refs/heads/$newBranch")
+                addProperty("sha", baseSha)
+            }
+            conn.outputStream.use { it.write(payload.toString().toByteArray(StandardCharsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errBody = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty()
+                throw IOException("Не удалось создать ветку модерации HTTP $code ${errBody.take(120)}")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun openPullRequest(
+        repo: String,
+        title: String,
+        headBranch: String,
+        baseBranch: String,
+        body: String,
+        token: String
+    ): Int {
+        val conn = (URL("https://api.github.com/repos/$repo/pulls").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 10000
+            readTimeout = 15000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("User-Agent", "ReMesh-Mods/2.0")
+        }
+        try {
+            val payload = JsonObject().apply {
+                addProperty("title", title)
+                addProperty("head", headBranch)
+                addProperty("base", baseBranch)
+                addProperty("body", body)
+            }
+            conn.outputStream.use { it.write(payload.toString().toByteArray(StandardCharsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errBody = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty()
+                throw IOException("Не удалось создать PR модерации HTTP $code ${errBody.take(120)}")
+            }
+            val resp = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            return JsonParser.parseString(resp).asJsonObject.get("number")?.asInt ?: 0
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun fetchFileSha(repo: String, branch: String, path: String, token: String): String? =

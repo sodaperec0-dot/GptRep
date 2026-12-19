@@ -57,6 +57,27 @@ object ReMeshModStore {
         catalogPrefs(context).edit().putString("publish_token", token.trim()).apply()
     }
 
+    /** Anti-spam cooldown: 10 minutes between public mod submissions per device + duplicate SHA-256 guard. */
+    fun remainingSubmitCooldownSeconds(context: Context, nowMillis: Long = System.currentTimeMillis()): Long {
+        val last = catalogPrefs(context).getLong("last_submit_ms", 0L)
+        if (last <= 0L) return 0L
+        val elapsed = nowMillis - last
+        val cooldownMs = 10L * 60L * 1000L
+        return if (elapsed in 0 until cooldownMs) ((cooldownMs - elapsed) + 999L) / 1000L else 0L
+    }
+
+    fun wasRecentlySubmittedSha(context: Context, sha256: String): Boolean {
+        val saved = catalogPrefs(context).getString("last_submit_sha", "").orEmpty()
+        return saved.isNotEmpty() && saved.equals(sha256, ignoreCase = true)
+    }
+
+    fun recordModSubmission(context: Context, sha256: String, nowMillis: Long = System.currentTimeMillis()) {
+        catalogPrefs(context).edit()
+            .putLong("last_submit_ms", nowMillis)
+            .putString("last_submit_sha", sha256.lowercase())
+            .apply()
+    }
+
     private fun modsDir(context: Context): File =
         File(context.applicationContext.filesDir, "remesh_mods").apply { mkdirs() }
 

@@ -150,9 +150,28 @@ class ReMeshModTest {
             GitHubModsCatalog.resolveIndexUrl("https://example.com/mods/index.json")
         )
 
-        val indexJson = GitHubModsCatalog.sampleIndexJson("sodaperec0-dot/GptRep", "mods-catalog")
-        val parsed = GitHubModsCatalog.parseIndexJson(indexJson)
-        assertEquals(3, parsed.size)
+        assertTrue(GitHubModsCatalog.builtInStarterCatalog().isEmpty())
+        val emptyIndex = GitHubModsCatalog.sampleIndexJson("sodaperec0-dot/GptRep", "mods-catalog")
+        assertTrue(GitHubModsCatalog.parseIndexJson(emptyIndex).isEmpty())
+
+        val populated = GitHubModsCatalog.serializeIndexJson(
+            listOf(
+                ru.mesh.expressive.data.remote.CatalogModEntry(
+                    id = "remesh.test.mod",
+                    name = "Test Mod",
+                    version = "1.0.0",
+                    author = "Author",
+                    description = "Desc",
+                    category = "Сообщество",
+                    placement = ModPlacement.DASHBOARD_CARD,
+                    permissions = setOf(ModPermission.STORAGE),
+                    downloadUrl = "https://raw.githubusercontent.com/sodaperec0-dot/GptRep/mods-catalog/mods/remesh.test.mod.remeshmod",
+                    sha256 = "a".repeat(64)
+                )
+            )
+        )
+        val parsed = GitHubModsCatalog.parseIndexJson(populated)
+        assertEquals(1, parsed.size)
         assertTrue(parsed.all { it.downloadUrl?.startsWith("https://") == true })
         assertTrue(parsed.all { it.sha256?.length == 64 })
 
