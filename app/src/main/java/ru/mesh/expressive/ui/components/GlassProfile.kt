@@ -17,10 +17,10 @@ internal fun glassProfile(shortSide: Float, bend: Float, bevel: Float, dispersio
 
 internal fun glassSamplingScale(quality: Int): Float = when (quality) {
     4 -> 1f
-    3 -> .72f
-    0 -> .60f
-    2 -> .50f
-    else -> .42f
+    3 -> .60f
+    0 -> .46f
+    2 -> .40f
+    else -> .34f
 }
 
 internal fun glassDispersionScale(quality: Int, isPrism: Boolean): Float = when (quality) {

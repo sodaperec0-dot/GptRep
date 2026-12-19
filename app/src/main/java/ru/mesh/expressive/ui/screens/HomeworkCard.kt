@@ -65,8 +65,8 @@ internal fun HomeworkCard(
     val feedback = LocalHapticFeedbackEnabled.current
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
-    var cardOrigin by remember { mutableStateOf<Offset?>(null) }
-    val openCard = { onOpenWithOrigin?.invoke(cardOrigin) ?: onClick() }
+    val originAnchor = remember { OriginAnchor() }
+    val openCard = { onOpenWithOrigin?.invoke(originAnchor.centerOnScreen(view)) ?: onClick() }
 
     val doneProgress by animateFloatAsState(
         targetValue = if (homework.isDone) 1f else 0f,
@@ -134,9 +134,7 @@ internal fun HomeworkCard(
     MeshCard(
         modifier = modifier
             .fillMaxWidth()
-            .onGloballyPositioned {
-                cardOrigin = it.onScreenPosition(view) + Offset(it.size.width * .5f, it.size.height * .5f)
-            }
+            .onGloballyPositioned { originAnchor.coordinates = it }
             .reMeshPress(interaction, .982f, cardShape, colors.primary)
             .combinedClickable(interactionSource = interaction, indication = null,
                 onClickLabel = "Открыть задание", role = Role.Button, onClick = openCard,

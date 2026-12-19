@@ -159,14 +159,12 @@ internal fun HomeAgenda(
                     contentColor = colors.onSurface,
                     border = BorderStroke(1.dp, focusPalette.stageBorder)
                 ) {
-                    var stageOrigin by remember { mutableStateOf<Offset?>(null) }
+                    val stageAnchor = remember { OriginAnchor() }
                     BoxWithConstraints(
                         Modifier.fillMaxWidth()
-                            .onGloballyPositioned {
-                                stageOrigin = it.onScreenPosition(view) + Offset(it.size.width * .5f, it.size.height * .5f)
-                            }
+                            .onGloballyPositioned { stageAnchor.coordinates = it }
                             .clickable(role = Role.Button, onClickLabel = "Открыть урок") {
-                                onOpenWithOrigin?.invoke(lesson, stageOrigin) ?: onOpen(lesson)
+                                onOpenWithOrigin?.invoke(lesson, stageAnchor.centerOnScreen(view)) ?: onOpen(lesson)
                             }
                             .padding(horizontal = 12.dp, vertical = 11.dp)
                     ) {

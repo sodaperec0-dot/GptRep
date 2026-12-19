@@ -104,44 +104,32 @@ internal fun Modifier.reMeshPress(
     val options = LocalUiCustomization.current
     val pressed by source.collectIsPressedAsState()
     val tuning = options.motionTuning
-    val scale by animateFloatAsState(
-        if (pressed) tuning.pressedScale(pressedScale) else 1f,
+    val pressFraction by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
         animationSpec = if (tuning.spring > 0) {
             val physics = pressPhysics(tuning, pressed)
             spring(dampingRatio = physics.dampingRatio, stiffness = physics.stiffness)
         } else {
-            reMeshTween(tuning.duration(if (pressed) 95 else 195))
+            reMeshTween(tuning.duration(if (pressed) 90 else 190))
         },
         label = "reMeshPress"
     )
-    val dip by animateFloatAsState(
-        if (pressed) pressPhysics(tuning, true).pressDipFraction else 0f,
-        animationSpec = if (tuning.spring > 0) {
-            val physics = pressPhysics(tuning, pressed)
-            spring(dampingRatio = physics.dampingRatio, stiffness = physics.stiffness)
-        } else {
-            reMeshTween(tuning.duration(if (pressed) 90 else 185))
-        },
-        label = "reMeshPressDip"
-    )
+    // Zero graphicsLayer / drawWithCache overhead when idle (99% of frames during list scrolling).
+    if (!pressed && kotlin.math.abs(pressFraction) <= .002f) return this
+
+    val targetScale = tuning.pressedScale(pressedScale)
+    val dipTarget = pressPhysics(tuning, true).pressDipFraction
     val transformed = graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-        translationY = dip * density
+        val f = pressFraction
+        val s = 1f + (targetScale - 1f) * f
+        scaleX = s
+        scaleY = s
+        translationY = dipTarget * f * density
     }
     if (glowShape == null || !LocalFluidEffectsAllowed.current || !options.allowsGlassEffects || tuning.depth <= 0) {
         return transformed
     }
-    val glowPower by animateFloatAsState(
-        if (pressed) (tuning.depth / 25f).coerceIn(0f, 1.2f) else 0f,
-        animationSpec = if (tuning.spring > 0) {
-            val physics = pressPhysics(tuning, pressed)
-            spring(dampingRatio = physics.dampingRatio.coerceAtLeast(.72f), stiffness = physics.stiffness)
-        } else {
-            reMeshTween(tuning.duration(if (pressed) 85 else 240))
-        },
-        label = "reMeshPressGlow"
-    )
+    val glowScale = (tuning.depth / 25f).coerceIn(0f, 1.2f)
     val accent = if (glowColor != Color.Unspecified) glowColor else MaterialTheme.colorScheme.primary
     val showEdge = options[UiOption.OUTLINE] == 0
     return transformed.drawWithCache {
@@ -162,8 +150,8 @@ internal fun Modifier.reMeshPress(
         val stroke = Stroke(1.6.dp.toPx())
         onDrawWithContent {
             drawContent()
-            val alpha = glowPower.coerceIn(0f, 1f)
-            if (alpha > .001f) clipPath(mask) {
+            val alpha = (pressFraction * glowScale).coerceIn(0f, 1f)
+            if (alpha > .005f) clipPath(mask) {
                 drawRect(wash, alpha = alpha)
                 if (showEdge) drawOutline(outline, rim, alpha = alpha * .85f, style = stroke)
             }

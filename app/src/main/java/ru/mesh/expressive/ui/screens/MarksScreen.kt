@@ -51,7 +51,7 @@ import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
 import ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed
 import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
 import ru.mesh.expressive.ui.components.expressiveBounceClick
-import ru.mesh.expressive.ui.components.onScreenPosition
+import ru.mesh.expressive.ui.components.OriginAnchor
 import ru.mesh.expressive.ui.components.reMeshCascadeItem
 import ru.mesh.expressive.ui.components.reMeshDepthTransition
 import ru.mesh.expressive.ui.components.reMeshDialogEntrance
@@ -349,15 +349,13 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                 }
                 if (fixableMarks.isNotEmpty()) {
                     item(key = "fixable_marks_top") {
-                        var fixableOrigin by remember { mutableStateOf<Offset?>(null) }
+                        val fixableAnchor = remember { OriginAnchor() }
                         Box(
                             Modifier
                                 .animateItemPlacement()
-                                .onGloballyPositioned {
-                                    fixableOrigin = it.onScreenPosition(marksView) + Offset(it.size.width * .5f, it.size.height * .5f)
-                                }
+                                .onGloballyPositioned { fixableAnchor.coordinates = it }
                         ) {
-                            FixableMarksGroupCard(fixableMarks, onMarkClick = { viewModel.openMarkDetails(it, fixableOrigin) })
+                            FixableMarksGroupCard(fixableMarks, onMarkClick = { viewModel.openMarkDetails(it, fixableAnchor.centerOnScreen(marksView)) })
                         }
                     }
                 }
@@ -378,14 +376,12 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                         key = { index, it -> "${index}_${it.subjectId}_${it.subject}" },
                         contentType = { _, _ -> "subject" }
                     ) { index, subject ->
-                        var cardOrigin by remember { mutableStateOf<Offset?>(null) }
+                        val cardAnchor = remember { OriginAnchor() }
                         Column(
                             modifier = Modifier
                                 .animateItemPlacement()
                                 .reMeshCascadeItem(periodCascade, index, stepMillis = 28, maxItems = 7)
-                                .onGloballyPositioned {
-                                    cardOrigin = it.onScreenPosition(marksView) + Offset(it.size.width * .5f, it.size.height * .5f)
-                                },
+                                .onGloballyPositioned { cardAnchor.coordinates = it },
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (viewModel.isLoggedIn && viewModel.sessionManager.getActiveRegion() == ru.mesh.expressive.data.remote.RegionRegistry.MOSCOW &&
@@ -407,7 +403,7 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                                 onOpenCalculator = {
                                     viewModel.openMarkCalculator(subject)
                                 },
-                                onMarkClick = { viewModel.openMarkDetails(it, cardOrigin) }
+                                onMarkClick = { viewModel.openMarkDetails(it, cardAnchor.centerOnScreen(marksView)) }
                             )
                         }
                     }

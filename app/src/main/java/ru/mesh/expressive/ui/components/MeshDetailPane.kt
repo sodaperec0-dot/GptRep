@@ -38,6 +38,17 @@ internal fun LayoutCoordinates.onScreenPosition(view: android.view.View): Offset
     return positionInWindow() + Offset((screen[0] - window[0]).toFloat(), (screen[1] - window[1]).toFloat())
 }
 
+/** Captures LayoutCoordinates with zero State writes or JNI calls during scrolling; computes screen Offset only on click. */
+internal class OriginAnchor {
+    var coordinates: LayoutCoordinates? = null
+    fun centerOnScreen(view: android.view.View): Offset? {
+        val c = coordinates?.takeIf { it.isAttached } ?: return null
+        return c.onScreenPosition(view) + Offset(c.size.width * .5f, c.size.height * .5f)
+    }
+    fun topLeftOnScreen(view: android.view.View): Offset? =
+        coordinates?.takeIf { it.isAttached }?.onScreenPosition(view)
+}
+
 @Composable
 internal fun LessonDetailTitle(title: String, origin: Offset?, accent: Color, modifier: Modifier = Modifier) {
     val view = LocalView.current

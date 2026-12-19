@@ -36,7 +36,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed
-import ru.mesh.expressive.ui.components.onScreenPosition
+import ru.mesh.expressive.ui.components.OriginAnchor
 import ru.mesh.expressive.ui.components.reMeshCascadeItem
 import ru.mesh.expressive.ui.components.reMeshDepthTransition
 import ru.mesh.expressive.ui.components.reMeshMotionEnabled
@@ -609,16 +609,14 @@ fun DashboardContent(
                                 recentMarks.take(listOf(3, 5, 8)[blockSize]).forEachIndexed { markIndex, (subject, mark) ->
                                     val press = remember { MutableInteractionSource() }
                                     val markShape = ru.mesh.expressive.ui.components.meshCardShape()
-                                    var markOrigin by remember { mutableStateOf<Offset?>(null) }
+                                    val markAnchor = remember { OriginAnchor() }
                                     MeshCard(
                                         Modifier.fillMaxWidth()
                                             .reMeshCascadeItem(modeCascade, markIndex, stepMillis = 28, maxItems = 5)
-                                            .onGloballyPositioned {
-                                                markOrigin = it.onScreenPosition(dashView) + Offset(it.size.width * .5f, it.size.height * .5f)
-                                            }
+                                            .onGloballyPositioned { markAnchor.coordinates = it }
                                             .reMeshPress(press, .982f, markShape, MaterialTheme.colorScheme.primary)
                                             .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current) {
-                                                openRecentWithOrigin?.invoke(mark, markOrigin) ?: openRecent(mark)
+                                                openRecentWithOrigin?.invoke(mark, markAnchor.centerOnScreen(dashView)) ?: openRecent(mark)
                                             },
                                         shape = markShape
                                     ) {

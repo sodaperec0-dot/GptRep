@@ -1372,7 +1372,7 @@ fun MeshMainApp(
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
                             val pageTab = dockTabs[page]
-                            val pageModifier = if (depthPager && depthFactor > 0f) {
+                            val pageModifier = if (depthPager && depthFactor > 0f && pagerState.isScrollInProgress) {
                                 Modifier.fillMaxSize().graphicsLayer {
                                     val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                                     val dist = kotlin.math.abs(offset)

@@ -40,7 +40,7 @@ internal fun LessonCard(
 ) {
     val view = LocalView.current
     val clipboard = LocalClipboardManager.current
-    var origin by remember(lesson.id) { mutableStateOf<Offset?>(null) }
+    val originAnchor = remember(lesson.id) { OriginAnchor() }
     var radialOpen by remember(lesson.id) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val range = listOf(lesson.startTime, lesson.endTime).filter(String::isNotBlank).joinToString("–")
@@ -48,7 +48,7 @@ internal fun LessonCard(
     if (radialOpen && onClick != null) {
         fun copy(value: String) = clipboard.setText(AnnotatedString(value))
         val actions = buildList {
-            add(RadialAction("Об уроке", ReMeshIcons.Info) { onClick(origin) })
+            add(RadialAction("Об уроке", ReMeshIcons.Info) { onClick(originAnchor.topLeftOnScreen(view)) })
             add(RadialAction("Копировать урок", ReMeshIcons.ContentCopy) {
                 copy(listOfNotNull(lesson.subject, range, room).filter(String::isNotBlank).joinToString(" · "))
             })
@@ -69,7 +69,7 @@ internal fun LessonCard(
     val shape = meshCardShape()
     val click = if (onClick == null) Modifier else Modifier.reMeshPress(interaction, .982f, shape, colors.primary)
         .combinedClickable(interactionSource = interaction, indication = null, role = Role.Button,
-            onClickLabel = "Открыть урок", onClick = { onClick(origin) },
+            onClickLabel = "Открыть урок", onClick = { onClick(originAnchor.topLeftOnScreen(view)) },
             onLongClickLabel = "Действия с уроком", onLongClick = { radialOpen = true })
     val inset = when {
         isCompact -> 11.dp
@@ -90,7 +90,7 @@ internal fun LessonCard(
                     }
                 }
                 Text(lesson.subject.ifBlank { "Урок" }, Modifier.weight(1f).onGloballyPositioned {
-                    origin = it.onScreenPosition(view)
+                    originAnchor.coordinates = it
                 }, style = when {
                     emphasized -> MaterialTheme.typography.titleLarge
                     isCompact -> MaterialTheme.typography.titleSmall

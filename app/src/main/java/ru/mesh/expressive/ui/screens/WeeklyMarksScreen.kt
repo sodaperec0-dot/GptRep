@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.ui.components.ExpressiveMarkPlaque
-import ru.mesh.expressive.ui.components.onScreenPosition
+import ru.mesh.expressive.ui.components.OriginAnchor
 import ru.mesh.expressive.ui.components.reMeshCascadeItem
 import ru.mesh.expressive.ui.components.rememberReMeshCascade
 import androidx.compose.foundation.layout.*
@@ -222,20 +222,18 @@ internal fun WeeklyMarksScreen(
                     }
                     val visibleDates = if (compact) shown else withMarks
                     itemsIndexed(visibleDates, key = { _, it -> it.toString() }) { index, date ->
-                        var cardOrigin by remember { mutableStateOf<Offset?>(null) }
+                        val cardAnchor = remember { OriginAnchor() }
                         Box(
                             Modifier
                                 .animateItemPlacement()
                                 .reMeshCascadeItem(weekCascade, index, stepMillis = 30, maxItems = 6)
-                                .onGloballyPositioned {
-                                    cardOrigin = it.onScreenPosition(weekView) + Offset(it.size.width * .5f, it.size.height * .5f)
-                                }
+                                .onGloballyPositioned { cardAnchor.coordinates = it }
                         ) {
                             if (compact) CompactMarkDay(date, shownMarks(date), onMarkClick)
                             else DateMarksGroupCard(
                                 date = date.toString(),
                                 marks = shownMarks(date),
-                                onMarkClick = { onMarkClick(it, cardOrigin) },
+                                onMarkClick = { onMarkClick(it, cardAnchor.centerOnScreen(weekView)) },
                                 title = date.format(marksDate).replaceFirstChar { it.uppercase() }
                             )
                         }
@@ -273,10 +271,10 @@ private fun CompactMarkDay(date: LocalDate, marks: List<MarkItem>, onMarkClick: 
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 marks.forEachIndexed { index, mark ->
                     if (index > 0) HorizontalDivider(color = colors.outlineVariant)
-                    var rowOrigin by remember { mutableStateOf<Offset?>(null) }
+                    val rowAnchor = remember { OriginAnchor() }
                     Row(Modifier.fillMaxWidth()
-                        .onGloballyPositioned { rowOrigin = it.onScreenPosition(view) + Offset(it.size.width * .5f, it.size.height * .5f) }
-                        .clickable { onMarkClick(mark, rowOrigin) }.heightIn(min = 48.dp)
+                        .onGloballyPositioned { rowAnchor.coordinates = it }
+                        .clickable { onMarkClick(mark, rowAnchor.centerOnScreen(view)) }.heightIn(min = 48.dp)
                         .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.width(3.dp).height(26.dp).background(subjectAccent(mark.subject), MaterialTheme.shapes.small))

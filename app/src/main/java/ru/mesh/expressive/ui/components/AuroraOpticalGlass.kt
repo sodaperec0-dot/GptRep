@@ -134,7 +134,7 @@ internal fun Modifier.auroraGlass(
     var position by remember { mutableStateOf(Offset.Unspecified) }
     var root by remember { mutableStateOf<LayoutCoordinates?>(null, referentialEqualityPolicy()) }
     val positioned = if (source == null) this else onGloballyPositioned {
-        root = it.findRootCoordinates()
+        if (root == null) root = it.findRootCoordinates()
         position = it.positionInRoot()
     }
     return positioned.drawWithCache {
@@ -156,7 +156,7 @@ internal fun Modifier.auroraGlass(
             )
         } else null
         val edge = if (rim && size.minDimension > 0f) {
-            GlassEdge(size, density, material, dark, accent, raised, simple = quality == 1)
+            GlassEdge(size, density, material, dark, accent, raised, simple = quality == 1, outline = outline)
         } else null
         onDrawWithContent {
             val canvas = drawContext.canvas.nativeCanvas
@@ -241,12 +241,11 @@ private class GlassOptics(
 }
 
 @RequiresApi(33)
-private fun glassRefraction(
-    width: Int, height: Int, margin: Int, radii: FloatArray, bend: Float, bevel: Float, dispersion: Float,
-    contrast: Float, isDark: Float
-): RenderEffect {
-    val shader = RuntimeShader(
-        """
+private object GlassRefractionShader {
+    private var shader: RuntimeShader? = null
+    private var failed = false
+
+    private const val SOURCE = """
         uniform shader backdrop;
         uniform float2 halfExtent;
         uniform float margin;
@@ -276,13 +275,13 @@ private fun glassRefraction(
             float lip = slope * slope;
             float2 bent = p - normal * (slope * min(bend, shoulder));
             half4 color = backdrop.eval(bent);
-            if (dispersion > 0.0 && slope > 0.001) {
+            if (dispersion > 0.0 && slope > 0.14) {
                 float prismWeight = edge * (0.45 + 0.55 * edge);
                 float2 spread = normal * (prismWeight * dispersion);
                 color.r = min(backdrop.eval(bent + spread).r, color.a);
                 color.b = min(backdrop.eval(bent - spread).b, color.a);
                 // Delicate caustic band along the steepest curved shoulder.
-                float shoulderBand = smoothstep(0.32, 0.88, edge) * (1.0 - smoothstep(0.88, 1.0, edge));
+                float shoulderBand = smoothstep(0.38, 0.88, edge) * (1.0 - smoothstep(0.88, 1.0, edge));
                 float causticAngle = 0.5 + 0.5 * dot(normal, float2(-0.5407, -0.8412));
                 color.rgb += float3(0.03, 0.075, 0.095) * color.a * shoulderBand * causticAngle * min(dispersion * 0.45, 0.85);
             }
@@ -306,18 +305,41 @@ private fun glassRefraction(
             }
             return half4(clamp(rgb, 0.0, color.a), color.a);
         }
-        """.trimIndent()
-    )
-    shader.setFloatUniform("halfExtent", width * .5f, height * .5f)
-    shader.setFloatUniform("margin", margin.toFloat())
-    shader.setFloatUniform("radii", radii[0], radii[1], radii[2], radii[3])
-    shader.setFloatUniform("contrast", contrast)
-    shader.setFloatUniform("bend", bend)
-    shader.setFloatUniform("bevel", bevel)
-    shader.setFloatUniform("dispersion", dispersion)
-    shader.setFloatUniform("isDark", isDark)
-    return RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
+    """
+
+    fun create(
+        width: Int, height: Int, margin: Int, radii: FloatArray, bend: Float, bevel: Float, dispersion: Float,
+        contrast: Float, isDark: Float
+    ): RenderEffect? {
+        if (failed) return null
+        val runtime = shader ?: try {
+            RuntimeShader(SOURCE).also { shader = it }
+        } catch (_: Throwable) {
+            failed = true
+            return null
+        }
+        return try {
+            runtime.setFloatUniform("halfExtent", width * .5f, height * .5f)
+            runtime.setFloatUniform("margin", margin.toFloat())
+            runtime.setFloatUniform("radii", radii[0], radii[1], radii[2], radii[3])
+            runtime.setFloatUniform("contrast", contrast)
+            runtime.setFloatUniform("bend", bend)
+            runtime.setFloatUniform("bevel", bevel)
+            runtime.setFloatUniform("dispersion", dispersion)
+            runtime.setFloatUniform("isDark", isDark)
+            RenderEffect.createRuntimeShaderEffect(runtime, "backdrop")
+        } catch (_: Throwable) {
+            failed = true
+            null
+        }
+    }
 }
+
+@RequiresApi(33)
+private fun glassRefraction(
+    width: Int, height: Int, margin: Int, radii: FloatArray, bend: Float, bevel: Float, dispersion: Float,
+    contrast: Float, isDark: Float
+): RenderEffect? = GlassRefractionShader.create(width, height, margin, radii, bend, bevel, dispersion, contrast, isDark)
 
 
 /**

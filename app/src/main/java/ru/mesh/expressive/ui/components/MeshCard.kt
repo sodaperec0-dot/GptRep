@@ -71,7 +71,7 @@ internal fun MeshCard(
         }
     }
     val lens = glass && opacity < 1f
-    val bodySheen = if (lens && !contrast && level != MeshCardLevel.FLAT && options.allowsGlassEffects) {
+    val bodySheen = if (lens && raisedGlass && !contrast && level != MeshCardLevel.FLAT && options.allowsGlassEffects) {
         val accent = colors.primary
         Modifier.drawWithCache {
             val lift = Brush.linearGradient(

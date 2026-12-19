@@ -39,7 +39,7 @@ import kotlin.math.hypot
 /** Cached in the lens draw cache. Layered specular bevels, inner refraction, and shoulder caustics. */
 internal class GlassEdge(
     size: Size, density: Float, material: GlassMaterial, dark: Boolean,
-    accent: Color, private val raised: Boolean, private val simple: Boolean
+    accent: Color, private val raised: Boolean, private val simple: Boolean, outline: Outline? = null
 ) {
     private val light = (material.reflection + if (raised) .18f else .04f).coerceAtMost(1f)
     private val shade = material.depth * (if (dark) .56f else .24f)
@@ -105,12 +105,15 @@ internal class GlassEdge(
         center = Offset.Zero, radius = 1f
     )
 
-    private val prismCaustic = if (simple) null else Brush.radialGradient(
+    private val prismCaustic = if (simple || !raised) null else Brush.radialGradient(
         0f to prismWarm.copy(alpha = .58f * prismStrength + .12f),
         .48f to accent.copy(alpha = .24f * prismStrength),
         1f to accent.copy(alpha = 0f),
         center = Offset.Zero, radius = 1f
     )
+
+    // Precomputed once in drawWithCache so scrolling cards allocate zero Outline/RoundRect per frame.
+    private val cachedInnerOutline: Outline? = if (simple || outline == null) null else insetOutline(outline)
 
     private fun insetOutline(outline: Outline): Outline? = when (outline) {
         is Outline.Rounded -> {
@@ -140,10 +143,10 @@ internal class GlassEdge(
     }
 
     fun draw(scope: DrawScope, outline: Outline, phase: Float?) = with(scope) {
-        if (reflection != null) drawOutline(outline, reflection, style = soft)
+        if (reflection != null && raised) drawOutline(outline, reflection, style = soft)
         if (curve != null) drawOutline(outline, curve, style = slope)
-        if (innerRefraction != null) {
-            insetOutline(outline)?.let { drawOutline(it, innerRefraction, style = innerLip) }
+        if (innerRefraction != null && cachedInnerOutline != null) {
+            drawOutline(cachedInnerOutline, innerRefraction, style = innerLip)
         }
         drawOutline(outline, edge, style = lip)
         if (caustic != null) {
@@ -159,17 +162,18 @@ internal class GlassEdge(
                     }
                 }
             }
-            // Top shoulder pearl specular + micro harmonic prism lobes.
+            // Top shoulder pearl specular; full multi-lobe caustics reserved for raised lenses (dock/dialogs/featured).
             ray(caustic, position, 0f, spread, (if (raised) 7f else 4.5f).dp.toPx(), .64f)
-            ray(caustic, position, 0f, spread * .68f, (if (raised) 2f else 1.4f).dp.toPx(), .94f)
-            prismCaustic?.let {
-                val shift = minOf(spread * .28f, 22.dp.toPx())
-                ray(it, (position + shift).coerceAtMost(size.width), 0f, spread * .56f, 4.2.dp.toPx(), .36f * prismStrength + .14f)
-                ray(it, (size.width - position - shift).coerceAtLeast(0f), size.height, spread * .52f, 3.6.dp.toPx(), .30f * prismStrength + .10f)
+            if (raised) {
+                ray(caustic, position, 0f, spread * .68f, 2f.dp.toPx(), .94f)
+                prismCaustic?.let {
+                    val shift = minOf(spread * .28f, 22.dp.toPx())
+                    ray(it, (position + shift).coerceAtMost(size.width), 0f, spread * .56f, 4.2.dp.toPx(), .36f * prismStrength + .14f)
+                    ray(it, (size.width - position - shift).coerceAtLeast(0f), size.height, spread * .52f, 3.6.dp.toPx(), .30f * prismStrength + .10f)
+                }
+                ray(caustic, size.width - position, size.height, spread * .84f, 4.6.dp.toPx(), .70f)
+                ray(caustic, size.width - position, size.height, spread * .46f, 1.5.dp.toPx(), .60f)
             }
-            // Opposing bottom shoulder caustic bounce.
-            ray(caustic, size.width - position, size.height, spread * .84f, (if (raised) 4.6f else 3f).dp.toPx(), .70f)
-            ray(caustic, size.width - position, size.height, spread * .46f, 1.5.dp.toPx(), .60f)
         }
     }
 }
