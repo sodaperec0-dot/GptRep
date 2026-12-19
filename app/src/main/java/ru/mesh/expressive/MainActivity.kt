@@ -1270,6 +1270,10 @@ fun MeshMainApp(
                     if (backdropGlass && wallpaper.preset.isNotBlank() && palette.background.luminance() >= .4f) {
                         Box(Modifier.matchParentSize().background(palette.background.copy(alpha = .46f)))
                     }
+                    ru.mesh.expressive.ui.components.ModBackdropOverlay(
+                        decor = ru.mesh.expressive.ui.components.LocalModDecor.current,
+                        hasWallpaper = hasWallpaper
+                    )
                 }
             }
         CompositionLocalProvider(

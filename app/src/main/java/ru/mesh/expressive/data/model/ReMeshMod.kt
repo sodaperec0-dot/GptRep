@@ -128,6 +128,10 @@ data class ReMeshModDecor(
     val screenBorderPattern: String = "none",   // none | frost_lace | cyber_hud | vignette_glow
     val screenBorderColorHex: String? = null,
     val topLightsHex: List<String> = emptyList(),
+    val garland: Boolean = false,
+    val tapBurst: Boolean = false,
+    val backdropStyle: String = "none",         // none | winter_aurora | cyber_grid
+    val backdropKey: String? = null,
     val buttonAgsl: String = "",
     val intensityKey: String? = null,
     val enabledKey: String? = null,
@@ -433,8 +437,12 @@ object ReMeshModParser {
                 }
             }
             val buttonAgsl = dObj.str("buttonAgsl").trim()
+            val garland = dObj.boolVal("garland", false)
+            val tapBurst = dObj.boolVal("tapBurst", false)
+            val backdropStyle = dObj.str("backdropStyle", "none").trim().lowercase(Locale.ROOT)
+                .takeIf { it in setOf("none", "winter_aurora", "cyber_grid") } ?: "none"
             if (topCapStyle != "none" || cornerPattern != "none" || screenBorderPattern != "none" ||
-                lights.isNotEmpty() || buttonAgsl.isNotEmpty()
+                lights.isNotEmpty() || buttonAgsl.isNotEmpty() || garland || tapBurst || backdropStyle != "none"
             ) {
                 ReMeshModDecor(
                     topCapStyle = topCapStyle,
@@ -447,6 +455,10 @@ object ReMeshModParser {
                     screenBorderPattern = screenBorderPattern,
                     screenBorderColorHex = normalizeColorHex(dObj.str("screenBorderColorHex")),
                     topLightsHex = lights,
+                    garland = garland,
+                    tapBurst = tapBurst,
+                    backdropStyle = backdropStyle,
+                    backdropKey = dObj.str("backdropKey").trim().ifEmpty { null },
                     buttonAgsl = buttonAgsl,
                     intensityKey = dObj.str("intensityKey").trim().ifEmpty { null },
                     enabledKey = dObj.str("enabledKey").trim().ifEmpty { null },
@@ -539,6 +551,10 @@ object ReMeshModParser {
                 d.topLightsHex.forEach { la.add(it) }
                 doObj.add("topLightsHex", la)
             }
+            if (d.garland) doObj.addProperty("garland", true)
+            if (d.tapBurst) doObj.addProperty("tapBurst", true)
+            if (d.backdropStyle != "none") doObj.addProperty("backdropStyle", d.backdropStyle)
+            d.backdropKey?.let { doObj.addProperty("backdropKey", it) }
             if (d.buttonAgsl.isNotEmpty()) doObj.addProperty("buttonAgsl", d.buttonAgsl)
             d.intensityKey?.let { doObj.addProperty("intensityKey", it) }
             d.enabledKey?.let { doObj.addProperty("enabledKey", it) }

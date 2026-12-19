@@ -3,15 +3,21 @@ package ru.mesh.expressive.ui.components
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -20,24 +26,20 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import ru.mesh.expressive.data.model.InstalledReMeshMod
 import ru.mesh.expressive.data.model.ModPermission
 import ru.mesh.expressive.data.model.ReMeshModDecor
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlin.random.Random
 
 internal data class ActiveModDecor(
     val modId: String,
     val spec: ReMeshModDecor,
     val intensity: Float,
-    val fogIntensity: Float = intensity
+    val fogIntensity: Float = intensity,
+    val backdropEnabled: Boolean = true
 )
 
 internal val LocalModDecor = staticCompositionLocalOf<ActiveModDecor?> { null }
@@ -67,35 +69,28 @@ internal fun resolveActiveModDecor(
         val intensity = spec.intensityKey?.let { key ->
             readModStorage(pkg.id, key)?.toFloatOrNull()
         } ?: spec.defaultIntensity
-        val fogIntensity = readModStorage(pkg.id, "frost_fog")?.toFloatOrNull() ?: (intensity * 0.65f)
+        val fogIntensity = readModStorage(pkg.id, "frost_fog")?.toFloatOrNull() ?: (intensity * 0.45f)
+        val backdropRaw = spec.backdropKey?.let { readModStorage(pkg.id, it) }
+        val backdropEnabled = !(backdropRaw.equals("false", ignoreCase = true) || backdropRaw == "0")
         val clamped = intensity.coerceIn(0f, 1f)
-        if (clamped > 0.01f || fogIntensity > 0.01f) {
-            return ActiveModDecor(pkg.id, spec, clamped, fogIntensity.coerceIn(0f, 1f))
+        if (clamped > 0.01f || fogIntensity > 0.01f || (backdropEnabled && spec.backdropStyle != "none")) {
+            return ActiveModDecor(pkg.id, spec, clamped, fogIntensity.coerceIn(0f, 1f), backdropEnabled)
         }
     }
     return null
 }
 
-private class WipeSpot(
-    val center: Offset,
-    var strength: Float,
-    var radiusScale: Float
-)
-
-private class WaterDroplet(
-    var x: Float,
-    var y: Float,
-    var radiusPx: Float,
-    var vy: Float = 0f,
-    var vx: Float = 0f,
-    var pauseFrames: Int = 0,
-    var active: Boolean = true,
-    val trail: MutableList<Offset> = mutableListOf()
-)
-
 private data class FrostSegment(val start: Offset, val end: Offset, val alphaScale: Float, val widthScale: Float)
 private data class FrostSpeck(val pos: Offset, val radius: Float, val alpha: Float)
 private data class MistPuff(val center: Offset, val radius: Float, val brush: Brush)
+
+private data class BurstFlake(
+    val origin: Offset,
+    val vx: Float,
+    val vy: Float,
+    val sizePx: Float,
+    val createdAtMs: Long
+)
 
 private fun buildSnowCapPath(width: Float, height: Float, density: Float, intensity: Float, seed: Int): Path {
     val rng = Random(seed)
@@ -142,10 +137,10 @@ private class CachedCardFrost(
 
     init {
         val rng = Random(seed + 31)
-        val fogBase = (0.38f * fogIntensity).coerceIn(0f, 0.46f)
+        val fogBase = (0.28f * fogIntensity).coerceIn(0f, 0.34f)
 
         fogPuffs = if (fogBase > 0.01f) {
-            val count = 9
+            val count = 8
             List(count) { i ->
                 val cx = width * (0.06f + (i / (count - 1f)) * 0.88f + (rng.nextFloat() - 0.5f) * 0.16f)
                 val cy = height * (0.15f + rng.nextFloat() * 0.70f)
@@ -156,7 +151,7 @@ private class CachedCardFrost(
                     radius = r,
                     brush = Brush.radialGradient(
                         0f to color.copy(alpha = patchAlpha),
-                        0.55f to color.copy(alpha = patchAlpha * 0.52f),
+                        0.55f to color.copy(alpha = patchAlpha * 0.50f),
                         1f to Color.Transparent,
                         center = Offset(cx, cy),
                         radius = r
@@ -194,7 +189,7 @@ private class CachedCardFrost(
             )
         )
 
-        val scratchList = ArrayList<FrostSegment>(24)
+        val scratchList = ArrayList<FrostSegment>(22)
         fun addCornerScratches(origin: Offset, reach: Float, dirX: Float, dirY: Float, count: Int) {
             repeat(count) {
                 val ox = origin.x + dirX * rng.nextFloat() * reach * 0.48f
@@ -210,14 +205,12 @@ private class CachedCardFrost(
         addCornerScratches(bl, blRadius * 0.68f, 1f, -1f, 8)
         scratches = scratchList
 
-        val speckList = ArrayList<FrostSpeck>(96)
+        val speckList = ArrayList<FrostSpeck>(88)
         fun addSpeckCluster(origin: Offset, reach: Float, dirX: Float, dirY: Float, count: Int) {
             repeat(count) {
                 val d = rng.nextFloat().let { it * it } * reach
-                val spreadX = dirX * d * (0.4f + rng.nextFloat() * 0.9f)
-                val spreadY = dirY * d * (0.3f + rng.nextFloat() * 0.85f)
-                val px = (origin.x + spreadX).coerceIn(0f, width)
-                val py = (origin.y + spreadY).coerceIn(0f, height)
+                val px = (origin.x + dirX * d * (0.4f + rng.nextFloat() * 0.9f)).coerceIn(0f, width)
+                val py = (origin.y + dirY * d * (0.3f + rng.nextFloat() * 0.85f)).coerceIn(0f, height)
                 val falloff = (1f - d / reach).coerceIn(0.15f, 1f)
                 speckList.add(
                     FrostSpeck(
@@ -228,10 +221,10 @@ private class CachedCardFrost(
                 )
             }
         }
-        addSpeckCluster(tr, trRadius * 0.92f, -1f, 1f, 52)
-        addSpeckCluster(bl, blRadius * 0.85f, 1f, -1f, 28)
+        addSpeckCluster(tr, trRadius * 0.92f, -1f, 1f, 50)
+        addSpeckCluster(bl, blRadius * 0.85f, 1f, -1f, 26)
         if (fogBase > 0.02f) {
-            repeat(18) {
+            repeat(12) {
                 speckList.add(
                     FrostSpeck(
                         pos = Offset(rng.nextFloat() * width, rng.nextFloat() * height),
@@ -246,10 +239,10 @@ private class CachedCardFrost(
 }
 
 /**
- * High-performance Mod SDK v3 surface decoration modifier:
- * - Gradual warm-thaw wiping with NO auto-refreeze and NO wipe limit (resets only when screen reloads)
- * - Realistic stick-slip merging water droplets with thin wet trails on long hold
- * - Smooth unclipped snow caps on large cards & wide buttons, zero per-frame allocations when idle
+ * Lightweight, 0-saveLayer Mod SDK v3 surface decoration modifier:
+ * - Cached non-wipeable crystalline corner rime + subtle frost mist
+ * - Smooth unclipped snow caps on large cards & wide buttons
+ * - Optional crisp 5-snowflake tap burst on button/card taps (0% overhead when idle!)
  */
 @Composable
 internal fun Modifier.applyModSurfaceDecor(
@@ -261,7 +254,7 @@ internal fun Modifier.applyModSurfaceDecor(
     val spec = decor.spec
     val intensity = decor.intensity
     val fogIntensity = decor.fogIntensity
-    val hasVisual = spec.topCapStyle != "none" || spec.cornerPattern != "none" || spec.buttonAgsl.isNotEmpty()
+    val hasVisual = spec.topCapStyle != "none" || spec.cornerPattern != "none" || spec.buttonAgsl.isNotEmpty() || spec.tapBurst
     if (!hasVisual) return this
 
     val seedBase = if (spec.randomizePerSession) decorSessionSeed else 42_137
@@ -269,73 +262,45 @@ internal fun Modifier.applyModSurfaceDecor(
         Random(seedBase xor Random.nextInt()).nextInt(1, 999_999)
     }
 
-    // Persists until this composable leaves composition (screen/page reload) — NO auto-refreeze!
-    val spots = remember(decor.modId, spec.wipeable) { mutableStateListOf<WipeSpot>() }
-    val droplets = remember(decor.modId, spec.wipeable) { mutableStateListOf<WaterDroplet>() }
-    var cardHeightPx by remember { mutableFloatStateOf(0f) }
-    var cardWidthPx by remember { mutableFloatStateOf(0f) }
-    var frameTick by remember { mutableIntStateOf(0) }
-
-    // Droplet physics loop: runs ONLY while at least one droplet is actively sliding down!
-    val hasActiveDrops = droplets.any { it.active }
-    if (spec.wipeable && hasActiveDrops) {
-        LaunchedEffect(decor.modId, hasActiveDrops) {
-            val rng = Random(itemSeed + 99)
-            while (isActive) {
-                var anyMoving = false
-                val h = cardHeightPx
-                val w = cardWidthPx
-                for (i in droplets.indices) {
-                    val d = droplets[i]
-                    if (!d.active) continue
-                    anyMoving = true
-                    if (d.pauseFrames > 0) {
-                        d.pauseFrames--
-                        continue
-                    }
-                    // Stick-slip: occasionally stall briefly, then resume with slight random weave
-                    if (rng.nextFloat() < 0.06f) {
-                        d.pauseFrames = 4 + rng.nextInt(10)
-                        d.vy *= 0.25f
-                        continue
-                    }
-                    val gravity = 0.22f + (d.radiusPx * 0.032f)
-                    d.vy = (d.vy + gravity).coerceAtMost(4.2f)
-                    d.vx = (d.vx * 0.78f + (rng.nextFloat() - 0.5f) * 0.95f).coerceIn(-1.6f, 1.6f)
-                    d.x = (d.x + d.vx).coerceIn(d.radiusPx, (w - d.radiusPx).coerceAtLeast(d.radiusPx))
-                    d.y += d.vy
-                    val lastTrail = d.trail.lastOrNull()
-                    if (lastTrail == null || hypot((d.x - lastTrail.x).toDouble(), (d.y - lastTrail.y).toDouble()) > 4.5) {
-                        d.trail.add(Offset(d.x, d.y))
-                        if (d.trail.size > 90) d.trail.removeAt(0)
-                    }
-                    if (h > 0f && d.y >= h - d.radiusPx * 0.6f) {
-                        d.y = h - d.radiusPx * 0.6f
-                        d.active = false
-                    }
-                }
-                // Merge nearby droplets into one heavier, faster path!
-                for (i in 0 until droplets.size) {
-                    val a = droplets[i]
-                    if (!a.active) continue
-                    for (j in i + 1 until droplets.size) {
-                        val b = droplets[j]
-                        if (!b.active) continue
-                        val dist = hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()).toFloat()
-                        if (dist < (a.radiusPx + b.radiusPx) * 1.15f) {
-                            a.radiusPx = sqrt(a.radiusPx * a.radiusPx + b.radiusPx * b.radiusPx).coerceAtMost(18f)
-                            a.vy = maxOf(a.vy, b.vy) + 0.55f
-                            a.pauseFrames = 0
-                            b.active = false
-                        }
-                    }
-                }
-                frameTick++
-                if (!anyMoving) break
-                delay(28L)
+    // Lightweight 5-snowflake burst on tap (zero saveLayer, stops loop automatically after 550ms!)
+    val burstFlakes = remember(decor.modId, spec.tapBurst) { mutableStateListOf<BurstFlake>() }
+    var burstTick by remember { mutableLongStateOf(0L) }
+    if (spec.tapBurst) {
+        LaunchedEffect(burstFlakes.size) {
+            while (burstFlakes.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                burstTick = now
+                burstFlakes.removeAll { now - it.createdAtMs > 560L }
+                if (burstFlakes.isEmpty()) break
+                delay(24L)
             }
         }
     }
+
+    val tapBurstMod = if (spec.tapBurst) {
+        Modifier.pointerInput(decor.modId) {
+            val dp = density
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val now = System.currentTimeMillis()
+                burstTick = now
+                repeat(5) { idx ->
+                    val angle = Math.toRadians((idx * 72.0) + Random.nextDouble(-24.0, 24.0))
+                    val speed = (36f + Random.nextFloat() * 36f) * dp
+                    burstFlakes.add(
+                        BurstFlake(
+                            origin = down.position,
+                            vx = cos(angle).toFloat() * speed,
+                            vy = sin(angle).toFloat() * speed - 12f * dp,
+                            sizePx = (2.6f + Random.nextFloat() * 2.0f) * dp,
+                            createdAtMs = now
+                        )
+                    )
+                }
+                if (burstFlakes.size > 20) burstFlakes.removeRange(0, burstFlakes.size - 20)
+            }
+        }
+    } else Modifier
 
     val buttonShaderMod = if (spec.buttonAgsl.isNotEmpty() && Build.VERSION.SDK_INT >= 33) {
         val shader = remember(decor.modId, spec.buttonAgsl) {
@@ -354,81 +319,14 @@ internal fun Modifier.applyModSurfaceDecor(
         } else Modifier
     } else Modifier
 
-    // Smooth gradual thaw (starts subtle, melts deeper the longer you hold) + spawns water droplet on long hold!
-    val wipePointerMod = if (spec.wipeable) {
-        Modifier.pointerInput(decor.modId, intensity, fogIntensity) {
-            val densityPx = density
-            coroutineScope {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    fun findOrCreateSpot(pos: Offset, initialStrength: Float): WipeSpot {
-                        val existing = spots.lastOrNull { (it.center - pos).getDistance() < 22f * densityPx }
-                        if (existing != null) return existing
-                        val created = WipeSpot(pos, initialStrength, 0.55f)
-                        spots.add(created)
-                        return created
-                    }
-
-                    var currentSpot = findOrCreateSpot(down.position, initialStrength = 0.04f)
-                    frameTick++
-
-                    var pressed = true
-                    var holdMs = 0L
-                    var spawnedDrop = false
-                    val meltJob = launch {
-                        while (isActive && pressed) {
-                            delay(45L)
-                            holdMs += 45L
-                            // Gradual smooth thawing (~1.5s to reach full clarity)
-                            currentSpot.strength = (currentSpot.strength + 0.032f).coerceAtMost(1f)
-                            currentSpot.radiusScale = (currentSpot.radiusScale + 0.028f).coerceAtMost(1.45f)
-                            // Spawn a realistic droplet when holding long enough on frost!
-                            if (!spawnedDrop && holdMs >= 520L) {
-                                spawnedDrop = true
-                                val drop = WaterDroplet(
-                                    x = currentSpot.center.x,
-                                    y = currentSpot.center.y,
-                                    radiusPx = (3.4f + Random.nextFloat() * 1.8f) * densityPx,
-                                    vy = 0.5f,
-                                    trail = mutableListOf(currentSpot.center)
-                                )
-                                droplets.add(drop)
-                                if (droplets.size > 24) droplets.removeAt(0)
-                            }
-                            frameTick++
-                        }
-                    }
-
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            if ((change.position - currentSpot.center).getDistance() > 16f * densityPx) {
-                                currentSpot = findOrCreateSpot(change.position, initialStrength = 0.08f)
-                                currentSpot.strength = (currentSpot.strength + 0.06f).coerceAtMost(1f)
-                                frameTick++
-                            }
-                        }
-                    } finally {
-                        pressed = false
-                        meltJob.cancel()
-                    }
-                }
-            }
-        }
-    } else Modifier
-
     val capColor = remember(spec.topCapColorHex) { parseDecorColor(spec.topCapColorHex, Color.White) }
     val capAccent = remember(spec.topCapAccentHex) { parseDecorColor(spec.topCapAccentHex, Color(0xFF7BB8E8)) }
     val cornerColor = remember(spec.cornerColorHex) { parseDecorColor(spec.cornerColorHex, Color.White) }
 
     return this
         .then(buttonShaderMod)
-        .then(wipePointerMod)
+        .then(tapBurstMod)
         .drawWithCache {
-            cardWidthPx = size.width
-            cardHeightPx = size.height
             val minW = minWidth.toPx()
             val eligible = size.width >= minW && size.height >= 40.dp.toPx()
             if (!eligible) {
@@ -452,7 +350,6 @@ internal fun Modifier.applyModSurfaceDecor(
                 CachedCardFrost(size.width, size.height, density, intensity, fogIntensity, cornerColor, itemSeed)
             } else null
             val strokeW = 0.85.dp.toPx()
-            val wipeRadiusBase = 30.dp.toPx()
             val neonBrush = if (spec.topCapStyle == "neon_bar") {
                 Brush.horizontalGradient(listOf(Color.Transparent, capColor, capAccent, Color.Transparent))
             } else null
@@ -461,16 +358,11 @@ internal fun Modifier.applyModSurfaceDecor(
             } else null
 
             onDrawWithContent {
-                val _tick = frameTick // observe wipe & droplet animation ticks
                 drawContent()
 
-                // 1. Clipped frost fog + corner rime + permanent-until-reload wipes + droplet trails
+                // 1. Clipped non-wipeable frost & corner rime (zero saveLayer!)
                 if (spec.cornerPattern != "none") {
-                    val hasWipes = spec.wipeable && (spots.isNotEmpty() || droplets.isNotEmpty())
                     clipPath(clip) {
-                        if (hasWipes) {
-                            drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint())
-                        }
                         when (spec.cornerPattern) {
                             "frost" -> if (cachedFrost != null) {
                                 for (puff in cachedFrost.fogPuffs) {
@@ -499,77 +391,6 @@ internal fun Modifier.applyModSurfaceDecor(
                             "cyber_brackets" -> drawCyberBrackets(intensity, cornerColor)
                             "sparkles" -> drawCornerSparkles(intensity, itemSeed, cornerColor)
                         }
-                        if (hasWipes) {
-                            // Clear melted finger spots (permanent until screen reload)
-                            for (spot in spots) {
-                                val clearAlpha = spot.strength.coerceIn(0f, 1f)
-                                if (clearAlpha > 0.01f) {
-                                    val radius = wipeRadiusBase * spot.radiusScale
-                                    drawCircle(
-                                        brush = Brush.radialGradient(
-                                            0f to Color.White.copy(alpha = clearAlpha),
-                                            0.55f to Color.White.copy(alpha = clearAlpha * 0.72f),
-                                            1f to Color.Transparent,
-                                            center = spot.center,
-                                            radius = radius
-                                        ),
-                                        radius = radius,
-                                        center = spot.center,
-                                        blendMode = BlendMode.Clear
-                                    )
-                                }
-                            }
-                            // Thin wet melted trails behind sliding droplets
-                            for (drop in droplets) {
-                                if (drop.trail.size >= 2) {
-                                    val trailW = (drop.radiusPx * 0.72f).coerceIn(2.2.dp.toPx(), 5.5.dp.toPx())
-                                    for (k in 1 until drop.trail.size) {
-                                        drawLine(
-                                            color = Color.White.copy(alpha = 0.82f),
-                                            start = drop.trail[k - 1],
-                                            end = drop.trail[k],
-                                            strokeWidth = trailW,
-                                            cap = StrokeCap.Round,
-                                            blendMode = BlendMode.Clear
-                                        )
-                                    }
-                                }
-                            }
-                            drawContext.canvas.restore()
-
-                            // Draw glossy realistic water droplets & faint wet trail sheen on top
-                            for (drop in droplets) {
-                                if (drop.trail.size >= 2) {
-                                    for (k in 1 until drop.trail.size) {
-                                        drawLine(
-                                            color = Color.White.copy(alpha = 0.16f),
-                                            start = drop.trail[k - 1],
-                                            end = drop.trail[k],
-                                            strokeWidth = 1.1.dp.toPx(),
-                                            cap = StrokeCap.Round
-                                        )
-                                    }
-                                }
-                                val c = Offset(drop.x, drop.y)
-                                val r = drop.radiusPx
-                                // Subtle shadow below droplet
-                                drawCircle(Color.Black.copy(alpha = 0.24f), r * 1.05f, Offset(c.x, c.y + r * 0.28f))
-                                // Translucent refractive body
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        0f to Color.White.copy(alpha = 0.22f),
-                                        0.72f to Color(0xFFCDEEFF).copy(alpha = 0.34f),
-                                        1f to Color.White.copy(alpha = 0.65f),
-                                        center = c,
-                                        radius = r
-                                    ),
-                                    radius = r,
-                                    center = c
-                                )
-                                // Crisp upper-left specular highlight dot
-                                drawCircle(Color.White.copy(alpha = 0.92f), r * 0.28f, Offset(c.x - r * 0.30f, c.y - r * 0.30f))
-                            }
-                        }
                     }
                 }
 
@@ -587,6 +408,25 @@ internal fun Modifier.applyModSurfaceDecor(
                     }
                     "glow_rim" -> if (rimBrush != null) {
                         drawOutline(outline, rimBrush, style = Stroke(width = 1.6.dp.toPx()))
+                    }
+                }
+
+                // 3. Lightweight tap-burst mini snowflakes
+                if (spec.tapBurst && burstFlakes.isNotEmpty()) {
+                    val now = burstTick
+                    for (f in burstFlakes) {
+                        val p = ((now - f.createdAtMs).coerceAtLeast(0L) / 560f).coerceIn(0f, 1f)
+                        val ease = 1f - (1f - p) * (1f - p)
+                        val alpha = (1f - p) * 0.92f
+                        val cx = f.origin.x + f.vx * ease
+                        val cy = f.origin.y + f.vy * ease + 18f * p * p
+                        val r = f.sizePx * (1f - 0.3f * p)
+                        val c = Color.White.copy(alpha = alpha)
+                        drawLine(c, Offset(cx - r, cy), Offset(cx + r, cy), 1.1.dp.toPx(), StrokeCap.Round)
+                        drawLine(c, Offset(cx, cy - r), Offset(cx, cy + r), 1.1.dp.toPx(), StrokeCap.Round)
+                        val d = r * 0.7f
+                        drawLine(c, Offset(cx - d, cy - d), Offset(cx + d, cy + d), 0.9.dp.toPx(), StrokeCap.Round)
+                        drawLine(c, Offset(cx - d, cy + d), Offset(cx + d, cy - d), 0.9.dp.toPx(), StrokeCap.Round)
                     }
                 }
             }
@@ -623,17 +463,98 @@ private fun DrawScope.drawCornerSparkles(intensity: Float, seed: Int, color: Col
 }
 
 /**
- * Cached, zero-allocation non-interactive Mod SDK v3 screen border & top bokeh overlay.
+ * Cozy winter aurora backdrop when user has no wallpaper (can be toggled off in mod settings),
+ * or a subtle festive ambient aurora vibe when a wallpaper is already set.
+ */
+@Composable
+internal fun ModBackdropOverlay(
+    decor: ActiveModDecor? = LocalModDecor.current,
+    hasWallpaper: Boolean = false
+) {
+    if (decor == null || !decor.backdropEnabled || decor.spec.backdropStyle == "none") return
+    val style = decor.spec.backdropStyle
+    val intensity = decor.intensity.coerceAtLeast(0.45f)
+
+    Spacer(
+        Modifier.fillMaxSize().drawWithCache {
+            val w = size.width
+            val h = size.height
+            val rng = Random(decorSessionSeed + 777)
+
+            val nightSky = if (!hasWallpaper && style == "winter_aurora") {
+                Brush.verticalGradient(
+                    0f to Color(0xFF061124),
+                    0.45f to Color(0xFF0C203C),
+                    0.82f to Color(0xFF0A1B30),
+                    1f to Color(0xFF050D1A)
+                )
+            } else null
+
+            val aurora1 = Brush.radialGradient(
+                0f to Color(0xFF38BDF8).copy(alpha = (if (hasWallpaper) 0.10f else 0.24f) * intensity),
+                0.55f to Color(0xFF2DD4BF).copy(alpha = (if (hasWallpaper) 0.05f else 0.12f) * intensity),
+                1f to Color.Transparent,
+                center = Offset(w * 0.78f, h * 0.16f),
+                radius = w * 0.85f
+            )
+            val aurora2 = Brush.radialGradient(
+                0f to Color(0xFF818CF8).copy(alpha = (if (hasWallpaper) 0.08f else 0.20f) * intensity),
+                0.6f to Color(0xFF38BDF8).copy(alpha = (if (hasWallpaper) 0.03f else 0.08f) * intensity),
+                1f to Color.Transparent,
+                center = Offset(w * 0.18f, h * 0.62f),
+                radius = w * 0.78f
+            )
+            val stars = if (style == "winter_aurora") {
+                List(if (hasWallpaper) 18 else 42) {
+                    FrostSpeck(
+                        pos = Offset(rng.nextFloat() * w, rng.nextFloat() * h * 0.75f),
+                        radius = (0.7f + rng.nextFloat() * 1.4f) * density,
+                        alpha = (if (hasWallpaper) 0.22f else 0.45f) * (0.4f + rng.nextFloat() * 0.6f)
+                    )
+                }
+            } else emptyList()
+
+            onDrawBehind {
+                if (nightSky != null) drawRect(nightSky)
+                drawRect(aurora1)
+                drawRect(aurora2)
+                for (st in stars) {
+                    drawCircle(Color.White.copy(alpha = st.alpha), st.radius, st.pos)
+                }
+            }
+        }
+    )
+}
+
+/**
+ * Cached, zero-allocation non-interactive Mod SDK v3 screen border + festive hanging garland overlay.
  */
 @Composable
 internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.current) {
     if (decor == null || decor.intensity <= 0.01f) return
     val spec = decor.spec
-    if (spec.screenBorderPattern == "none" && spec.topLightsHex.isEmpty()) return
+    if (spec.screenBorderPattern == "none" && spec.topLightsHex.isEmpty() && !spec.garland) return
     val intensity = decor.intensity
     val seedBase = if (spec.randomizePerSession) decorSessionSeed else 42_137
     val borderColor = remember(spec.screenBorderColorHex) { parseDecorColor(spec.screenBorderColorHex, Color.White) }
-    val lights = remember(spec.topLightsHex) { spec.topLightsHex.map { parseDecorColor(it, Color.White) } }
+    val lights = remember(spec.topLightsHex) {
+        if (spec.topLightsHex.isNotEmpty()) spec.topLightsHex.map { parseDecorColor(it, Color.White) }
+        else listOf(Color(0xFFFFD166), Color(0xFF7DD3FC), Color(0xFFFF7B9C), Color(0xFF8CE6C3), Color(0xFFFFFFFF))
+    }
+
+    // Gentle twinkling phase for hanging garland bulbs
+    val twinklePhase = if (spec.garland && reMeshMotionEnabled()) {
+        val transition = rememberInfiniteTransition(label = "modGarland")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.2831855f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "garlandPhase"
+        ).value
+    } else 0f
 
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
@@ -717,13 +638,23 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
                 }
             }
 
-            val bokehList = if (lights.isNotEmpty()) {
-                List(6) { i ->
-                    val bx = w * (0.10f + i * 0.16f + (rng.nextFloat() - 0.5f) * 0.04f)
-                    val by = 16.dp.toPx() + rng.nextFloat() * 14.dp.toPx()
-                    val br = (18f + rng.nextFloat() * 8f).dp.toPx()
-                    val c = lights[i % lights.size]
-                    Triple(Offset(bx, by), br, Brush.radialGradient(0f to c.copy(alpha = 0.22f * intensity), 1f to Color.Transparent, center = Offset(bx, by), radius = br))
+            // Pre-build festive hanging garland catenary wire & bulb anchor positions
+            val garlandTopY = 30.dp.toPx()
+            val garlandSag = 18.dp.toPx()
+            val garlandPath = if (spec.garland) {
+                Path().apply {
+                    moveTo(0f, garlandTopY)
+                    quadraticBezierTo(w * 0.25f, garlandTopY + garlandSag, w * 0.5f, garlandTopY + garlandSag * 0.35f)
+                    quadraticBezierTo(w * 0.75f, garlandTopY + garlandSag, w, garlandTopY)
+                }
+            } else null
+            val bulbAnchors = if (spec.garland) {
+                List(9) { i ->
+                    val u = (i + 0.5f) / 9f
+                    val bx = w * u
+                    val localU = if (u < 0.5f) u * 2f else (u - 0.5f) * 2f
+                    val sag = sin(localU * Math.PI).toFloat() * garlandSag * 0.68f + garlandSag * 0.16f
+                    Offset(bx, garlandTopY + sag + 4.dp.toPx())
                 }
             } else emptyList()
 
@@ -763,8 +694,28 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
                         drawRect(Brush.verticalGradient(listOf(Color.Transparent, borderColor.copy(alpha = a)), h - edge, h), topLeft = Offset(0f, h - edge), size = androidx.compose.ui.geometry.Size(w, edge))
                     }
                 }
-                for ((center, radius, brush) in bokehList) {
-                    drawCircle(brush = brush, radius = radius, center = center)
+
+                // Hanging festive garland with softly twinkling glowing bulbs
+                if (spec.garland && garlandPath != null) {
+                    drawPath(garlandPath, color = Color(0xFF94A3B8).copy(alpha = 0.45f * intensity), style = Stroke(width = 1.2.dp.toPx()))
+                    val glowR = 14.dp.toPx()
+                    val bulbR = 3.2.dp.toPx()
+                    bulbAnchors.forEachIndexed { idx, pos ->
+                        val c = lights[idx % lights.size]
+                        val wave = 0.55f + 0.45f * sin(twinklePhase + idx * 0.9f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                0f to c.copy(alpha = 0.42f * wave * intensity),
+                                1f to Color.Transparent,
+                                center = pos,
+                                radius = glowR
+                            ),
+                            radius = glowR,
+                            center = pos
+                        )
+                        drawCircle(c.copy(alpha = (0.72f + 0.28f * wave) * intensity), bulbR, pos)
+                        drawCircle(Color.White.copy(alpha = 0.75f * wave * intensity), bulbR * 0.45f, Offset(pos.x - 1f, pos.y - 1f))
+                    }
                 }
             }
         }
