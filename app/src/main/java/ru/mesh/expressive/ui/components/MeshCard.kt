@@ -89,7 +89,12 @@ internal fun MeshCard(
         modifier = modifier
             .reactiveGlass(shape, enabled = glass && !contrast)
             .auroraGlass(shape, enabled = lens, rim = border == null && outline == 0 && level != MeshCardLevel.FLAT,
-                raised = raisedGlass),
+                raised = raisedGlass)
+            .applyModSurfaceDecor(
+                shape = shape,
+                decor = if (!contrast && level != MeshCardLevel.FLAT) LocalModDecor.current else null,
+                minWidth = 180.dp
+            ),
         shape = shape,
         color = panel.copy(alpha = opacity),
         contentColor = ink,
