@@ -2,6 +2,10 @@ package ru.mesh.expressive.data.model
 
 import org.junit.Assert.*
 import org.junit.Test
+import ru.mesh.expressive.data.remote.GitHubModsCatalog
+import ru.mesh.expressive.ui.components.resolveModAppearance
+import ru.mesh.expressive.ui.theme.UiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
@@ -32,7 +36,65 @@ class ReMeshModTest {
         assertTrue(mod.script.contains("remesh.storage"))
     }
 
-    @Test fun parsesZipRemeshModPackage() {
+    @Test fun roundTripsEcoAndShaderModsAndAppliesAppearanceNonDestructively() {
+        val eco = ReMeshModParser.sampleEcoModeMod()
+        val ecoParsed = ReMeshModParser.parse(ReMeshModParser.toJsonString(eco).toByteArray(StandardCharsets.UTF_8))
+        assertTrue(ecoParsed is ModParseResult.Success)
+        val ecoMod = (ecoParsed as ModParseResult.Success).mod
+        assertTrue(ecoMod.themeOverride?.disableGlass == true)
+        assertTrue(ecoMod.themeOverride?.disableAnimations == true)
+        assertEquals(2, ecoMod.settingsItems.size)
+
+        val warm = ReMeshModParser.sampleWarmShaderMod()
+        val warmParsed = ReMeshModParser.parse(ReMeshModParser.toJsonString(warm).toByteArray(StandardCharsets.UTF_8))
+        assertTrue(warmParsed is ModParseResult.Success)
+        val warmMod = (warmParsed as ModParseResult.Success).mod
+        assertTrue(warmMod.shader?.agsl?.contains("uniform shader content") == true)
+
+        val installed = listOf(
+            InstalledReMeshMod(ecoMod, enabled = true, installedAtMillis = 1L),
+            InstalledReMeshMod(warmMod, enabled = true, installedAtMillis = 2L)
+        )
+        val resolved = resolveModAppearance(
+            baseCustomization = UiCustomization(),
+            baseGlassEnabled = true,
+            baseGlassOpacity = 0.72f,
+            baseSpringPhysics = true,
+            baseCss = "",
+            installedMods = installed,
+            readModStorage = { modId, key ->
+                when {
+                    modId == ecoMod.id && key == "eco_density" -> "1"
+                    modId == warmMod.id && key == "warm_intensity" -> "0.80"
+                    else -> null
+                }
+            }
+        )
+        assertFalse(resolved.glassEnabled)
+        assertFalse(resolved.springPhysicsEnabled)
+        assertEquals(3, resolved.customization[UiOption.TRANSITION_STYLE])
+        assertEquals(1, resolved.customization[UiOption.GLASS_QUALITY])
+        assertEquals(1, resolved.customization[UiOption.DENSITY])
+        assertNotNull(resolved.activeShader)
+        assertEquals(0.80f, resolved.activeShader!!.intensity, 0.001f)
+
+        // Disabling mods restores original user appearance completely.
+        val disabled = resolveModAppearance(
+            baseCustomization = UiCustomization(),
+            baseGlassEnabled = true,
+            baseGlassOpacity = 0.72f,
+            baseSpringPhysics = true,
+            baseCss = "",
+            installedMods = installed.map { it.copy(enabled = false) },
+            readModStorage = { _, _ -> null }
+        )
+        assertTrue(disabled.glassEnabled)
+        assertTrue(disabled.springPhysicsEnabled)
+        assertEquals(0, disabled.customization[UiOption.TRANSITION_STYLE])
+        assertNull(disabled.activeShader)
+    }
+
+    @Test fun parsesZipRemeshModPackageWithShader() {
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
             zos.putNextEntry(ZipEntry("manifest.json"))
@@ -44,7 +106,7 @@ class ReMeshModTest {
                   "version": "2.1.0",
                   "author": "Tester",
                   "placement": "fullscreen_app",
-                  "permissions": ["diary.read", "storage", "unknown.perm"],
+                  "permissions": ["diary.read", "storage", "shader.effect", "unknown.perm"],
                   "theme": { "accentHex": "#11816A", "cardRadiusDp": 24 }
                 }
                 """.trimIndent().toByteArray(StandardCharsets.UTF_8)
@@ -56,6 +118,9 @@ class ReMeshModTest {
             zos.putNextEntry(ZipEntry("script.js"))
             zos.write("document.getElementById('app').textContent = 'Ready';".toByteArray(StandardCharsets.UTF_8))
             zos.closeEntry()
+            zos.putNextEntry(ZipEntry("shader.agsl"))
+            zos.write("uniform shader content; half4 main(float2 p){ return content.eval(p); }".toByteArray(StandardCharsets.UTF_8))
+            zos.closeEntry()
         }
 
         val parsed = ReMeshModParser.parse(baos.toByteArray(), "demo.remeshmod")
@@ -63,11 +128,31 @@ class ReMeshModTest {
         val mod = (parsed as ModParseResult.Success).mod
         assertEquals("demo.zip.mod", mod.id)
         assertEquals(ModPlacement.FULLSCREEN_APP, mod.placement)
-        assertEquals(setOf(ModPermission.DIARY_READ, ModPermission.STORAGE), mod.permissions)
+        assertEquals(setOf(ModPermission.DIARY_READ, ModPermission.STORAGE, ModPermission.SHADER_EFFECT), mod.permissions)
         assertEquals("<div id='app'>Hi</div>", mod.html)
         assertTrue(mod.script.contains("Ready"))
+        assertTrue(mod.shader?.agsl?.contains("content.eval") == true)
         assertEquals("#11816A", mod.themeOverride?.accentHex)
         assertEquals(24, mod.themeOverride?.cardRadiusDp)
+    }
+
+    @Test fun parsesGitHubCatalogIndexAndEnforcesHttps() {
+        assertEquals(
+            "https://raw.githubusercontent.com/user/repo/main/index.json",
+            GitHubModsCatalog.resolveIndexUrl("user/repo")
+        )
+        assertEquals(
+            "https://example.com/mods/index.json",
+            GitHubModsCatalog.resolveIndexUrl("https://example.com/mods/index.json")
+        )
+
+        val indexJson = GitHubModsCatalog.sampleIndexJson("sodaperec0-dot/ReMesh-Mods")
+        val parsed = GitHubModsCatalog.parseIndexJson(indexJson)
+        assertEquals(3, parsed.size)
+        assertTrue(parsed.all { it.downloadUrl?.startsWith("https://") == true })
+
+        val insecure = """{"mods":[{"id":"bad","name":"HTTP","downloadUrl":"http://evil.example/a.remeshmod"}]}"""
+        assertTrue(GitHubModsCatalog.parseIndexJson(insecure).isEmpty())
     }
 
     @Test fun rejectsInvalidOrOversizedMods() {

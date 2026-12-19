@@ -34,8 +34,18 @@ enum class ModPermission(
     ),
     THEME_OVERRIDE(
         key = "theme.override",
-        title = "Оформление",
-        description = "Применение кастомных цветов акцента и стиля поверх темы ReMesh"
+        title = "Редизайн и тема",
+        description = "Переопределение цветов, CSS, стекла, анимаций и опций оформления ReMesh"
+    ),
+    SETTINGS_UI(
+        key = "settings.ui",
+        title = "Пункты в настройках",
+        description = "Добавление новых переключателей, ползунков и кнопок в Настройки ReMesh"
+    ),
+    SHADER_EFFECT(
+        key = "shader.effect",
+        title = "Шейдер и постобработка",
+        description = "Применение пользовательского AGSL-шейдера или цветового фильтра к экрану"
     ),
     NETWORK(
         key = "network",
@@ -53,7 +63,7 @@ enum class ModPermission(
 enum class ModPlacement(val key: String, val title: String) {
     DASHBOARD_CARD("dashboard_card", "Карточка на Главной"),
     FULLSCREEN_APP("fullscreen_app", "Отдельный экран"),
-    THEME_OVERRIDE("theme_override", "Тема и стиль");
+    THEME_OVERRIDE("theme_override", "Редизайн / Эффекты");
 
     companion object {
         fun fromKey(raw: String?): ModPlacement =
@@ -61,9 +71,50 @@ enum class ModPlacement(val key: String, val title: String) {
     }
 }
 
+enum class ModSettingType(val key: String) {
+    TOGGLE("toggle"),
+    CHOICE("choice"),
+    SLIDER("slider"),
+    ACTION("action");
+
+    companion object {
+        fun fromKey(raw: String?): ModSettingType =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: TOGGLE
+    }
+}
+
+data class ReMeshModSettingItem(
+    val key: String,
+    val title: String,
+    val subtitle: String = "",
+    val section: String = "APPEARANCE",
+    val type: ModSettingType = ModSettingType.TOGGLE,
+    val defaultValue: String = "",
+    val choices: List<String> = emptyList(),
+    val min: Float = 0f,
+    val max: Float = 1f,
+    val bindUiOption: String? = null
+)
+
+data class ReMeshModShader(
+    val agsl: String = "",
+    val overlayTintHex: String? = null,
+    val overlayAlpha: Float = 0f,
+    val intensityKey: String? = null,
+    val defaultIntensity: Float = 0.6f
+)
+
 data class ReMeshModThemeOverride(
     val accentHex: String? = null,
-    val cardRadiusDp: Int? = null
+    val secondaryHex: String? = null,
+    val backgroundHex: String? = null,
+    val surfaceHex: String? = null,
+    val cardRadiusDp: Int? = null,
+    val glassOpacity: Float? = null,
+    val disableGlass: Boolean = false,
+    val disableAnimations: Boolean = false,
+    val appCss: String = "",
+    val uiOptions: Map<String, Int> = emptyMap()
 )
 
 data class ReMeshModPackage(
@@ -78,7 +129,9 @@ data class ReMeshModPackage(
     val css: String = "",
     val script: String = "",
     val cardHeightDp: Int = 220,
-    val themeOverride: ReMeshModThemeOverride? = null
+    val themeOverride: ReMeshModThemeOverride? = null,
+    val shader: ReMeshModShader? = null,
+    val settingsItems: List<ReMeshModSettingItem> = emptyList()
 )
 
 data class InstalledReMeshMod(
@@ -93,6 +146,8 @@ sealed class ModParseResult {
 }
 
 object ReMeshModParser {
+
+    private val prettyGson = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
 
     fun isRemeshModFileName(fileName: String?): Boolean {
         if (fileName.isNullOrBlank()) return false
@@ -123,7 +178,12 @@ object ReMeshModParser {
                     val entry = zis.nextEntry ?: break
                     if (!entry.isDirectory) {
                         val cleanName = entry.name.substringAfterLast('/').lowercase(Locale.ROOT)
-                        if (cleanName in setOf("manifest.json", "ui.html", "index.html", "style.css", "styles.css", "script.js", "main.js")) {
+                        if (cleanName in setOf(
+                                "manifest.json", "ui.html", "index.html",
+                                "style.css", "styles.css", "app.css",
+                                "script.js", "main.js", "shader.agsl"
+                            )
+                        ) {
                             val out = ByteArrayOutputStream()
                             while (true) {
                                 val read = zis.read(buffer)
@@ -150,7 +210,9 @@ object ReMeshModParser {
             rawJson = manifestRaw,
             externalHtml = entries["ui.html"] ?: entries["index.html"],
             externalCss = entries["style.css"] ?: entries["styles.css"],
-            externalScript = entries["script.js"] ?: entries["main.js"]
+            externalAppCss = entries["app.css"],
+            externalScript = entries["script.js"] ?: entries["main.js"],
+            externalShader = entries["shader.agsl"]
         )
     }
 
@@ -159,10 +221,15 @@ object ReMeshModParser {
         if (!raw.startsWith("{")) {
             return ModParseResult.Error("Неверный формат файла .remeshmod (ожидается JSON или ZIP-пакет)")
         }
-        return parseManifestJson(rawJson = raw, externalHtml = null, externalCss = null, externalScript = null)
+        return parseManifestJson(
+            rawJson = raw,
+            externalHtml = null,
+            externalCss = null,
+            externalAppCss = null,
+            externalScript = null,
+            externalShader = null
+        )
     }
-
-    private val prettyGson = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
 
     private fun JsonObject.str(key: String, default: String = ""): String {
         val el = get(key) ?: return default
@@ -174,11 +241,29 @@ object ReMeshModParser {
         return if (el.isJsonPrimitive) runCatching { el.asInt }.getOrDefault(default) else default
     }
 
+    private fun JsonObject.floatVal(key: String, default: Float): Float {
+        val el = get(key) ?: return default
+        return if (el.isJsonPrimitive) runCatching { el.asFloat }.getOrDefault(default) else default
+    }
+
+    private fun JsonObject.boolVal(key: String, default: Boolean = false): Boolean {
+        val el = get(key) ?: return default
+        return if (el.isJsonPrimitive) runCatching { el.asBoolean }.getOrDefault(default) else default
+    }
+
+    private fun normalizeColorHex(raw: String): String? {
+        val trimmed = raw.trim()
+        if (!HEX_COLOR_REGEX.matches(trimmed)) return null
+        return if (trimmed.startsWith("#")) trimmed.uppercase(Locale.ROOT) else "#${trimmed.uppercase(Locale.ROOT)}"
+    }
+
     private fun parseManifestJson(
         rawJson: String,
         externalHtml: String?,
         externalCss: String?,
-        externalScript: String?
+        externalAppCss: String?,
+        externalScript: String?,
+        externalShader: String?
     ): ModParseResult {
         val json = try {
             val el = JsonParser.parseString(rawJson)
@@ -217,14 +302,104 @@ object ReMeshModParser {
         val themeEl = json.get("theme")
         val themeOverride = if (themeEl != null && themeEl.isJsonObject) {
             val themeObj = themeEl.asJsonObject
-            val accent = themeObj.str("accentHex").trim().takeIf { HEX_COLOR_REGEX.matches(it) }
-                ?.let { if (it.startsWith("#")) it else "#$it" }
+            val accent = normalizeColorHex(themeObj.str("accentHex"))
+            val secondary = normalizeColorHex(themeObj.str("secondaryHex"))
+            val background = normalizeColorHex(themeObj.str("backgroundHex"))
+            val surface = normalizeColorHex(themeObj.str("surfaceHex"))
             val radius = if (themeObj.has("cardRadiusDp")) themeObj.intVal("cardRadiusDp", 20).coerceIn(4, 32) else null
-            if (accent != null || radius != null) ReMeshModThemeOverride(accent, radius) else null
+            val glassOpacity = if (themeObj.has("glassOpacity")) themeObj.floatVal("glassOpacity", 0.72f).coerceIn(0.25f, 1f) else null
+            val disableGlass = themeObj.boolVal("disableGlass", false)
+            val disableAnimations = themeObj.boolVal("disableAnimations", false)
+            val appCss = (externalAppCss ?: themeObj.str("appCss")).trim()
+            val uiOptions = LinkedHashMap<String, Int>()
+            val optEl = themeObj.get("uiOptions")
+            if (optEl != null && optEl.isJsonObject) {
+                optEl.asJsonObject.entrySet().forEach { (k, v) ->
+                    if (v.isJsonPrimitive) {
+                        runCatching { v.asInt }.getOrNull()?.let { uiOptions[k.trim().uppercase(Locale.ROOT)] = it }
+                    }
+                }
+            }
+            if (accent != null || secondary != null || background != null || surface != null ||
+                radius != null || glassOpacity != null || disableGlass || disableAnimations ||
+                appCss.isNotEmpty() || uiOptions.isNotEmpty()
+            ) {
+                ReMeshModThemeOverride(
+                    accentHex = accent,
+                    secondaryHex = secondary,
+                    backgroundHex = background,
+                    surfaceHex = surface,
+                    cardRadiusDp = radius,
+                    glassOpacity = glassOpacity,
+                    disableGlass = disableGlass,
+                    disableAnimations = disableAnimations,
+                    appCss = appCss,
+                    uiOptions = uiOptions
+                )
+            } else null
+        } else if (!externalAppCss.isNullOrBlank()) {
+            ReMeshModThemeOverride(appCss = externalAppCss.trim())
         } else null
 
-        if (html.isEmpty() && script.isEmpty() && themeOverride == null) {
-            return ModParseResult.Error("Модификация не содержит кода (html/script) или параметров темы")
+        val shaderEl = json.get("shader")
+        val shader = if (shaderEl != null && shaderEl.isJsonObject) {
+            val sObj = shaderEl.asJsonObject
+            val agsl = (externalShader ?: sObj.str("agsl")).trim()
+            val tint = normalizeColorHex(sObj.str("overlayTintHex"))
+            val alpha = sObj.floatVal("overlayAlpha", 0f).coerceIn(0f, 0.45f)
+            val intensityKey = sObj.str("intensityKey").trim().ifEmpty { null }
+            val defaultIntensity = sObj.floatVal("defaultIntensity", 0.6f).coerceIn(0f, 1f)
+            if (agsl.isNotEmpty() || (tint != null && alpha > 0f)) {
+                ReMeshModShader(agsl, tint, alpha, intensityKey, defaultIntensity)
+            } else null
+        } else if (!externalShader.isNullOrBlank()) {
+            ReMeshModShader(agsl = externalShader.trim())
+        } else null
+
+        val settingsItems = ArrayList<ReMeshModSettingItem>()
+        val settingsEl = json.get("settingsItems")
+        if (settingsEl != null && settingsEl.isJsonArray) {
+            settingsEl.asJsonArray.take(16).forEach { el ->
+                if (!el.isJsonObject) return@forEach
+                val itemObj = el.asJsonObject
+                val key = itemObj.str("key").trim().take(64)
+                val title = itemObj.str("title").trim().take(80)
+                if (key.isEmpty() || title.isEmpty()) return@forEach
+                val section = itemObj.str("section", "APPEARANCE").trim().uppercase(Locale.ROOT)
+                    .takeIf { it in setOf("APPEARANCE", "GENERAL", "STUDY") } ?: "APPEARANCE"
+                val type = ModSettingType.fromKey(itemObj.str("type", "toggle"))
+                val choices = ArrayList<String>()
+                val chEl = itemObj.get("choices")
+                if (chEl != null && chEl.isJsonArray) {
+                    chEl.asJsonArray.take(8).forEach { c ->
+                        if (c.isJsonPrimitive) {
+                            val label = c.asString.trim().take(40)
+                            if (label.isNotEmpty()) choices.add(label)
+                        }
+                    }
+                }
+                val min = itemObj.floatVal("min", 0f)
+                val max = itemObj.floatVal("max", 1f).let { if (it <= min) min + 1f else it }
+                val bindUiOption = itemObj.str("bindUiOption").trim().uppercase(Locale.ROOT).ifEmpty { null }
+                settingsItems.add(
+                    ReMeshModSettingItem(
+                        key = key,
+                        title = title,
+                        subtitle = itemObj.str("subtitle").trim().take(160),
+                        section = section,
+                        type = type,
+                        defaultValue = itemObj.str("defaultValue").trim().take(64),
+                        choices = choices,
+                        min = min,
+                        max = max,
+                        bindUiOption = bindUiOption
+                    )
+                )
+            }
+        }
+
+        if (html.isEmpty() && script.isEmpty() && themeOverride == null && shader == null && settingsItems.isEmpty()) {
+            return ModParseResult.Error("Модификация не содержит кода, темы, шейдера или пунктов настроек")
         }
 
         return ModParseResult.Success(
@@ -240,14 +415,16 @@ object ReMeshModParser {
                 css = css,
                 script = script,
                 cardHeightDp = cardHeightDp,
-                themeOverride = themeOverride
+                themeOverride = themeOverride,
+                shader = shader,
+                settingsItems = settingsItems
             )
         )
     }
 
     fun toJsonString(mod: ReMeshModPackage): String {
         val obj = JsonObject()
-        obj.addProperty("format", "remeshmod-v1")
+        obj.addProperty("format", "remeshmod-v2")
         obj.addProperty("id", mod.id)
         obj.addProperty("name", mod.name)
         obj.addProperty("version", mod.version)
@@ -264,11 +441,146 @@ object ReMeshModParser {
         mod.themeOverride?.let { theme ->
             val t = JsonObject()
             theme.accentHex?.let { t.addProperty("accentHex", it) }
+            theme.secondaryHex?.let { t.addProperty("secondaryHex", it) }
+            theme.backgroundHex?.let { t.addProperty("backgroundHex", it) }
+            theme.surfaceHex?.let { t.addProperty("surfaceHex", it) }
             theme.cardRadiusDp?.let { t.addProperty("cardRadiusDp", it) }
+            theme.glassOpacity?.let { t.addProperty("glassOpacity", it) }
+            if (theme.disableGlass) t.addProperty("disableGlass", true)
+            if (theme.disableAnimations) t.addProperty("disableAnimations", true)
+            if (theme.appCss.isNotEmpty()) t.addProperty("appCss", theme.appCss)
+            if (theme.uiOptions.isNotEmpty()) {
+                val opts = JsonObject()
+                theme.uiOptions.forEach { (k, v) -> opts.addProperty(k, v) }
+                t.add("uiOptions", opts)
+            }
             obj.add("theme", t)
+        }
+        mod.shader?.let { s ->
+            val so = JsonObject()
+            if (s.agsl.isNotEmpty()) so.addProperty("agsl", s.agsl)
+            s.overlayTintHex?.let { so.addProperty("overlayTintHex", it) }
+            if (s.overlayAlpha > 0f) so.addProperty("overlayAlpha", s.overlayAlpha)
+            s.intensityKey?.let { so.addProperty("intensityKey", it) }
+            so.addProperty("defaultIntensity", s.defaultIntensity)
+            obj.add("shader", so)
+        }
+        if (mod.settingsItems.isNotEmpty()) {
+            val arr = JsonArray()
+            mod.settingsItems.forEach { item ->
+                val io = JsonObject()
+                io.addProperty("key", item.key)
+                io.addProperty("title", item.title)
+                if (item.subtitle.isNotEmpty()) io.addProperty("subtitle", item.subtitle)
+                io.addProperty("section", item.section)
+                io.addProperty("type", item.type.key)
+                if (item.defaultValue.isNotEmpty()) io.addProperty("defaultValue", item.defaultValue)
+                if (item.choices.isNotEmpty()) {
+                    val ca = JsonArray()
+                    item.choices.forEach { ca.add(it) }
+                    io.add("choices", ca)
+                }
+                if (item.type == ModSettingType.SLIDER) {
+                    io.addProperty("min", item.min)
+                    io.addProperty("max", item.max)
+                }
+                item.bindUiOption?.let { io.addProperty("bindUiOption", it) }
+                arr.add(io)
+            }
+            obj.add("settingsItems", arr)
         }
         return prettyGson.toJson(obj)
     }
+
+    /** Official Eco-Mode mod: disables glass blur, ripples, and animations for maximum battery life + adds Settings controls. */
+    fun sampleEcoModeMod(): ReMeshModPackage = ReMeshModPackage(
+        id = "remesh.official.eco_mode",
+        name = "Эко-режим (Батарея MAX)",
+        version = "1.0.0",
+        author = "ReMesh SDK",
+        description = "Полностью отключает размытие стекла, анимации и переходы для максимальной автономности и мгновенного отклика. Добавляет пункты управления в Настройки → Оформление.",
+        placement = ModPlacement.THEME_OVERRIDE,
+        permissions = setOf(ModPermission.THEME_OVERRIDE, ModPermission.SETTINGS_UI, ModPermission.STORAGE),
+        themeOverride = ReMeshModThemeOverride(
+            disableGlass = true,
+            disableAnimations = true,
+            uiOptions = mapOf(
+                "GLASS_QUALITY" to 1,
+                "GLASS_MOTION" to 2,
+                "REACTIVE_GLASS" to 1,
+                "TRANSITION_STYLE" to 3,
+                "FOCUS_MODE" to 1
+            )
+        ),
+        settingsItems = listOf(
+            ReMeshModSettingItem(
+                key = "eco_density",
+                title = "Плотность списков (Эко)",
+                subtitle = "Компактные списки уменьшают прокрутку",
+                section = "APPEARANCE",
+                type = ModSettingType.CHOICE,
+                defaultValue = "1",
+                choices = listOf("Обычные", "Компактные", "Свободные"),
+                bindUiOption = "DENSITY"
+            ),
+            ReMeshModSettingItem(
+                key = "eco_outline",
+                title = "Контуры карточек (Эко)",
+                subtitle = "Чёткие границы без теней и размытия",
+                section = "APPEARANCE",
+                type = ModSettingType.CHOICE,
+                defaultValue = "0",
+                choices = listOf("Тонкие", "Яркие", "Скрытые"),
+                bindUiOption = "OUTLINE"
+            )
+        )
+    )
+
+    /** Official Warm Night Shader mod: custom AGSL RuntimeShader (API 33+) + Canvas fallback + live intensity slider in Settings. */
+    fun sampleWarmShaderMod(): ReMeshModPackage = ReMeshModPackage(
+        id = "remesh.official.warm_shader",
+        name = "Ночной AGSL-шейдер",
+        version = "1.0.0",
+        author = "ReMesh SDK",
+        description = "Мягкий тёплый фильтр защиты глаз и деликатная виньетка через пользовательский AGSL-шейдер (API 33+) или Canvas-фильтр (API 26–32). Добавляет ползунок интенсивности в Настройки → Оформление.",
+        placement = ModPlacement.THEME_OVERRIDE,
+        permissions = setOf(ModPermission.SHADER_EFFECT, ModPermission.SETTINGS_UI, ModPermission.STORAGE),
+        shader = ReMeshModShader(
+            agsl = """
+                uniform shader content;
+                uniform float2 resolution;
+                uniform float intensity;
+                half4 main(float2 p) {
+                    half4 c = content.eval(p);
+                    float2 uv = p / max(resolution, float2(1.0, 1.0));
+                    float2 d = uv - 0.5;
+                    float vig = clamp(1.0 - dot(d, d) * 0.45 * intensity, 0.72, 1.0);
+                    float3 warm = float3(
+                        min(c.r * (1.0 + 0.06 * intensity), c.a),
+                        c.g * (1.0 - 0.03 * intensity),
+                        c.b * (1.0 - 0.22 * intensity)
+                    );
+                    return half4(clamp(warm * vig, 0.0, c.a), c.a);
+                }
+            """.trimIndent(),
+            overlayTintHex = "#FF9E3D",
+            overlayAlpha = 0.14f,
+            intensityKey = "warm_intensity",
+            defaultIntensity = 0.55f
+        ),
+        settingsItems = listOf(
+            ReMeshModSettingItem(
+                key = "warm_intensity",
+                title = "Интенсивность ночного шейдера",
+                subtitle = "Регулирует теплоту и виньетку в реальном времени",
+                section = "APPEARANCE",
+                type = ModSettingType.SLIDER,
+                defaultValue = "0.55",
+                min = 0f,
+                max = 1f
+            )
+        )
+    )
 
     /** Built-in interactive JavaScript example mod demonstrating remesh.diary, remesh.storage, and theme CSS variables. */
     fun sampleFocusTrackerMod(): ReMeshModPackage = ReMeshModPackage(

@@ -26,6 +26,21 @@ object ReMeshModStore {
     private val _mods = MutableStateFlow<List<InstalledReMeshMod>>(emptyList())
     val mods: StateFlow<List<InstalledReMeshMod>> = _mods.asStateFlow()
 
+    private val _storageRevision = MutableStateFlow(0)
+    val storageRevision: StateFlow<Int> = _storageRevision.asStateFlow()
+
+    private fun catalogPrefs(context: Context) =
+        context.applicationContext.getSharedPreferences("remesh_mod_catalog", Context.MODE_PRIVATE)
+
+    fun getCatalogRepo(context: Context): String =
+        catalogPrefs(context).getString("repo", "sodaperec0-dot/ReMesh-Mods")?.trim().orEmpty()
+            .ifEmpty { "sodaperec0-dot/ReMesh-Mods" }
+
+    fun setCatalogRepo(context: Context, repo: String) {
+        val clean = repo.trim().ifEmpty { "sodaperec0-dot/ReMesh-Mods" }
+        catalogPrefs(context).edit().putString("repo", clean).apply()
+    }
+
     private fun modsDir(context: Context): File =
         File(context.applicationContext.filesDir, "remesh_mods").apply { mkdirs() }
 
@@ -88,11 +103,13 @@ object ReMeshModStore {
     fun setStorageValue(context: Context, modId: String, key: String, value: String) {
         if (key.isBlank()) return
         kvPrefs(context, modId).edit().putString(key.take(128), value.take(MAX_STORAGE_VALUE_CHARS)).apply()
+        _storageRevision.value = _storageRevision.value + 1
     }
 
     fun removeStorageValue(context: Context, modId: String, key: String) {
         if (key.isBlank()) return
         kvPrefs(context, modId).edit().remove(key.take(128)).apply()
+        _storageRevision.value = _storageRevision.value + 1
     }
 
     private fun readRegistryLocked(context: Context): List<InstalledReMeshMod> {

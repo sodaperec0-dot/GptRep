@@ -483,6 +483,12 @@ fun SettingsScreen(
                 SettingsActionRow(icon = ReMeshIcons.Comment, title = "Написать в поддержку",
                     subtitle = "Отправить обращение и прочитать ответ", onClick = { showSupport = true })
         }
+        item(key = "general_mod_settings") {
+            ru.mesh.expressive.ui.components.ModSettingsSection(
+                section = "GENERAL",
+                onOpenMod = { showModsDialog = true }
+            )
+        }
 
         } // end GENERAL top
 
@@ -496,8 +502,14 @@ fun SettingsScreen(
                 SettingsActionRow(
                     icon = ReMeshIcons.Widgets,
                     title = "Пользовательские модификации",
-                    subtitle = "Моды .remeshmod на JavaScript + HTML/CSS",
+                    subtitle = "Каталог GitHub и моды .remeshmod (JS, шейдеры, эко-режим)",
                     onClick = { showModsDialog = true }
+                )
+            }
+            item(key = "appearance_mod_settings") {
+                ru.mesh.expressive.ui.components.ModSettingsSection(
+                    section = "APPEARANCE",
+                    onOpenMod = { showModsDialog = true }
                 )
             }
             item(key = "appearance_transitions") {
@@ -554,6 +566,12 @@ fun SettingsScreen(
         }
 
         if (selectedSettingsTab.first == "STUDY") {
+        item(key = "study_mod_settings") {
+            ru.mesh.expressive.ui.components.ModSettingsSection(
+                section = "STUDY",
+                onOpenMod = { showModsDialog = true }
+            )
+        }
         // Section: Расписание и Домашние задания
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

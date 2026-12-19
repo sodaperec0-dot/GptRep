@@ -93,6 +93,7 @@ import ru.mesh.expressive.data.repository.MeshRepository
 import ru.mesh.expressive.ui.components.TokenRefreshOverlay
 import ru.mesh.expressive.ui.components.ReAuthDialog
 
+import ru.mesh.expressive.ui.components.applyModShaderOverlay
 import ru.mesh.expressive.ui.components.reMeshDialogEntrance
 import ru.mesh.expressive.ui.components.reMeshMotionEnabled
 import ru.mesh.expressive.ui.components.reMeshTween
@@ -232,7 +233,28 @@ class MainActivity : ComponentActivity() {
 
             val savedCustomization by mainViewModel.uiCustomization.collectAsState()
             val quickPreview by mainViewModel.quickGlassPreview.collectAsState()
-            val customization = quickPreview?.options ?: savedCustomization
+            val installedMods by ru.mesh.expressive.data.local.ReMeshModStore.mods.collectAsState()
+            val modStorageRev by ru.mesh.expressive.data.local.ReMeshModStore.storageRevision.collectAsState()
+            val baseCustomization = quickPreview?.options ?: savedCustomization
+            val baseGlassEnabled = (quickPreview?.enabled ?: glassUiEnabled) && !(isAmoledDark && useDarkTheme)
+            val baseGlassOpacity = quickPreview?.opacity ?: glassOpacity
+            val effectiveAppearance = remember(
+                baseCustomization, baseGlassEnabled, baseGlassOpacity, enableSpringPhysics,
+                meshThemeCss, installedMods, modStorageRev
+            ) {
+                ru.mesh.expressive.ui.components.resolveModAppearance(
+                    baseCustomization = baseCustomization,
+                    baseGlassEnabled = baseGlassEnabled,
+                    baseGlassOpacity = baseGlassOpacity,
+                    baseSpringPhysics = enableSpringPhysics,
+                    baseCss = meshThemeCss,
+                    installedMods = installedMods,
+                    readModStorage = { modId, key ->
+                        ru.mesh.expressive.data.local.ReMeshModStore.getStorageValue(this@MainActivity, modId, key)
+                    }
+                )
+            }
+            val customization = effectiveAppearance.customization
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalUiCustomization provides customization,
@@ -243,9 +265,9 @@ class MainActivity : ComponentActivity() {
                     dynamicColor = isMonetEnabled,
                     amoledDark = isAmoledDark,
                     classicStyle = quickPreview?.let { it.enabled || it.classicWhenDisabled } ?: classicUiEnabled,
-                    preferredGlassOpacity = quickPreview?.opacity ?: glassOpacity,
-                    glassStyle = (quickPreview?.enabled ?: glassUiEnabled) && !(isAmoledDark && useDarkTheme),
-                    customCss = meshThemeCss
+                    preferredGlassOpacity = effectiveAppearance.glassOpacity,
+                    glassStyle = effectiveAppearance.glassEnabled,
+                    customCss = effectiveAppearance.customCss
                 ) {
                     val lightBars = MaterialTheme.colorScheme.background.luminance() >= .1791288f
                     SideEffect {
@@ -255,14 +277,14 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val focusMode = customization[UiOption.FOCUS_MODE] == 1
-                    val fluidAllowed = ru.mesh.expressive.ui.components.glassAnimationAllowed() && !focusMode
+                    val fluidAllowed = ru.mesh.expressive.ui.components.glassAnimationAllowed() && !focusMode && effectiveAppearance.springPhysicsEnabled
                     CompositionLocalProvider(
                         ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed provides fluidAllowed,
-                        ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides (enableSpringPhysics && !focusMode),
+                        ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides (effectiveAppearance.springPhysicsEnabled && !focusMode),
                         ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled
                     ) {
                         Surface(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().applyModShaderOverlay(effectiveAppearance.activeShader),
                             color = MaterialTheme.colorScheme.background
                         ) {
                             MeshMainApp(
@@ -273,20 +295,12 @@ class MainActivity : ComponentActivity() {
                                     sessionManager.isMonetEnabled = it
                                 }
                             )
-                            val installedMods by ru.mesh.expressive.data.local.ReMeshModStore.mods.collectAsState()
                             pendingModInstall.value?.let { pkg ->
                                 ru.mesh.expressive.ui.components.ReMeshModInstallDialog(
                                     mod = pkg,
                                     alreadyInstalled = installedMods.any { it.pkg.id == pkg.id },
                                     onConfirm = {
                                         ru.mesh.expressive.data.local.ReMeshModStore.install(this@MainActivity, pkg)
-                                        if (ru.mesh.expressive.data.model.ModPermission.THEME_OVERRIDE in pkg.permissions) {
-                                            pkg.themeOverride?.accentHex?.let { hex ->
-                                                mainViewModel.setUiCustomization(
-                                                    mainViewModel.uiCustomization.value.withColor(AppColorRole.PRIMARY, hex)
-                                                )
-                                            }
-                                        }
                                         pendingModInstall.value = null
                                         android.widget.Toast.makeText(
                                             this@MainActivity,
