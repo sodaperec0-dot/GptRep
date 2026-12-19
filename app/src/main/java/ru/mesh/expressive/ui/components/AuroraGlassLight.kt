@@ -186,14 +186,14 @@ internal class GlassEdge(
  * Nothing is allocated per frame: brushes, strokes and paths live in the draw cache.
  */
 @Composable
-internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean): Modifier {
+internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean, refract: Boolean = true): Modifier {
     if (!enabled || !LocalFluidEffectsAllowed.current || !reMeshMotionEnabled()) return this
     val options = LocalUiCustomization.current
     val strength = options.glassResponse
     if (strength <= 0f) return this
     val showEdge = options[UiOption.OUTLINE] == 0
     val tuning = options.motionTuning
-    val refractionDp = if (Build.VERSION.SDK_INT >= 33) waterRefractionDp(options[UiOption.GLASS_QUALITY]) else 0f
+    val refractionDp = if (refract && Build.VERSION.SDK_INT >= 33) waterRefractionDp(options[UiOption.GLASS_QUALITY]) else 0f
     val accent = MaterialTheme.colorScheme.primary
     val dark = MaterialTheme.colorScheme.background.luminance() < .4f
     var point by remember(tuning) { mutableStateOf(Offset.Unspecified) }

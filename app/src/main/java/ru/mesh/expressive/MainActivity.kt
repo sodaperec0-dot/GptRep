@@ -1336,17 +1336,21 @@ fun MeshMainApp(
                     )
                 }
                 var dockHeight by remember { mutableIntStateOf(0) }
-                val floatingDock = currentTab == MainTab.DASHBOARD && opticalBackdrop != null
+                val floatingDock = currentTab in dockTabs && opticalBackdrop != null
                 val dockBackdrop = rememberAuroraBackdrop(floatingDock)
                 val clearance = with(density) { dockHeight.toDp() }
-                CompositionLocalProvider(LocalFloatingDockClearance provides if (floatingDock) clearance else 0.dp) {
+                val pagerMoving = remember(pagerState) { { pagerState.isScrollInProgress } }
+                CompositionLocalProvider(
+                    LocalFloatingDockClearance provides if (floatingDock) clearance else 0.dp,
+                    ru.mesh.expressive.ui.components.LocalGlassMotionFreeze provides pagerMoving
+                ) {
                 val screenFluid = ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current && uiOptions[UiOption.FOCUS_MODE] == 0
                 val screenHighContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
                 val transitionStyle = uiOptions[UiOption.TRANSITION_STYLE]
                 AnimatedContent(
                     targetState = currentTab.takeUnless(dockTabs::contains),
                     modifier = Modifier.fillMaxSize().padding(bottom = if (currentTab == MainTab.AUTH || floatingDock) 0.dp else
-                        clearance).auroraBackdropSource(dockBackdrop),
+                        clearance).auroraBackdropSource(dockBackdrop, freezeWhile = pagerMoving),
                     transitionSpec = {
                         ru.mesh.expressive.ui.components.reMeshDepthTransition(
                             direction = if (targetState != null) 1 else -1,
@@ -1367,12 +1371,12 @@ fun MeshMainApp(
                             state = pagerState,
                             userScrollEnabled = currentTab == pagerTab && currentTab in dockTabs && uiOptions[UiOption.DOCK_SWIPE] == 0 &&
                                 (currentTab != MainTab.MARKS || marksMode != MarksViewMode.BY_DATE),
-                            beyondBoundsPageCount = 1,
+                            beyondBoundsPageCount = 0,
                             key = { dockTabs[it].name },
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
                             val pageTab = dockTabs[page]
-                            val pageModifier = if (depthPager && depthFactor > 0f && pagerState.isScrollInProgress) {
+                            val pageModifier = if (depthPager && depthFactor > 0f) {
                                 Modifier.fillMaxSize().graphicsLayer {
                                     val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                                     val dist = kotlin.math.abs(offset)
@@ -1411,7 +1415,10 @@ fun MeshMainApp(
                 if (currentTab != MainTab.AUTH) {
                     val isHaptic = ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled.current
                     val haptic = LocalHapticFeedback.current
-                    CompositionLocalProvider(LocalAuroraContentBackdrop provides dockBackdrop) {
+                    CompositionLocalProvider(
+                        LocalAuroraContentBackdrop provides dockBackdrop,
+                        ru.mesh.expressive.ui.components.LocalGlassMotionFreeze provides pagerMoving
+                    ) {
                     ExpressiveFloatingDock(
                         currentTab = currentTab,
                         dockTabs = dockTabs,
@@ -1611,27 +1618,35 @@ private fun TabScreenContent(
         MainTab.SCHEDULE -> ScheduleScreen(viewModel = viewModel, active = active)
         MainTab.HOMEWORK -> HomeworkScreen(viewModel = viewModel)
         MainTab.MARKS -> MarksScreen(viewModel = viewModel)
-        MainTab.EXAMS -> PortfolioScreen(viewModel = viewModel, initialTabIndex = 3)
-        MainTab.PORTFOLIO -> PortfolioScreen(viewModel = viewModel)
-        MainTab.GIFTS -> GiftsScreen(viewModel = viewModel)
-        MainTab.CLASSMATES -> ClassmatesScreen(viewModel = viewModel)
-        MainTab.RATING -> RatingScreen(viewModel = viewModel)
-        MainTab.ATTENDANCE -> AttendanceScreen(viewModel = viewModel)
-        MainTab.MEALS -> MealsScreen(viewModel = viewModel)
         MainTab.AUTH -> AuthScreen(
             viewModel = viewModel,
             onAuthSuccess = { viewModel.selectTab(MainTab.DASHBOARD) }
         )
-        MainTab.TOMORROW -> TomorrowBrief(viewModel, acceptTarget = active)
-        MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
-        MainTab.NOTES -> ru.mesh.expressive.ui.components.PersonalNotesList(viewModel)
-        MainTab.GLOBAL_SEARCH -> DiarySearch(viewModel)
-        MainTab.SETTINGS -> SettingsScreen(
-            viewModel = viewModel,
-            isMonetEnabled = isMonetEnabled,
-            onToggleMonet = onToggleMonet,
-            onNavigateToAuth = { viewModel.selectTab(MainTab.AUTH) }
-        )
+        else -> {
+            val dockPad = LocalFloatingDockClearance.current
+            Box(Modifier.fillMaxSize().padding(bottom = dockPad)) {
+                when (tab) {
+                    MainTab.EXAMS -> PortfolioScreen(viewModel = viewModel, initialTabIndex = 3)
+                    MainTab.PORTFOLIO -> PortfolioScreen(viewModel = viewModel)
+                    MainTab.GIFTS -> GiftsScreen(viewModel = viewModel)
+                    MainTab.CLASSMATES -> ClassmatesScreen(viewModel = viewModel)
+                    MainTab.RATING -> RatingScreen(viewModel = viewModel)
+                    MainTab.ATTENDANCE -> AttendanceScreen(viewModel = viewModel)
+                    MainTab.MEALS -> MealsScreen(viewModel = viewModel)
+                    MainTab.TOMORROW -> TomorrowBrief(viewModel, acceptTarget = active)
+                    MainTab.DIARY_TOOLS -> DiaryToolsScreen(viewModel)
+                    MainTab.NOTES -> ru.mesh.expressive.ui.components.PersonalNotesList(viewModel)
+                    MainTab.GLOBAL_SEARCH -> DiarySearch(viewModel)
+                    MainTab.SETTINGS -> SettingsScreen(
+                        viewModel = viewModel,
+                        isMonetEnabled = isMonetEnabled,
+                        onToggleMonet = onToggleMonet,
+                        onNavigateToAuth = { viewModel.selectTab(MainTab.AUTH) }
+                    )
+                    else -> Unit
+                }
+            }
+        }
     }
 }
 
@@ -1720,7 +1735,7 @@ fun ExpressiveFloatingDock(
     }
     Surface(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp)
-            .reactiveGlass(dockShape, enabled = glass)
+            .reactiveGlass(dockShape, enabled = glass, refract = false)
             .auroraGlass(dockShape, enabled = glass, raised = true, rim = uiOptions[UiOption.OUTLINE] != 2),
         shape = dockShape,
         color = fill.copy(alpha = alpha),

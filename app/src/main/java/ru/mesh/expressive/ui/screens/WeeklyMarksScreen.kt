@@ -127,7 +127,7 @@ internal fun WeeklyMarksScreen(
                 val weekView = LocalView.current
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp + ru.mesh.expressive.ui.components.LocalFloatingDockClearance.current),
                     verticalArrangement = Arrangement.spacedBy(gap)
                 ) {
                     item(key = "week_picker") {

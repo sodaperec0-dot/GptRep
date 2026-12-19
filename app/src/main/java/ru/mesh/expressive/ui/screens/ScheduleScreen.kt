@@ -137,7 +137,7 @@ internal fun ScheduleContent(
             val narrow = maxWidth < 320.dp || density.fontScale > 1.2f
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(spacing),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp)) {
+                contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp + LocalFloatingDockClearance.current)) {
                 item(key = "week_calendar") {
                     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
                         StudyPanel {

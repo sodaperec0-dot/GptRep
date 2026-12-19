@@ -315,7 +315,7 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 6).dp),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp)
+                contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp + ru.mesh.expressive.ui.components.LocalFloatingDockClearance.current)
             ) {
                 item(key = "marks_mode") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {

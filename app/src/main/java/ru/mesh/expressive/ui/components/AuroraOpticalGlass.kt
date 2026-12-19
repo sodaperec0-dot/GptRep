@@ -51,8 +51,10 @@ internal class AuroraBackdrop internal constructor(internal val node: BackdropNo
 }
 
 internal val LocalAuroraContentBackdrop = staticCompositionLocalOf<AuroraBackdrop?> { null }
-internal val LocalFloatingDockClearance = staticCompositionLocalOf { 0.dp }
+internal val LocalFloatingDockClearance = compositionLocalOf { 0.dp }
 internal val LocalAuroraBackdrop = staticCompositionLocalOf<AuroraBackdrop?> { null }
+/** Returns true while HorizontalPager is actively sliding between tabs so glass lenses reuse their cached GPU RenderNode. */
+internal val LocalGlassMotionFreeze = staticCompositionLocalOf<() -> Boolean> { { false } }
 
 @Composable
 internal fun rememberAuroraBackdrop(enabled: Boolean): AuroraBackdrop? {
@@ -64,15 +66,19 @@ internal fun rememberAuroraBackdrop(enabled: Boolean): AuroraBackdrop? {
     return backdrop
 }
 
-internal fun Modifier.auroraBackdropSource(source: AuroraBackdrop?): Modifier {
+internal fun Modifier.auroraBackdropSource(
+    source: AuroraBackdrop?,
+    freezeWhile: (() -> Boolean)? = null
+): Modifier {
     if (source == null) return this
     return onGloballyPositioned {
-        source.root = it.findRootCoordinates()
+        if (source.root == null) source.root = it.findRootCoordinates()
         source.position = it.positionInRoot()
     }.drawWithCache {
         onDrawWithContent {
             val canvas = drawContext.canvas
-            if (canvas.nativeCanvas.isHardwareAccelerated && size.width >= 1 && size.height >= 1) {
+            val frozen = freezeWhile?.invoke() == true
+            if (!frozen && canvas.nativeCanvas.isHardwareAccelerated && size.width >= 1 && size.height >= 1) {
                 val recording = source.node.begin(size.width.roundToInt(), size.height.roundToInt())
                 try {
                     drawContext.canvas = Canvas(recording)
@@ -127,6 +133,7 @@ internal fun Modifier.auroraGlass(
     val samplingScale = glassSamplingScale(quality)
     val source = LocalAuroraBackdrop.current.takeIf { sampleBackdrop && quality != 1 }
     val contentSource = LocalAuroraContentBackdrop.current.takeIf { quality != 1 }
+    val freezeBackdrop = LocalGlassMotionFreeze.current
     val dark = MaterialTheme.colorScheme.background.luminance() < .4f
     val accent = MaterialTheme.colorScheme.primary
     val light = if (raised) LocalAuroraLight.current else null
@@ -166,7 +173,12 @@ internal fun Modifier.auroraGlass(
             ) {
                 val extra = contentSource?.takeIf { it.root === root && it.position != Offset.Unspecified }
                 val extraOffset = extra?.let { it.position - position } ?: Offset.Unspecified
-                clipPath(mask) { optics.draw(canvas, source.node, source.position - position, extra?.node, extraOffset) }
+                clipPath(mask) {
+                    optics.draw(
+                        canvas, source.node, source.position - position,
+                        extra?.node, extraOffset, frozen = freezeBackdrop()
+                    )
+                }
             }
             drawContent()
             if (edge != null) clipPath(mask) { edge.draw(this, outline, light?.value) }
@@ -206,11 +218,13 @@ private class GlassOptics(
 
     fun draw(
         canvas: android.graphics.Canvas, backdrop: BackdropNode, offset: Offset,
-        content: BackdropNode?, contentOffset: Offset
+        content: BackdropNode?, contentOffset: Offset, frozen: Boolean = false
     ) {
-        if (recordedOffset != offset || recordedContent !== content || recordedContentOffset != contentOffset ||
-            !sampling.hasDisplayList()
-        ) {
+        val hasCache = sampling.hasDisplayList()
+        val needsRecord = !hasCache || (!frozen && (
+            recordedOffset != offset || recordedContent !== content || recordedContentOffset != contentOffset
+        ))
+        if (needsRecord) {
             val target = sampling.beginRecording()
             try {
                 target.translate(margin.toFloat(), margin.toFloat())

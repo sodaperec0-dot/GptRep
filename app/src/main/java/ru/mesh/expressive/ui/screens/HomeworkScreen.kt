@@ -127,7 +127,7 @@ internal fun HomeworkContent(
     }
     ExpressivePullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().imePadding(),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp + LocalFloatingDockClearance.current),
             verticalArrangement = Arrangement.spacedBy((options.spacing + 2).dp)
         ) {
             item(key = "homework_header") {
