@@ -289,23 +289,33 @@ class MainActivity : ComponentActivity() {
                     }
                     val focusMode = customization[UiOption.FOCUS_MODE] == 1
                     val fluidAllowed = ru.mesh.expressive.ui.components.glassAnimationAllowed() && !focusMode && effectiveAppearance.springPhysicsEnabled
+                    val winterFrostIntensity = remember(installedMods, modStorageRev, customization) {
+                        if (customization[UiOption.HIGH_CONTRAST] == 1) 0f
+                        else ru.mesh.expressive.ui.components.resolveWinterFrostIntensity(installedMods) { modId, key ->
+                            ru.mesh.expressive.data.local.ReMeshModStore.getStorageValue(this@MainActivity, modId, key)
+                        }
+                    }
                     CompositionLocalProvider(
                         ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed provides fluidAllowed,
                         ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides (effectiveAppearance.springPhysicsEnabled && !focusMode),
-                        ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled
+                        ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
+                        ru.mesh.expressive.ui.components.LocalWinterFrostMod provides winterFrostIntensity
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxSize().applyModShaderOverlay(effectiveAppearance.activeShader),
                             color = MaterialTheme.colorScheme.background
                         ) {
-                            MeshMainApp(
-                                viewModel = mainViewModel,
-                                isMonetEnabled = isMonetEnabled,
-                                onToggleMonet = {
-                                    isMonetEnabled = it
-                                    sessionManager.isMonetEnabled = it
-                                }
-                            )
+                            Box(Modifier.fillMaxSize()) {
+                                MeshMainApp(
+                                    viewModel = mainViewModel,
+                                    isMonetEnabled = isMonetEnabled,
+                                    onToggleMonet = {
+                                        isMonetEnabled = it
+                                        sessionManager.isMonetEnabled = it
+                                    }
+                                )
+                                ru.mesh.expressive.ui.components.WinterScreenFrostOverlay(winterFrostIntensity)
+                            }
                             pendingModInstall.value?.let { pkg ->
                                 ru.mesh.expressive.ui.components.ReMeshModInstallDialog(
                                     mod = pkg,

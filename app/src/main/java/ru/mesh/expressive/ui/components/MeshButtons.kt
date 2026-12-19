@@ -55,6 +55,7 @@ private fun Modifier.meshPress(
             glowColor = glowColor
         )
         .reactiveGlass(shape, enabled = reactive && glassActive)
+        .winterSnowCapAndFrost(shape = shape, intensity = if (enabled) LocalWinterFrostMod.current else 0f)
 }
 
 @Composable
