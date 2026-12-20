@@ -386,7 +386,14 @@ fun DashboardContent(
     val dashboardMods = remember(installedMods) {
         installedMods.filter {
             it.enabled &&
-                it.pkg.placement == ru.mesh.expressive.data.model.ModPlacement.DASHBOARD_CARD &&
+                it.pkg.targetsSlot(ru.mesh.expressive.data.model.ModSlot.DASHBOARD_CARD) &&
+                (it.pkg.html.isNotEmpty() || it.pkg.script.isNotEmpty())
+        }
+    }
+    val hasDashboardTopMods = remember(installedMods) {
+        installedMods.any {
+            it.enabled &&
+                it.pkg.targetsSlot(ru.mesh.expressive.data.model.ModSlot.DASHBOARD_TOP) &&
                 (it.pkg.html.isNotEmpty() || it.pkg.script.isNotEmpty())
         }
     }
@@ -417,6 +424,9 @@ fun DashboardContent(
             verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 2).dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + LocalFloatingDockClearance.current)
         ) {
+            if (hasDashboardTopMods) item(key = "mod_slot_dashboard_top", contentType = "remesh_mod_slot") {
+                ru.mesh.expressive.ui.components.ModSlotCards(ru.mesh.expressive.data.model.ModSlot.DASHBOARD_TOP)
+            }
             if (switchMode != null) item(key = "mode") {
                 val modeOptions = LocalUiCustomization.current
                 val glassMode = LocalMeshGlass.current && modeOptions.allowsGlassEffects

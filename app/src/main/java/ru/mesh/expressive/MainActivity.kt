@@ -93,6 +93,7 @@ import ru.mesh.expressive.data.repository.MeshRepository
 import ru.mesh.expressive.ui.components.TokenRefreshOverlay
 import ru.mesh.expressive.ui.components.ReAuthDialog
 
+import ru.mesh.expressive.ui.components.applyComponentModAgsl
 import ru.mesh.expressive.ui.components.applyModShaderOverlay
 import ru.mesh.expressive.ui.components.reMeshDialogEntrance
 import ru.mesh.expressive.ui.components.reMeshMotionEnabled
@@ -266,10 +267,18 @@ class MainActivity : ComponentActivity() {
                 )
             }
             val customization = effectiveAppearance.customization
+            val modHighContrast = customization[UiOption.HIGH_CONTRAST] == 1
+            val activeModSkin = remember(installedMods, modStorageRev, modHighContrast) {
+                if (modHighContrast) null
+                else ru.mesh.expressive.ui.components.resolveActiveModSkin(installedMods) { modId, key ->
+                    ru.mesh.expressive.data.local.ReMeshModStore.getStorageValue(this@MainActivity, modId, key)
+                }
+            }
+            val modFontScale = activeModSkin?.typography?.fontScaleMultiplier ?: 1f
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalUiCustomization provides customization,
-                LocalDensity provides Density(density.density, density.fontScale * customization.fontScale)
+                LocalDensity provides Density(density.density, density.fontScale * customization.fontScale * modFontScale)
             ) {
                 MeshExpressiveTheme(
                     darkTheme = useDarkTheme,
@@ -278,7 +287,8 @@ class MainActivity : ComponentActivity() {
                     classicStyle = quickPreview?.let { it.enabled || it.classicWhenDisabled } ?: classicUiEnabled,
                     preferredGlassOpacity = effectiveAppearance.glassOpacity,
                     glassStyle = effectiveAppearance.glassEnabled,
-                    customCss = effectiveAppearance.customCss
+                    customCss = effectiveAppearance.customCss,
+                    modTypography = activeModSkin?.typography
                 ) {
                     val lightBars = MaterialTheme.colorScheme.background.luminance() >= .1791288f
                     SideEffect {
@@ -295,11 +305,16 @@ class MainActivity : ComponentActivity() {
                             ru.mesh.expressive.data.local.ReMeshModStore.getStorageValue(this@MainActivity, modId, key)
                         }
                     }
+                    val activeModOverlay = remember(installedMods, modHighContrast) {
+                        if (modHighContrast) null
+                        else ru.mesh.expressive.ui.components.resolveActiveModOverlayLayer(installedMods)
+                    }
                     CompositionLocalProvider(
                         ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed provides fluidAllowed,
                         ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides (effectiveAppearance.springPhysicsEnabled && !focusMode),
                         ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
-                        ru.mesh.expressive.ui.components.LocalModDecor provides activeModDecor
+                        ru.mesh.expressive.ui.components.LocalModDecor provides activeModDecor,
+                        ru.mesh.expressive.ui.components.LocalModSkin provides activeModSkin
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxSize().applyModShaderOverlay(effectiveAppearance.activeShader),
@@ -315,6 +330,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                                 ru.mesh.expressive.ui.components.ModScreenDecorOverlay(activeModDecor)
+                                ru.mesh.expressive.ui.components.ModHtmlOverlayLayer(activeModOverlay)
                             }
                             pendingModInstall.value?.let { pkg ->
                                 ru.mesh.expressive.ui.components.ReMeshModInstallDialog(
@@ -1274,23 +1290,80 @@ fun MeshMainApp(
                         decor = ru.mesh.expressive.ui.components.LocalModDecor.current,
                         hasWallpaper = hasWallpaper
                     )
+                    val backdropContext = LocalContext.current
+                    val backdropMods by ru.mesh.expressive.data.local.ReMeshModStore.mods.collectAsState()
+                    val backdropStorageRev by ru.mesh.expressive.data.local.ReMeshModStore.storageRevision.collectAsState()
+                    val backdropHighContrast = backdropOptions[UiOption.HIGH_CONTRAST] == 1
+                    val activeHtmlBackdrop = remember(backdropMods, backdropStorageRev, hasWallpaper, backdropHighContrast) {
+                        if (backdropHighContrast) null
+                        else ru.mesh.expressive.ui.components.resolveActiveModBackdropLayer(
+                            installedMods = backdropMods,
+                            hasWallpaper = hasWallpaper
+                        ) { modId, key ->
+                            ru.mesh.expressive.data.local.ReMeshModStore.getStorageValue(backdropContext, modId, key)
+                        }
+                    }
+                    ru.mesh.expressive.ui.components.ModHtmlBackdropLayer(activeHtmlBackdrop)
                 }
             }
+        val modSlotHost = remember(viewModel) {
+            ru.mesh.expressive.ui.components.ModSlotHost(
+                snapshot = {
+                    val modProfile by viewModel.studentProfile.collectAsState()
+                    val modGpa by viewModel.activeGpa.collectAsState()
+                    val modMeals by viewModel.mealsBalance.collectAsState()
+                    val modHomework by viewModel.homeworkList.collectAsState()
+                    val modToday by viewModel.scheduleToday.collectAsState()
+                    remember(modProfile, modGpa, modMeals, modHomework, modToday) {
+                        ru.mesh.expressive.ui.components.ModDiarySnapshot(
+                            firstName = modProfile.firstName,
+                            className = modProfile.className,
+                            gpa = modGpa,
+                            mealsBalanceRub = modMeals.clientBalanceRub,
+                            homeworkActiveCount = modHomework.count { !it.isDone },
+                            homeworkTotalCount = modHomework.size,
+                            todayLessons = modToday,
+                            homeworkItems = modHomework
+                        )
+                    }
+                },
+                onNavigate = { viewModel.selectTab(it) }
+            )
+        }
         CompositionLocalProvider(
             LocalAuroraBackdrop provides opticalBackdrop,
             LocalAuroraLight provides light,
-            LocalHasWallpaper provides (currentTab != MainTab.AUTH && hasWallpaper)
+            LocalHasWallpaper provides (currentTab != MainTab.AUTH && hasWallpaper),
+            ru.mesh.expressive.ui.components.LocalModSlotHost provides modSlotHost
         ) {
         Scaffold(
             topBar = {
                 if (currentTab != MainTab.AUTH) {
                     Column {
-                    val glassShape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+                    val topBarHighContrast = globalOptions[UiOption.HIGH_CONTRAST] == 1
+                    val modSkin = if (topBarHighContrast) null else ru.mesh.expressive.ui.components.LocalModSkin.current
+                    val topBarSkin = modSkin?.topBar
+                    val topBarRadius = topBarSkin?.radiusDp ?: 20
+                    val glassShape = RoundedCornerShape(bottomStart = topBarRadius.dp, bottomEnd = topBarRadius.dp)
+                    val topBarBaseColor = ru.mesh.expressive.ui.components.parseModColorHex(topBarSkin?.containerHex)
+                        ?: MaterialTheme.colorScheme.surface
+                    val topBarAlpha = topBarSkin?.alpha
+                        ?: if (LocalMeshGlass.current) globalOptions.glassAlpha(UiOption.GLASS_TOP, LocalMeshGlassOpacity.current) else 1f
+                    val topBarBorder = remember(topBarSkin?.borderHex, topBarSkin?.borderWidthDp) {
+                        val c = ru.mesh.expressive.ui.components.parseModColorHex(topBarSkin?.borderHex)
+                        val w = (topBarSkin?.borderWidthDp ?: 1f).coerceIn(0f, 8f)
+                        if (c != null && w > 0f) androidx.compose.foundation.BorderStroke(w.dp, c) else null
+                    }
+                    val topBarContentColor = ru.mesh.expressive.ui.components.parseModColorHex(topBarSkin?.contentHex)
                     Surface(
                         shape = glassShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalMeshGlass.current) globalOptions.glassAlpha(UiOption.GLASS_TOP, LocalMeshGlassOpacity.current) else 1f),
+                        color = topBarBaseColor.copy(alpha = topBarAlpha.coerceIn(0f, 1f)),
+                        contentColor = topBarContentColor ?: contentColorFor(topBarBaseColor),
+                        border = topBarBorder,
                         shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth().auroraGlass(glassShape, rim = false)
+                        modifier = Modifier.fillMaxWidth()
+                            .auroraGlass(glassShape, rim = false)
+                            .applyComponentModAgsl(modSkin?.topBarAgsl)
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             TopAppBar(
@@ -1444,9 +1517,18 @@ fun MeshMainApp(
                                     }
                                 }
                             },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent
-                            )
+                            colors = if (topBarContentColor != null) {
+                                TopAppBarDefaults.topAppBarColors(
+                                    containerColor = Color.Transparent,
+                                    titleContentColor = topBarContentColor,
+                                    navigationIconContentColor = topBarContentColor,
+                                    actionIconContentColor = topBarContentColor
+                                )
+                            } else {
+                                TopAppBarDefaults.topAppBarColors(
+                                    containerColor = Color.Transparent
+                                )
+                            }
                         )
                             if (isSnowEnabled && (snowMode == ru.mesh.expressive.ui.components.SnowMode.HEADER || !snowOverCards)) {
                                 ru.mesh.expressive.ui.components.SnowfallOverlay(
@@ -1880,8 +1962,13 @@ fun ExpressiveFloatingDock(
 ) {
     val tabs = remember(dockTabs) { dockTabs.map { Triple(it, dockIcon(it), dockLabels.getValue(it)) } }
     val uiOptions = LocalUiCustomization.current
+    val dockHighContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
+    val modSkin = if (dockHighContrast) null else ru.mesh.expressive.ui.components.LocalModSkin.current
+    val dockSkin = modSkin?.dock
     val panelStyle = uiOptions[UiOption.DOCK_APPEARANCE]
-    val dockShape = when (panelStyle) {
+    val dockShape = if (dockSkin?.radiusDp != null) {
+        RoundedCornerShape(dockSkin.radiusDp.dp)
+    } else when (panelStyle) {
         1 -> androidx.compose.ui.graphics.RectangleShape
         2 -> uiOptions.radius?.let { RoundedCornerShape(it.dp) } ?: MaterialTheme.shapes.extraLarge
         3 -> RoundedCornerShape(36.dp)
@@ -1892,23 +1979,41 @@ fun ExpressiveFloatingDock(
     val minHeight = if (panelStyle == 3 || panelStyle == 5) 50.dp else 58.dp
     val colors = MaterialTheme.colorScheme
     val glass = LocalMeshGlass.current || panelStyle == 4
-    val track = if (glass && uiOptions.allowsGlassEffects) rememberGlassTrack() else null
-    val fill = track?.base ?: if (LocalMeshGlass.current) colors.background else colors.surface
-    val passive = track?.inactive ?: colors.onSurfaceVariant
+    val baseTrack = if (glass && uiOptions.allowsGlassEffects) rememberGlassTrack() else null
+    val modActiveColor = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.activeHex)
+    val modInactiveColor = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.inactiveHex)
+    val modLensColor = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.lensHex)
+    val modContainerColor = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.containerHex)
+    val track = remember(baseTrack, modContainerColor, modActiveColor, modInactiveColor, modLensColor) {
+        baseTrack?.copy(
+            base = modContainerColor ?: baseTrack.base,
+            ink = modActiveColor ?: baseTrack.ink,
+            inactive = modInactiveColor ?: baseTrack.inactive,
+            lens = modLensColor ?: baseTrack.lens
+        )
+    }
+    val fill = modContainerColor ?: track?.base ?: if (LocalMeshGlass.current) colors.background else colors.surface
+    val passive = modInactiveColor ?: track?.inactive ?: colors.onSurfaceVariant
     val requested = if (glass) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f
     val wallpaper = LocalHasWallpaper.current
     val behindContent = wallpaper || LocalAuroraContentBackdrop.current != null
-    val alpha = remember(fill, passive, uiOptions, requested, behindContent) {
+    val alpha = dockSkin?.alpha?.coerceIn(0f, 1f) ?: remember(fill, passive, uiOptions, requested, behindContent) {
         uiOptions.readingAlpha(fill, passive, requested, behindContent)
+    }
+    val dockModBorder = remember(dockSkin?.borderHex, dockSkin?.borderWidthDp) {
+        val c = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.borderHex)
+        val w = (dockSkin?.borderWidthDp ?: 1f).coerceIn(0f, 8f)
+        if (c != null && w > 0f) androidx.compose.foundation.BorderStroke(w.dp, c) else null
     }
     Surface(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp)
             .reactiveGlass(dockShape, enabled = glass, refract = false)
-            .auroraGlass(dockShape, enabled = glass, raised = true, rim = uiOptions[UiOption.OUTLINE] != 2),
+            .auroraGlass(dockShape, enabled = glass, raised = true, rim = dockModBorder == null && uiOptions[UiOption.OUTLINE] != 2)
+            .applyComponentModAgsl(modSkin?.dockAgsl),
         shape = dockShape,
         color = fill.copy(alpha = alpha),
         shadowElevation = if (glass) 8.dp else 0.dp,
-        border = if (glass && uiOptions[UiOption.HIGH_CONTRAST] == 0) null
+        border = dockModBorder ?: if (glass && !dockHighContrast) null
             else androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp)) {
@@ -1936,8 +2041,17 @@ fun ExpressiveFloatingDock(
                         key(tab?.first) {
                             val width by animateFloatAsState(plan.widths[index],
                                 animationSpec = reMeshTween(240, motion && plan.labels == 3), label = "dockWidth")
-                            ReMeshDockItem(index == active, tab?.second ?: ReMeshIcons.MoreHoriz, label, plan.labels,
-                                Modifier.weight(width).then(lens?.slot(index) ?: Modifier), track) {
+                            ReMeshDockItem(
+                                selected = index == active,
+                                image = tab?.second ?: ReMeshIcons.MoreHoriz,
+                                label = label,
+                                labels = plan.labels,
+                                modifier = Modifier.weight(width).then(lens?.slot(index) ?: Modifier),
+                                track = track,
+                                activeColorOverride = modActiveColor,
+                                inactiveColorOverride = modInactiveColor,
+                                lensColorOverride = modLensColor
+                            ) {
                                 if (tab == null) onOpenMenu?.invoke() else onTabSelected(tab.first)
                             }
                         }
@@ -1961,7 +2075,11 @@ fun ExpressiveFloatingDock(
 @Composable
 private fun ReMeshDockItem(
     selected: Boolean, image: ImageVector, label: String, labels: Int, modifier: Modifier,
-    track: GlassTrack?, onClick: () -> Unit
+    track: GlassTrack?,
+    activeColorOverride: Color? = null,
+    inactiveColorOverride: Color? = null,
+    lensColorOverride: Color? = null,
+    onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val tuning = LocalUiCustomization.current.motionTuning
@@ -1969,15 +2087,16 @@ private fun ReMeshDockItem(
     val iconScale by animateFloatAsState(if (selected) 1.10f else 1f,
         animationSpec = ru.mesh.expressive.ui.components.reMeshSpring(tuning, reMeshMotionEnabled(), fallbackDuration = 205), label = "dockIconScale")
     val liquid = track != null
-    val selectedInk = track?.ink ?: colors.onPrimaryContainer
-    val inactiveInk = track?.inactive ?: colors.onSurfaceVariant
+    val selectedInk = activeColorOverride ?: track?.ink ?: colors.onPrimaryContainer
+    val inactiveInk = inactiveColorOverride ?: track?.inactive ?: colors.onSurfaceVariant
     val labelInk = when {
         liquid -> if (selected) selectedInk else inactiveInk
-        selected -> colors.onSurface
-        else -> colors.onSurfaceVariant
+        selected -> activeColorOverride ?: colors.onSurface
+        else -> inactiveColorOverride ?: colors.onSurfaceVariant
     }
+    val activePill = lensColorOverride ?: colors.primaryContainer
     val indicator = if (liquid) Color.Transparent else androidx.compose.animation.animateColorAsState(
-        if (selected) colors.primaryContainer else Color.Transparent,
+        if (selected) activePill else Color.Transparent,
         animationSpec = reMeshTween(205, reMeshMotionEnabled()), label = "dockIndicator"
     ).value
     val press = remember { MutableInteractionSource() }

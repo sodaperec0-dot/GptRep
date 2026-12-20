@@ -125,11 +125,22 @@ internal fun HomeworkContent(
         searching = false
         choose(choice)
     }
+    val homeworkMods by ru.mesh.expressive.data.local.ReMeshModStore.mods.collectAsState()
+    val hasHomeworkTopMods = remember(homeworkMods) {
+        homeworkMods.any {
+            it.enabled &&
+                it.pkg.targetsSlot(ru.mesh.expressive.data.model.ModSlot.HOMEWORK_TOP) &&
+                (it.pkg.html.isNotEmpty() || it.pkg.script.isNotEmpty())
+        }
+    }
     ExpressivePullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp + LocalFloatingDockClearance.current),
             verticalArrangement = Arrangement.spacedBy((options.spacing + 2).dp)
         ) {
+            if (hasHomeworkTopMods) item(key = "mod_slot_homework_top", contentType = "remesh_mod_slot") {
+                ru.mesh.expressive.ui.components.ModSlotCards(ru.mesh.expressive.data.model.ModSlot.HOMEWORK_TOP)
+            }
             item(key = "homework_header") {
                 StudyPanel {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

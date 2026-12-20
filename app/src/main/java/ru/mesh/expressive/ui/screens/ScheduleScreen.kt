@@ -140,6 +140,7 @@ internal fun ScheduleContent(
                 contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp + LocalFloatingDockClearance.current)) {
                 item(key = "week_calendar") {
                     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+                        ru.mesh.expressive.ui.components.ModSlotCards(ru.mesh.expressive.data.model.ModSlot.SCHEDULE_TOP)
                         StudyPanel {
                             DiaryDateControl(selected, weeks = true, move = { shift ->
                                 pick(moveScheduleWeek(selected, shift, today, covered, week, hideEmpty))

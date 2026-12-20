@@ -61,13 +61,32 @@ enum class ModPermission(
 }
 
 enum class ModPlacement(val key: String, val title: String) {
+    DASHBOARD_TOP("dashboard_top", "Сверху на Главной"),
     DASHBOARD_CARD("dashboard_card", "Карточка на Главной"),
+    SCHEDULE_TOP("schedule_top", "Сверху в Расписании"),
+    HOMEWORK_TOP("homework_top", "Сверху в Заданиях"),
+    MARKS_TOP("marks_top", "Сверху в Оценках"),
     FULLSCREEN_APP("fullscreen_app", "Отдельный экран"),
     THEME_OVERRIDE("theme_override", "Редизайн / Эффекты");
 
     companion object {
         fun fromKey(raw: String?): ModPlacement =
             entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: DASHBOARD_CARD
+    }
+}
+
+enum class ModSlot(val key: String, val title: String) {
+    DASHBOARD_TOP("dashboard_top", "Сверху на Главной"),
+    DASHBOARD_CARD("dashboard_card", "Карточка на Главной"),
+    SCHEDULE_TOP("schedule_top", "Сверху в Расписании"),
+    HOMEWORK_TOP("homework_top", "Сверху в Заданиях"),
+    MARKS_TOP("marks_top", "Сверху в Оценках"),
+    FULLSCREEN_APP("fullscreen_app", "Отдельный экран"),
+    THEME_OVERRIDE("theme_override", "Редизайн / Эффекты");
+
+    companion object {
+        fun fromKey(raw: String?): ModSlot? =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) }
     }
 }
 
@@ -101,7 +120,63 @@ data class ReMeshModShader(
     val overlayTintHex: String? = null,
     val overlayAlpha: Float = 0f,
     val intensityKey: String? = null,
-    val defaultIntensity: Float = 0.6f
+    val defaultIntensity: Float = 0.6f,
+    val cardAgsl: String = "",
+    val dockAgsl: String = "",
+    val topBarAgsl: String = ""
+)
+
+data class ModTopBarSkin(
+    val containerHex: String? = null,
+    val contentHex: String? = null,
+    val alpha: Float? = null,
+    val radiusDp: Int? = null,
+    val borderHex: String? = null,
+    val borderWidthDp: Float? = null
+)
+
+data class ModDockSkin(
+    val containerHex: String? = null,
+    val activeHex: String? = null,
+    val inactiveHex: String? = null,
+    val lensHex: String? = null,
+    val alpha: Float? = null,
+    val radiusDp: Int? = null,
+    val borderHex: String? = null,
+    val borderWidthDp: Float? = null
+)
+
+data class ModCardSkin(
+    val containerHex: String? = null,
+    val featuredContainerHex: String? = null,
+    val contentHex: String? = null,
+    val borderHex: String? = null,
+    val borderWidthDp: Float? = null,
+    val radiusDp: Int? = null,
+    val alpha: Float? = null,
+    val elevationDp: Float? = null
+)
+
+data class ModButtonSkin(
+    val containerHex: String? = null,
+    val contentHex: String? = null,
+    val borderHex: String? = null,
+    val borderWidthDp: Float? = null,
+    val radiusDp: Int? = null
+)
+
+data class ModTypographySkin(
+    val fontScaleMultiplier: Float? = null,
+    val letterSpacingDelta: Float? = null,
+    val boldHeadings: Boolean? = null
+)
+
+data class ReMeshModSkin(
+    val topBar: ModTopBarSkin? = null,
+    val dock: ModDockSkin? = null,
+    val card: ModCardSkin? = null,
+    val button: ModButtonSkin? = null,
+    val typography: ModTypographySkin? = null
 )
 
 data class ReMeshModThemeOverride(
@@ -153,8 +228,19 @@ data class ReMeshModPackage(
     val themeOverride: ReMeshModThemeOverride? = null,
     val shader: ReMeshModShader? = null,
     val decor: ReMeshModDecor? = null,
-    val settingsItems: List<ReMeshModSettingItem> = emptyList()
-)
+    val settingsItems: List<ReMeshModSettingItem> = emptyList(),
+    val skin: ReMeshModSkin? = null,
+    val backdropHtml: String = "",
+    val backdropOnlyWhenNoWallpaper: Boolean = true,
+    val backdropKey: String? = null,
+    val overlayHtml: String = "",
+    val slots: Set<ModSlot> = emptySet()
+) {
+    /** Returns true when this mod targets [slot] via explicit [slots] or legacy [placement]. */
+    fun targetsSlot(slot: ModSlot): Boolean =
+        if (slots.isNotEmpty()) slot in slots
+        else placement.key == slot.key
+}
 
 data class InstalledReMeshMod(
     val pkg: ReMeshModPackage,
@@ -202,8 +288,10 @@ object ReMeshModParser {
                         val cleanName = entry.name.substringAfterLast('/').lowercase(Locale.ROOT)
                         if (cleanName in setOf(
                                 "manifest.json", "ui.html", "index.html",
+                                "backdrop.html", "overlay.html",
                                 "style.css", "styles.css", "app.css",
-                                "script.js", "main.js", "shader.agsl"
+                                "script.js", "main.js",
+                                "shader.agsl", "card.agsl", "dock.agsl", "topbar.agsl", "top_bar.agsl"
                             )
                         ) {
                             val out = ByteArrayOutputStream()
@@ -231,10 +319,15 @@ object ReMeshModParser {
         return parseManifestJson(
             rawJson = manifestRaw,
             externalHtml = entries["ui.html"] ?: entries["index.html"],
+            externalBackdropHtml = entries["backdrop.html"],
+            externalOverlayHtml = entries["overlay.html"],
             externalCss = entries["style.css"] ?: entries["styles.css"],
             externalAppCss = entries["app.css"],
             externalScript = entries["script.js"] ?: entries["main.js"],
-            externalShader = entries["shader.agsl"]
+            externalShader = entries["shader.agsl"],
+            externalCardAgsl = entries["card.agsl"],
+            externalDockAgsl = entries["dock.agsl"],
+            externalTopBarAgsl = entries["topbar.agsl"] ?: entries["top_bar.agsl"]
         )
     }
 
@@ -246,10 +339,15 @@ object ReMeshModParser {
         return parseManifestJson(
             rawJson = raw,
             externalHtml = null,
+            externalBackdropHtml = null,
+            externalOverlayHtml = null,
             externalCss = null,
             externalAppCss = null,
             externalScript = null,
-            externalShader = null
+            externalShader = null,
+            externalCardAgsl = null,
+            externalDockAgsl = null,
+            externalTopBarAgsl = null
         )
     }
 
@@ -282,10 +380,15 @@ object ReMeshModParser {
     private fun parseManifestJson(
         rawJson: String,
         externalHtml: String?,
+        externalBackdropHtml: String?,
+        externalOverlayHtml: String?,
         externalCss: String?,
         externalAppCss: String?,
         externalScript: String?,
-        externalShader: String?
+        externalShader: String?,
+        externalCardAgsl: String?,
+        externalDockAgsl: String?,
+        externalTopBarAgsl: String?
     ): ModParseResult {
         val json = try {
             val el = JsonParser.parseString(rawJson)
@@ -320,6 +423,18 @@ object ReMeshModParser {
         val html = (externalHtml ?: json.str("html")).trim()
         val css = (externalCss ?: json.str("css")).trim()
         val script = (externalScript ?: json.str("script")).trim()
+        val backdropHtml = (externalBackdropHtml ?: json.str("backdropHtml")).trim()
+        val backdropOnlyWhenNoWallpaper = json.boolVal("backdropOnlyWhenNoWallpaper", true)
+        val backdropKey = json.str("backdropKey").trim().ifEmpty { null }
+        val overlayHtml = (externalOverlayHtml ?: json.str("overlayHtml")).trim()
+
+        val slots = LinkedHashSet<ModSlot>()
+        val slotsEl = json.get("slots")
+        if (slotsEl != null && slotsEl.isJsonArray) {
+            slotsEl.asJsonArray.take(12).forEach { item ->
+                if (item.isJsonPrimitive) ModSlot.fromKey(item.asString)?.let(slots::add)
+            }
+        }
 
         val themeEl = json.get("theme") ?: json.get("themeOverride")
         val themeOverride = if (themeEl != null && themeEl.isJsonObject) {
@@ -367,16 +482,39 @@ object ReMeshModParser {
         val shader = if (shaderEl != null && shaderEl.isJsonObject) {
             val sObj = shaderEl.asJsonObject
             val agsl = (externalShader ?: sObj.str("agsl")).trim()
+            val cardAgsl = (externalCardAgsl ?: sObj.str("cardAgsl")).trim()
+            val dockAgsl = (externalDockAgsl ?: sObj.str("dockAgsl")).trim()
+            val topBarAgsl = (externalTopBarAgsl ?: sObj.str("topBarAgsl")).trim()
             val tint = normalizeColorHex(sObj.str("overlayTintHex"))
             val alpha = sObj.floatVal("overlayAlpha", 0f).coerceIn(0f, 0.45f)
             val intensityKey = sObj.str("intensityKey").trim().ifEmpty { null }
             val defaultIntensity = sObj.floatVal("defaultIntensity", 0.6f).coerceIn(0f, 1f)
-            if (agsl.isNotEmpty() || (tint != null && alpha > 0f)) {
-                ReMeshModShader(agsl, tint, alpha, intensityKey, defaultIntensity)
+            if (agsl.isNotEmpty() || cardAgsl.isNotEmpty() || dockAgsl.isNotEmpty() || topBarAgsl.isNotEmpty() ||
+                (tint != null && alpha > 0f)
+            ) {
+                ReMeshModShader(
+                    agsl = agsl,
+                    overlayTintHex = tint,
+                    overlayAlpha = alpha,
+                    intensityKey = intensityKey,
+                    defaultIntensity = defaultIntensity,
+                    cardAgsl = cardAgsl,
+                    dockAgsl = dockAgsl,
+                    topBarAgsl = topBarAgsl
+                )
             } else null
-        } else if (!externalShader.isNullOrBlank()) {
-            ReMeshModShader(agsl = externalShader.trim())
+        } else if (!externalShader.isNullOrBlank() || !externalCardAgsl.isNullOrBlank() ||
+            !externalDockAgsl.isNullOrBlank() || !externalTopBarAgsl.isNullOrBlank()
+        ) {
+            ReMeshModShader(
+                agsl = externalShader.orEmpty().trim(),
+                cardAgsl = externalCardAgsl.orEmpty().trim(),
+                dockAgsl = externalDockAgsl.orEmpty().trim(),
+                topBarAgsl = externalTopBarAgsl.orEmpty().trim()
+            )
         } else null
+
+        val skin = parseSkin(json.get("skin"))
 
         val settingsItems = ArrayList<ReMeshModSettingItem>()
         val settingsEl = json.get("settingsItems")
@@ -467,8 +605,10 @@ object ReMeshModParser {
             } else null
         } else null
 
-        if (html.isEmpty() && script.isEmpty() && themeOverride == null && shader == null && decor == null && settingsItems.isEmpty()) {
-            return ModParseResult.Error("Модификация не содержит кода, темы, шейдера, декора или пунктов настроек")
+        if (html.isEmpty() && script.isEmpty() && backdropHtml.isEmpty() && overlayHtml.isEmpty() &&
+            themeOverride == null && skin == null && shader == null && decor == null && settingsItems.isEmpty()
+        ) {
+            return ModParseResult.Error("Модификация не содержит кода, темы, скина, слоя, шейдера, декора или пунктов настроек")
         }
 
         return ModParseResult.Success(
@@ -487,20 +627,127 @@ object ReMeshModParser {
                 themeOverride = themeOverride,
                 shader = shader,
                 decor = decor,
-                settingsItems = settingsItems
+                settingsItems = settingsItems,
+                skin = skin,
+                backdropHtml = backdropHtml,
+                backdropOnlyWhenNoWallpaper = backdropOnlyWhenNoWallpaper,
+                backdropKey = backdropKey,
+                overlayHtml = overlayHtml,
+                slots = slots
             )
         )
     }
 
+    private fun parseSkin(el: com.google.gson.JsonElement?): ReMeshModSkin? {
+        if (el == null || !el.isJsonObject) return null
+        val root = el.asJsonObject
+
+        val topBar = root.get("topBar")?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
+            val spec = ModTopBarSkin(
+                containerHex = normalizeColorHex(o.str("containerHex")),
+                contentHex = normalizeColorHex(o.str("contentHex")),
+                alpha = if (o.has("alpha")) o.floatVal("alpha", 1f).coerceIn(0f, 1f) else null,
+                radiusDp = if (o.has("radiusDp")) o.intVal("radiusDp", 20).coerceIn(0, 48) else null,
+                borderHex = normalizeColorHex(o.str("borderHex")),
+                borderWidthDp = if (o.has("borderWidthDp")) o.floatVal("borderWidthDp", 1f).coerceIn(0f, 8f) else null
+            )
+            if (spec.containerHex != null || spec.contentHex != null || spec.alpha != null ||
+                spec.radiusDp != null || spec.borderHex != null || spec.borderWidthDp != null
+            ) spec else null
+        }
+
+        val dock = root.get("dock")?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
+            val spec = ModDockSkin(
+                containerHex = normalizeColorHex(o.str("containerHex")),
+                activeHex = normalizeColorHex(o.str("activeHex")),
+                inactiveHex = normalizeColorHex(o.str("inactiveHex")),
+                lensHex = normalizeColorHex(o.str("lensHex")),
+                alpha = if (o.has("alpha")) o.floatVal("alpha", 1f).coerceIn(0f, 1f) else null,
+                radiusDp = if (o.has("radiusDp")) o.intVal("radiusDp", 24).coerceIn(0, 48) else null,
+                borderHex = normalizeColorHex(o.str("borderHex")),
+                borderWidthDp = if (o.has("borderWidthDp")) o.floatVal("borderWidthDp", 1f).coerceIn(0f, 8f) else null
+            )
+            if (spec.containerHex != null || spec.activeHex != null || spec.inactiveHex != null ||
+                spec.lensHex != null || spec.alpha != null || spec.radiusDp != null ||
+                spec.borderHex != null || spec.borderWidthDp != null
+            ) spec else null
+        }
+
+        val card = root.get("card")?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
+            val spec = ModCardSkin(
+                containerHex = normalizeColorHex(o.str("containerHex")),
+                featuredContainerHex = normalizeColorHex(o.str("featuredContainerHex")),
+                contentHex = normalizeColorHex(o.str("contentHex")),
+                borderHex = normalizeColorHex(o.str("borderHex")),
+                borderWidthDp = if (o.has("borderWidthDp")) o.floatVal("borderWidthDp", 1f).coerceIn(0f, 8f) else null,
+                radiusDp = if (o.has("radiusDp")) o.intVal("radiusDp", 20).coerceIn(0, 48) else null,
+                alpha = if (o.has("alpha")) o.floatVal("alpha", 1f).coerceIn(0f, 1f) else null,
+                elevationDp = if (o.has("elevationDp")) o.floatVal("elevationDp", 0f).coerceIn(0f, 24f) else null
+            )
+            if (spec.containerHex != null || spec.featuredContainerHex != null || spec.contentHex != null ||
+                spec.borderHex != null || spec.borderWidthDp != null || spec.radiusDp != null ||
+                spec.alpha != null || spec.elevationDp != null
+            ) spec else null
+        }
+
+        val button = root.get("button")?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
+            val spec = ModButtonSkin(
+                containerHex = normalizeColorHex(o.str("containerHex")),
+                contentHex = normalizeColorHex(o.str("contentHex")),
+                borderHex = normalizeColorHex(o.str("borderHex")),
+                borderWidthDp = if (o.has("borderWidthDp")) o.floatVal("borderWidthDp", 1f).coerceIn(0f, 8f) else null,
+                radiusDp = if (o.has("radiusDp")) o.intVal("radiusDp", 16).coerceIn(0, 48) else null
+            )
+            if (spec.containerHex != null || spec.contentHex != null || spec.borderHex != null ||
+                spec.borderWidthDp != null || spec.radiusDp != null
+            ) spec else null
+        }
+
+        val typography = root.get("typography")?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
+            val spec = ModTypographySkin(
+                fontScaleMultiplier = if (o.has("fontScaleMultiplier")) {
+                    o.floatVal("fontScaleMultiplier", 1f).coerceIn(0.85f, 1.25f)
+                } else null,
+                letterSpacingDelta = if (o.has("letterSpacingDelta")) {
+                    o.floatVal("letterSpacingDelta", 0f).coerceIn(-2f, 6f)
+                } else null,
+                boldHeadings = if (o.has("boldHeadings")) o.boolVal("boldHeadings", false) else null
+            )
+            if (spec.fontScaleMultiplier != null || spec.letterSpacingDelta != null || spec.boldHeadings != null) {
+                spec
+            } else null
+        }
+
+        return if (topBar != null || dock != null || card != null || button != null || typography != null) {
+            ReMeshModSkin(topBar, dock, card, button, typography)
+        } else null
+    }
+
     fun toJsonString(mod: ReMeshModPackage): String {
+        val usesV4 = mod.skin != null ||
+            mod.backdropHtml.isNotEmpty() ||
+            mod.overlayHtml.isNotEmpty() ||
+            !mod.backdropOnlyWhenNoWallpaper ||
+            mod.backdropKey != null ||
+            mod.slots.isNotEmpty() ||
+            mod.shader?.let { it.cardAgsl.isNotEmpty() || it.dockAgsl.isNotEmpty() || it.topBarAgsl.isNotEmpty() } == true ||
+            mod.placement in setOf(
+                ModPlacement.DASHBOARD_TOP, ModPlacement.SCHEDULE_TOP,
+                ModPlacement.HOMEWORK_TOP, ModPlacement.MARKS_TOP
+            )
         val obj = JsonObject()
-        obj.addProperty("format", "remeshmod-v2")
+        obj.addProperty("format", if (usesV4) "remeshmod-v4" else "remeshmod-v2")
         obj.addProperty("id", mod.id)
         obj.addProperty("name", mod.name)
         obj.addProperty("version", mod.version)
         obj.addProperty("author", mod.author)
         obj.addProperty("description", mod.description)
         obj.addProperty("placement", mod.placement.key)
+        if (mod.slots.isNotEmpty()) {
+            val sa = JsonArray()
+            mod.slots.forEach { sa.add(it.key) }
+            obj.add("slots", sa)
+        }
         obj.addProperty("cardHeightDp", mod.cardHeightDp)
         val perms = JsonArray()
         mod.permissions.forEach { perms.add(it.key) }
@@ -508,6 +755,10 @@ object ReMeshModParser {
         if (mod.html.isNotEmpty()) obj.addProperty("html", mod.html)
         if (mod.css.isNotEmpty()) obj.addProperty("css", mod.css)
         if (mod.script.isNotEmpty()) obj.addProperty("script", mod.script)
+        if (mod.backdropHtml.isNotEmpty()) obj.addProperty("backdropHtml", mod.backdropHtml)
+        if (!mod.backdropOnlyWhenNoWallpaper) obj.addProperty("backdropOnlyWhenNoWallpaper", false)
+        mod.backdropKey?.let { obj.addProperty("backdropKey", it) }
+        if (mod.overlayHtml.isNotEmpty()) obj.addProperty("overlayHtml", mod.overlayHtml)
         mod.themeOverride?.let { theme ->
             val t = JsonObject()
             theme.accentHex?.let { t.addProperty("accentHex", it) }
@@ -529,11 +780,68 @@ object ReMeshModParser {
         mod.shader?.let { s ->
             val so = JsonObject()
             if (s.agsl.isNotEmpty()) so.addProperty("agsl", s.agsl)
+            if (s.cardAgsl.isNotEmpty()) so.addProperty("cardAgsl", s.cardAgsl)
+            if (s.dockAgsl.isNotEmpty()) so.addProperty("dockAgsl", s.dockAgsl)
+            if (s.topBarAgsl.isNotEmpty()) so.addProperty("topBarAgsl", s.topBarAgsl)
             s.overlayTintHex?.let { so.addProperty("overlayTintHex", it) }
             if (s.overlayAlpha > 0f) so.addProperty("overlayAlpha", s.overlayAlpha)
             s.intensityKey?.let { so.addProperty("intensityKey", it) }
             so.addProperty("defaultIntensity", s.defaultIntensity)
             obj.add("shader", so)
+        }
+        mod.skin?.let { skin ->
+            val sk = JsonObject()
+            skin.topBar?.let { tb ->
+                val o = JsonObject()
+                tb.containerHex?.let { o.addProperty("containerHex", it) }
+                tb.contentHex?.let { o.addProperty("contentHex", it) }
+                tb.alpha?.let { o.addProperty("alpha", it) }
+                tb.radiusDp?.let { o.addProperty("radiusDp", it) }
+                tb.borderHex?.let { o.addProperty("borderHex", it) }
+                tb.borderWidthDp?.let { o.addProperty("borderWidthDp", it) }
+                sk.add("topBar", o)
+            }
+            skin.dock?.let { dk ->
+                val o = JsonObject()
+                dk.containerHex?.let { o.addProperty("containerHex", it) }
+                dk.activeHex?.let { o.addProperty("activeHex", it) }
+                dk.inactiveHex?.let { o.addProperty("inactiveHex", it) }
+                dk.lensHex?.let { o.addProperty("lensHex", it) }
+                dk.alpha?.let { o.addProperty("alpha", it) }
+                dk.radiusDp?.let { o.addProperty("radiusDp", it) }
+                dk.borderHex?.let { o.addProperty("borderHex", it) }
+                dk.borderWidthDp?.let { o.addProperty("borderWidthDp", it) }
+                sk.add("dock", o)
+            }
+            skin.card?.let { cd ->
+                val o = JsonObject()
+                cd.containerHex?.let { o.addProperty("containerHex", it) }
+                cd.featuredContainerHex?.let { o.addProperty("featuredContainerHex", it) }
+                cd.contentHex?.let { o.addProperty("contentHex", it) }
+                cd.borderHex?.let { o.addProperty("borderHex", it) }
+                cd.borderWidthDp?.let { o.addProperty("borderWidthDp", it) }
+                cd.radiusDp?.let { o.addProperty("radiusDp", it) }
+                cd.alpha?.let { o.addProperty("alpha", it) }
+                cd.elevationDp?.let { o.addProperty("elevationDp", it) }
+                sk.add("card", o)
+            }
+            skin.button?.let { bt ->
+                val o = JsonObject()
+                bt.containerHex?.let { o.addProperty("containerHex", it) }
+                bt.contentHex?.let { o.addProperty("contentHex", it) }
+                bt.borderHex?.let { o.addProperty("borderHex", it) }
+                bt.borderWidthDp?.let { o.addProperty("borderWidthDp", it) }
+                bt.radiusDp?.let { o.addProperty("radiusDp", it) }
+                sk.add("button", o)
+            }
+            skin.typography?.let { ty ->
+                val o = JsonObject()
+                ty.fontScaleMultiplier?.let { o.addProperty("fontScaleMultiplier", it) }
+                ty.letterSpacingDelta?.let { o.addProperty("letterSpacingDelta", it) }
+                ty.boldHeadings?.let { o.addProperty("boldHeadings", it) }
+                sk.add("typography", o)
+            }
+            obj.add("skin", sk)
         }
         mod.decor?.let { d ->
             val doObj = JsonObject()

@@ -140,7 +140,7 @@ internal fun readModFromUri(context: Context, uri: Uri): ModParseResult {
     }
 }
 
-private fun Color.toCssHex(): String {
+internal fun Color.toModCssHex(): String {
     val argb = toArgb()
     val r = (argb shr 16) and 0xFF
     val g = (argb shr 8) and 0xFF
@@ -148,13 +148,112 @@ private fun Color.toCssHex(): String {
     return String.format(Locale.ROOT, "#%02X%02X%02X", r, g, b)
 }
 
-private fun Color.toCssRgba(alphaOverride: Float = alpha): String {
+internal fun Color.toModCssRgba(alphaOverride: Float = alpha): String {
     val argb = toArgb()
     val r = (argb shr 16) and 0xFF
     val g = (argb shr 8) and 0xFF
     val b = argb and 0xFF
     return String.format(Locale.ROOT, "rgba(%d,%d,%d,%.3f)", r, g, b, alphaOverride.coerceIn(0f, 1f))
 }
+
+internal fun buildModSettingsJson(context: Context, mod: ReMeshModPackage): String {
+    val obj = JSONObject()
+    fun putTyped(key: String, raw: String?, typeHint: String? = null) {
+        if (key.isBlank() || raw == null) return
+        when {
+            typeHint == "toggle" || raw.equals("true", true) || raw.equals("false", true) ->
+                obj.put(key, raw.equals("true", true) || raw == "1")
+            typeHint == "slider" ->
+                raw.toDoubleOrNull()?.let { obj.put(key, it) } ?: obj.put(key, raw)
+            else -> {
+                val asNum = raw.toDoubleOrNull()
+                if (asNum != null && raw.trim().matches(Regex("^-?\\d+(\\.\\d+)?$"))) obj.put(key, asNum)
+                else obj.put(key, raw)
+            }
+        }
+    }
+    mod.settingsItems.forEach { item ->
+        val raw = ReMeshModStore.getStorageValue(context, mod.id, item.key) ?: item.defaultValue
+        putTyped(item.key, raw, item.type.key)
+    }
+    mod.shader?.intensityKey?.let { key ->
+        if (!obj.has(key)) {
+            val raw = ReMeshModStore.getStorageValue(context, mod.id, key) ?: mod.shader.defaultIntensity.toString()
+            putTyped(key, raw, "slider")
+        }
+    }
+    mod.decor?.intensityKey?.let { key ->
+        if (!obj.has(key)) {
+            val raw = ReMeshModStore.getStorageValue(context, mod.id, key) ?: mod.decor.defaultIntensity.toString()
+            putTyped(key, raw, "slider")
+        }
+    }
+    mod.decor?.enabledKey?.let { key ->
+        if (!obj.has(key)) {
+            val raw = ReMeshModStore.getStorageValue(context, mod.id, key) ?: "true"
+            putTyped(key, raw, "toggle")
+        }
+    }
+    mod.decor?.backdropKey?.let { key ->
+        if (!obj.has(key)) {
+            val raw = ReMeshModStore.getStorageValue(context, mod.id, key) ?: "true"
+            putTyped(key, raw, "toggle")
+        }
+    }
+    mod.backdropKey?.let { key ->
+        if (!obj.has(key)) {
+            val raw = ReMeshModStore.getStorageValue(context, mod.id, key) ?: "true"
+            putTyped(key, raw, "toggle")
+        }
+    }
+    return obj.toString().replace("</script>", "<\\/script>", ignoreCase = true)
+}
+
+internal fun buildModSettingsUpdateJs(settingsJson: String): String =
+    "(function(){window.ReMeshSettings=$settingsJson;if(window.remesh&&typeof window.remesh==='object'){try{window.remesh.settings=window.ReMeshSettings;}catch(_){}}try{window.dispatchEvent(new CustomEvent('remesh:settings',{detail:window.ReMeshSettings}));}catch(_){}})();"
+
+@SuppressLint("SetJavaScriptEnabled")
+internal fun configureSandboxedModWebView(webView: WebView, allowNetwork: Boolean) {
+    webView.apply {
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = false
+            databaseEnabled = false
+            allowFileAccess = false
+            allowContentAccess = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            cacheMode = WebSettings.LOAD_NO_CACHE
+            blockNetworkLoads = !allowNetwork
+        }
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                if (allowNetwork) return null
+                val scheme = request?.url?.scheme?.lowercase(Locale.ROOT)
+                if (scheme == "data" || scheme == "about") return null
+                return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    403,
+                    "Blocked by ReMesh Mod Sandbox",
+                    emptyMap(),
+                    ByteArrayInputStream(ByteArray(0))
+                )
+            }
+        }
+    }
+}
+
+private class ModWebTag(var docHash: Int, var settingsJson: String)
 
 internal fun buildModDocumentHtml(
     mod: ReMeshModPackage,
@@ -164,9 +263,11 @@ internal fun buildModDocumentHtml(
     surfaceHigh: Color,
     onSurface: Color,
     onSurfaceVariant: Color,
-    isDark: Boolean
+    isDark: Boolean,
+    settingsJson: String = "{}"
 ): String {
     val safeScript = mod.script.replace("</script>", "<\\/script>", ignoreCase = true)
+    val safeSettings = settingsJson.replace("</script>", "<\\/script>", ignoreCase = true)
     return """
         <!DOCTYPE html>
         <html lang="ru">
@@ -175,14 +276,14 @@ internal fun buildModDocumentHtml(
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
         <style>
           :root {
-            --remesh-primary: ${primary.toCssHex()};
-            --remesh-on-primary: ${onPrimary.toCssHex()};
-            --remesh-primary-soft: ${primary.toCssRgba(if (isDark) 0.22f else 0.14f)};
-            --remesh-surface: ${surface.toCssHex()};
-            --remesh-surface-high: ${surfaceHigh.toCssHex()};
-            --remesh-on-surface: ${onSurface.toCssHex()};
-            --remesh-on-surface-muted: ${onSurfaceVariant.toCssHex()};
-            --remesh-track: ${onSurface.toCssRgba(0.14f)};
+            --remesh-primary: ${primary.toModCssHex()};
+            --remesh-on-primary: ${onPrimary.toModCssHex()};
+            --remesh-primary-soft: ${primary.toModCssRgba(if (isDark) 0.22f else 0.14f)};
+            --remesh-surface: ${surface.toModCssHex()};
+            --remesh-surface-high: ${surfaceHigh.toModCssHex()};
+            --remesh-on-surface: ${onSurface.toModCssHex()};
+            --remesh-on-surface-muted: ${onSurfaceVariant.toModCssHex()};
+            --remesh-track: ${onSurface.toModCssRgba(0.14f)};
             --remesh-dark: ${if (isDark) 1 else 0};
             color-scheme: ${if (isDark) "dark" else "light"};
           }
@@ -202,6 +303,7 @@ internal fun buildModDocumentHtml(
         ${mod.html}
         <script>
         (function() {
+          window.ReMeshSettings = $safeSettings;
           const bridge = window.__remeshBridge;
           window.remesh = Object.freeze({
             mod: Object.freeze({
@@ -209,6 +311,7 @@ internal fun buildModDocumentHtml(
               name: ${JSONObject.quote(mod.name)},
               version: ${JSONObject.quote(mod.version)}
             }),
+            settings: window.ReMeshSettings,
             diary: Object.freeze({
               getSnapshot: function() {
                 try { return JSON.parse((bridge && bridge.getDiarySnapshot()) || '{}'); }
@@ -322,6 +425,14 @@ internal fun ReMeshModWebSandbox(
     val latestHeight by rememberUpdatedState(onHeightChanged)
     var runtimeError by remember(mod.id, mod.version) { mutableStateOf<String?>(null) }
 
+    val storageRevision by ReMeshModStore.storageRevision.collectAsState()
+    val settingsJson = remember(mod.id, mod.settingsItems, mod.shader, mod.decor, mod.backdropKey, storageRevision) {
+        buildModSettingsJson(context, mod)
+    }
+    val initialSettingsJson = remember(mod, colors.primary, colors.surface, colors.onSurface, isDark) {
+        settingsJson
+    }
+
     val documentHtml = remember(mod, colors.primary, colors.surface, colors.onSurface, isDark) {
         buildModDocumentHtml(
             mod = mod,
@@ -331,7 +442,8 @@ internal fun ReMeshModWebSandbox(
             surfaceHigh = colors.surfaceContainerHigh,
             onSurface = colors.onSurface,
             onSurfaceVariant = colors.onSurfaceVariant,
-            isDark = isDark
+            isDark = isDark,
+            settingsJson = initialSettingsJson
         )
     }
     val allowNetwork = ModPermission.NETWORK in mod.permissions
@@ -341,41 +453,7 @@ internal fun ReMeshModWebSandbox(
             modifier = Modifier.fillMaxWidth().weight(1f, fill = true),
             factory = { ctx ->
                 WebView(ctx).apply {
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    overScrollMode = android.view.View.OVER_SCROLL_NEVER
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = false
-                        databaseEnabled = false
-                        allowFileAccess = false
-                        allowContentAccess = false
-                        @Suppress("DEPRECATION")
-                        allowUniversalAccessFromFileURLs = false
-                        @Suppress("DEPRECATION")
-                        allowFileAccessFromFileURLs = false
-                        cacheMode = WebSettings.LOAD_NO_CACHE
-                        blockNetworkLoads = !allowNetwork
-                    }
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
-
-                        override fun shouldInterceptRequest(
-                            view: WebView?,
-                            request: WebResourceRequest?
-                        ): WebResourceResponse? {
-                            if (allowNetwork) return null
-                            val scheme = request?.url?.scheme?.lowercase(Locale.ROOT)
-                            if (scheme == "data" || scheme == "about") return null
-                            return WebResourceResponse(
-                                "text/plain",
-                                "utf-8",
-                                403,
-                                "Blocked by ReMesh Mod Sandbox",
-                                emptyMap(),
-                                ByteArrayInputStream(ByteArray(0))
-                            )
-                        }
-                    }
+                    configureSandboxedModWebView(this, allowNetwork)
                     addJavascriptInterface(
                         ModJsBridge(
                             appContext = ctx.applicationContext,
@@ -387,15 +465,19 @@ internal fun ReMeshModWebSandbox(
                         ),
                         "__remeshBridge"
                     )
-                    tag = documentHtml.hashCode()
+                    tag = ModWebTag(documentHtml.hashCode(), settingsJson)
                     loadDataWithBaseURL("https://mod.remesh.local/", documentHtml, "text/html", "utf-8", null)
                 }
             },
             update = { webView ->
                 val newHash = documentHtml.hashCode()
-                if (webView.tag != newHash) {
-                    webView.tag = newHash
+                val prev = webView.tag as? ModWebTag
+                if (prev == null || prev.docHash != newHash) {
+                    webView.tag = ModWebTag(newHash, settingsJson)
                     webView.loadDataWithBaseURL("https://mod.remesh.local/", documentHtml, "text/html", "utf-8", null)
+                } else if (prev.settingsJson != settingsJson) {
+                    prev.settingsJson = settingsJson
+                    webView.evaluateJavascript(buildModSettingsUpdateJs(settingsJson), null)
                 }
             },
             onRelease = { webView ->
@@ -636,8 +718,16 @@ internal fun ReMeshModInstallDialog(
                     val preview = remember(mod) {
                         buildString {
                             if (mod.script.isNotBlank()) append("// script.js\n").append(mod.script.take(2500)).append("\n\n")
-                            if (mod.html.isNotBlank()) append("<!-- ui.html -->\n").append(mod.html.take(1500))
-                        }.ifBlank { "// Только параметры темы" }
+                            if (mod.html.isNotBlank()) append("<!-- ui.html -->\n").append(mod.html.take(1500)).append("\n\n")
+                            if (mod.backdropHtml.isNotBlank()) append("<!-- backdrop.html -->\n").append(mod.backdropHtml.take(1500)).append("\n\n")
+                            if (mod.overlayHtml.isNotBlank()) append("<!-- overlay.html -->\n").append(mod.overlayHtml.take(1500)).append("\n\n")
+                            mod.shader?.let { s ->
+                                if (s.cardAgsl.isNotBlank()) append("// card.agsl\n").append(s.cardAgsl.take(800)).append("\n\n")
+                                if (s.dockAgsl.isNotBlank()) append("// dock.agsl\n").append(s.dockAgsl.take(800)).append("\n\n")
+                                if (s.topBarAgsl.isNotBlank()) append("// topbar.agsl\n").append(s.topBarAgsl.take(800)).append("\n\n")
+                            }
+                            if (mod.skin != null) append("// skin: ").append(mod.skin).append("\n")
+                        }.trim().ifBlank { "// Только параметры темы" }
                     }
                     Surface(
                         shape = MaterialTheme.shapes.medium,

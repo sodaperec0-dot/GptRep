@@ -3,6 +3,7 @@ package ru.mesh.expressive.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
@@ -26,8 +27,12 @@ import ru.mesh.expressive.ui.theme.LocalMeshModern
 import ru.mesh.expressive.ui.theme.allowsGlassEffects
 
 @Composable
-internal fun meshCardShape(classicShape: Shape = ExpressiveCardShape): Shape =
-    if (LocalMeshModern.current) MaterialTheme.shapes.medium else classicShape
+internal fun meshCardShape(classicShape: Shape = ExpressiveCardShape): Shape {
+    val contrast = ru.mesh.expressive.ui.theme.LocalUiCustomization.current[ru.mesh.expressive.ui.theme.UiOption.HIGH_CONTRAST] == 1
+    val modRadius = if (contrast) null else LocalModSkin.current?.card?.radiusDp
+    if (modRadius != null) return RoundedCornerShape(modRadius.dp)
+    return if (LocalMeshModern.current) MaterialTheme.shapes.medium else classicShape
+}
 
 internal enum class MeshCardLevel { FEATURED, STANDARD, FLAT }
 
@@ -54,21 +59,40 @@ internal fun MeshCard(
         else -> Color.Unspecified
     }
     val contrast = options[ru.mesh.expressive.ui.theme.UiOption.HIGH_CONTRAST] == 1
-    val fill = if (containerColor != Color.Unspecified) containerColor else when (level) {
-        MeshCardLevel.FEATURED -> colors.primaryContainer
-        MeshCardLevel.STANDARD -> colors.surfaceContainerLow
-        MeshCardLevel.FLAT -> colors.surface
+    val modSkin = if (contrast) null else LocalModSkin.current
+    val cardSkin = modSkin?.card
+    val modFillHex = when {
+        containerColor != Color.Unspecified -> null
+        level == MeshCardLevel.FEATURED -> cardSkin?.featuredContainerHex ?: cardSkin?.containerHex
+        else -> cardSkin?.containerHex
     }
-    val panel = if (glass && !contrast && containerColor == Color.Unspecified && tint != Color.Unspecified) tint else fill
-    val ink = if (contrast) readableOn(fill) else contentColorFor(fill)
+    val modFill = parseModColorHex(modFillHex)
+    val fill = when {
+        containerColor != Color.Unspecified -> containerColor
+        modFill != null -> modFill
+        else -> when (level) {
+            MeshCardLevel.FEATURED -> colors.primaryContainer
+            MeshCardLevel.STANDARD -> colors.surfaceContainerLow
+            MeshCardLevel.FLAT -> colors.surface
+        }
+    }
+    val panel = if (glass && !contrast && containerColor == Color.Unspecified && modFill == null && tint != Color.Unspecified) tint else fill
+    val modInk = parseModColorHex(cardSkin?.contentHex)
+    val ink = modInk ?: if (contrast) readableOn(fill) else contentColorFor(fill)
     val secondary = if (containerColor == Color.Unspecified && level != MeshCardLevel.FEATURED) colors.onSurfaceVariant else ink
     val wallpaper = LocalHasWallpaper.current
-    val opacity = remember(panel, secondary, options, glass, wallpaper, transparency) {
+    val opacity = remember(panel, secondary, options, glass, wallpaper, transparency, cardSkin?.alpha, contrast) {
         when {
             contrast -> 1f
+            cardSkin?.alpha != null -> cardSkin.alpha.coerceIn(0f, 1f)
             !glass -> fill.alpha
             else -> options.readingAlpha(panel, secondary, fill.alpha * transparency, wallpaper && fill.alpha == 1f)
         }
+    }
+    val modBorder = remember(cardSkin?.borderHex, cardSkin?.borderWidthDp) {
+        val c = parseModColorHex(cardSkin?.borderHex)
+        val w = (cardSkin?.borderWidthDp ?: 1f).coerceIn(0f, 8f)
+        if (c != null && w > 0f) BorderStroke(w.dp, c) else null
     }
     val lens = glass && opacity < 1f
     val bodySheen = if (lens && raisedGlass && !contrast && level != MeshCardLevel.FLAT && options.allowsGlassEffects) {
@@ -88,8 +112,9 @@ internal fun MeshCard(
     Surface(
         modifier = modifier
             .reactiveGlass(shape, enabled = glass && !contrast)
-            .auroraGlass(shape, enabled = lens, rim = border == null && outline == 0 && level != MeshCardLevel.FLAT,
+            .auroraGlass(shape, enabled = lens, rim = border == null && modBorder == null && outline == 0 && level != MeshCardLevel.FLAT,
                 raised = raisedGlass)
+            .applyComponentModAgsl(if (!contrast && level != MeshCardLevel.FLAT) modSkin?.cardAgsl else null)
             .applyModSurfaceDecor(
                 shape = shape,
                 decor = if (!contrast && level != MeshCardLevel.FLAT) LocalModDecor.current else null,
@@ -98,7 +123,8 @@ internal fun MeshCard(
         shape = shape,
         color = panel.copy(alpha = opacity),
         contentColor = ink,
-        border = border ?: if (!contrast && (outline == 2 || level == MeshCardLevel.FLAT)) null else if (lens && !contrast && outline == 0) null else BorderStroke(
+        shadowElevation = (cardSkin?.elevationDp ?: 0f).dp,
+        border = border ?: modBorder ?: if (!contrast && (outline == 2 || level == MeshCardLevel.FLAT)) null else if (lens && !contrast && outline == 0) null else BorderStroke(
             if (contrast) 1.5.dp else 1.dp,
             colors.outlineVariant.copy(alpha = if (contrast || outline == 1) 1f else 0.55f)
         )

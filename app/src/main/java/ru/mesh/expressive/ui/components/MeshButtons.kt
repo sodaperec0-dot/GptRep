@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -30,9 +31,38 @@ import ru.mesh.expressive.ui.theme.allowsGlassEffects
 // Keep standard Material semantics, keyboard focus, disabled behavior and caller-specified colors.
 @Composable
 private fun meshShape(requested: Shape): Shape {
-    return if (requested == PillShape || requested == CircleShape || requested == ButtonDefaults.shape) {
-        MaterialTheme.shapes.medium
-    } else requested
+    val contrast = LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1
+    val modRadius = if (contrast) null else LocalModSkin.current?.button?.radiusDp
+    if (requested == PillShape || requested == CircleShape || requested == ButtonDefaults.shape) {
+        return if (modRadius != null) RoundedCornerShape(modRadius.dp) else MaterialTheme.shapes.medium
+    }
+    return requested
+}
+
+@Composable
+private fun modButtonBorder(contrast: Boolean): BorderStroke? {
+    if (contrast) return null
+    val btnSkin = LocalModSkin.current?.button ?: return null
+    val c = parseModColorHex(btnSkin.borderHex) ?: return null
+    val w = (btnSkin.borderWidthDp ?: 1f).coerceIn(0f, 8f)
+    return if (w > 0f) BorderStroke(w.dp, c) else null
+}
+
+@Composable
+private fun applyModButtonColors(
+    requested: ButtonColors,
+    defaults: ButtonColors,
+    contrast: Boolean
+): ButtonColors {
+    if (contrast || requested != defaults) return requested
+    val btnSkin = LocalModSkin.current?.button ?: return requested
+    val c = parseModColorHex(btnSkin.containerHex)
+    val ink = parseModColorHex(btnSkin.contentHex)
+    if (c == null && ink == null) return requested
+    return defaults.copy(
+        containerColor = c ?: defaults.containerColor,
+        contentColor = ink ?: defaults.contentColor
+    )
 }
 
 @Composable
@@ -72,9 +102,11 @@ fun MeshButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val options = LocalUiCustomization.current
+    val contrast = options[UiOption.HIGH_CONTRAST] == 1
     val resolvedShape = meshShape(shape)
+    val effectiveColors = applyModButtonColors(colors, ButtonDefaults.buttonColors(), contrast)
     val glassActive = LocalMeshGlass.current && enabled && options.allowsGlassEffects
-    val resolvedBorder = border ?: if (glassActive && options[UiOption.OUTLINE] != 2) {
+    val resolvedBorder = border ?: modButtonBorder(contrast) ?: if (glassActive && options[UiOption.OUTLINE] != 2) {
         val rim = MaterialTheme.colorScheme.onPrimary
         BorderStroke(1.dp, Brush.verticalGradient(listOf(rim.copy(alpha = 0.42f), rim.copy(alpha = 0.14f))))
     } else null
@@ -92,7 +124,7 @@ fun MeshButton(
         modifier = modifier.meshPress(enabled, interactionSource, 48, resolvedShape, MaterialTheme.colorScheme.onPrimary, pressedScale = 0.955f),
         enabled = enabled,
         shape = resolvedShape,
-        colors = colors,
+        colors = effectiveColors,
         elevation = resolvedElevation,
         border = resolvedBorder,
         contentPadding = contentPadding,
@@ -115,9 +147,11 @@ fun MeshFilledTonalButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val options = LocalUiCustomization.current
+    val contrast = options[UiOption.HIGH_CONTRAST] == 1
     val resolvedShape = meshShape(shape)
+    val effectiveColors = applyModButtonColors(colors, ButtonDefaults.filledTonalButtonColors(), contrast)
     val glassActive = LocalMeshGlass.current && enabled && options.allowsGlassEffects
-    val resolvedBorder = border ?: if (glassActive && options[UiOption.OUTLINE] == 0) {
+    val resolvedBorder = border ?: modButtonBorder(contrast) ?: if (glassActive && options[UiOption.OUTLINE] == 0) {
         BorderStroke(
             1.dp,
             Brush.verticalGradient(
@@ -133,7 +167,7 @@ fun MeshFilledTonalButton(
         modifier = modifier.meshPress(enabled, interactionSource, 48, resolvedShape, MaterialTheme.colorScheme.primary, pressedScale = 0.96f),
         enabled = enabled,
         shape = resolvedShape,
-        colors = colors,
+        colors = effectiveColors,
         elevation = elevation,
         border = resolvedBorder,
         contentPadding = contentPadding,
@@ -155,16 +189,18 @@ fun MeshOutlinedButton(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable RowScope.() -> Unit
 ) {
+    val contrast = LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1
     val resolvedShape = meshShape(shape)
+    val effectiveColors = applyModButtonColors(colors, ButtonDefaults.outlinedButtonColors(), contrast)
     val accent = MaterialTheme.colorScheme.primary
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.meshPress(enabled, interactionSource, 48, resolvedShape, accent, pressedScale = 0.96f),
         enabled = enabled,
         shape = resolvedShape,
-        colors = colors,
+        colors = effectiveColors,
         elevation = elevation,
-        border = border ?: BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+        border = border ?: modButtonBorder(contrast) ?: BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
         contentPadding = contentPadding,
         interactionSource = interactionSource,
         content = content

@@ -146,6 +146,7 @@ fun MeshExpressiveTheme(
     glassStyle: Boolean = false,
     customCss: String = "",
     preferredGlassOpacity: Float = AuroraGlass.defaultOpacity,
+    modTypography: ru.mesh.expressive.data.model.ModTypographySkin? = null,
     content: @Composable () -> Unit
 ) {
     val tokens = remember(customCss) { MeshThemeTokens.parse(customCss).getOrDefault(MeshThemeTokens()) }
@@ -265,12 +266,35 @@ fun MeshExpressiveTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography().let { base ->
+                val spacingDelta = if (highContrast) 0f else (modTypography?.letterSpacingDelta ?: 0f)
+                val boldHeadings = !highContrast && (modTypography?.boldHeadings == true)
+                fun androidx.compose.ui.text.TextStyle.applyMod(isHeading: Boolean): androidx.compose.ui.text.TextStyle {
+                    var s = this
+                    if (spacingDelta != 0f) {
+                        val currentSp = if (s.letterSpacing.isSp) s.letterSpacing.value else 0f
+                        s = s.copy(letterSpacing = (currentSp + spacingDelta).sp)
+                    }
+                    if (boldHeadings && isHeading) {
+                        s = s.copy(fontWeight = FontWeight.Bold)
+                    }
+                    return s
+                }
                 base.copy(
-                    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-                    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
-                    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
-                    bodyMedium = base.bodyMedium.copy(lineHeight = 21.sp),
-                    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+                    displayLarge = base.displayLarge.applyMod(true),
+                    displayMedium = base.displayMedium.applyMod(true),
+                    displaySmall = base.displaySmall.applyMod(true),
+                    headlineLarge = base.headlineLarge.applyMod(true),
+                    headlineMedium = base.headlineMedium.applyMod(true),
+                    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp).applyMod(true),
+                    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp).applyMod(true),
+                    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp).applyMod(true),
+                    titleSmall = base.titleSmall.applyMod(true),
+                    bodyLarge = base.bodyLarge.applyMod(false),
+                    bodyMedium = base.bodyMedium.copy(lineHeight = 21.sp).applyMod(false),
+                    bodySmall = base.bodySmall.applyMod(false),
+                    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp).applyMod(false),
+                    labelMedium = base.labelMedium.applyMod(false),
+                    labelSmall = base.labelSmall.applyMod(false)
                 )
             },
             shapes = if (classicStyle || glassStyle || radiusOverride != null) {

@@ -70,39 +70,61 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
     val fluid = LocalFluidEffectsAllowed.current && uiOptions[UiOption.FOCUS_MODE] == 0
     val highContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
     val transitionStyle = uiOptions[UiOption.TRANSITION_STYLE]
-    AnimatedContent(
-        targetState = viewMode,
-        transitionSpec = {
-            reMeshDepthTransition(
-                direction = if (targetState == MarksViewMode.BY_DATE) 1 else -1,
-                vertical = false,
-                tuning = uiOptions.motionTuning,
-                enabled = motion,
-                fluid = fluid,
-                highContrast = highContrast,
-                transitionStyle = transitionStyle
-            )
-        },
-        label = "marksViewMode"
-    ) { mode ->
-        if (mode == MarksViewMode.BY_DATE) {
-            val subjectSummaries by viewModel.subjectSummaries.collectAsState()
-            val isRefreshing by viewModel.isRefreshing.collectAsState()
-            val offline by viewModel.isOffline.collectAsState()
-            val options by viewModel.uiCustomization.collectAsState()
-            WeeklyMarksScreen(
-                summaries = subjectSummaries,
-                refreshing = isRefreshing,
-                offline = offline,
-                compact = options[UiOption.WEEKLY_MARK_STYLE] == 0,
-                onCompactChange = { viewModel.setUiCustomization(options.update(UiOption.WEEKLY_MARK_STYLE, if (it) 0 else 1)) },
-                onRefresh = { viewModel.refreshData() },
-                onModeChanged = viewModel::setMarksViewMode,
-                onMarkClick = { mark, origin -> viewModel.openMarkDetails(mark, origin) }
-            )
-        } else {
-            MarksBySubjectScreen(viewModel)
+    val marksMods by ru.mesh.expressive.data.local.ReMeshModStore.mods.collectAsState()
+    val hasMarksTopMods = remember(marksMods) {
+        marksMods.any {
+            it.enabled &&
+                it.pkg.targetsSlot(ru.mesh.expressive.data.model.ModSlot.MARKS_TOP) &&
+                (it.pkg.html.isNotEmpty() || it.pkg.script.isNotEmpty())
         }
+    }
+    val renderMarksContent: @Composable (Modifier) -> Unit = { mod ->
+        AnimatedContent(
+            targetState = viewMode,
+            modifier = mod,
+            transitionSpec = {
+                reMeshDepthTransition(
+                    direction = if (targetState == MarksViewMode.BY_DATE) 1 else -1,
+                    vertical = false,
+                    tuning = uiOptions.motionTuning,
+                    enabled = motion,
+                    fluid = fluid,
+                    highContrast = highContrast,
+                    transitionStyle = transitionStyle
+                )
+            },
+            label = "marksViewMode"
+        ) { mode ->
+            if (mode == MarksViewMode.BY_DATE) {
+                val subjectSummaries by viewModel.subjectSummaries.collectAsState()
+                val isRefreshing by viewModel.isRefreshing.collectAsState()
+                val offline by viewModel.isOffline.collectAsState()
+                val options by viewModel.uiCustomization.collectAsState()
+                WeeklyMarksScreen(
+                    summaries = subjectSummaries,
+                    refreshing = isRefreshing,
+                    offline = offline,
+                    compact = options[UiOption.WEEKLY_MARK_STYLE] == 0,
+                    onCompactChange = { viewModel.setUiCustomization(options.update(UiOption.WEEKLY_MARK_STYLE, if (it) 0 else 1)) },
+                    onRefresh = { viewModel.refreshData() },
+                    onModeChanged = viewModel::setMarksViewMode,
+                    onMarkClick = { mark, origin -> viewModel.openMarkDetails(mark, origin) }
+                )
+            } else {
+                MarksBySubjectScreen(viewModel)
+            }
+        }
+    }
+    if (hasMarksTopMods) {
+        Column(Modifier.fillMaxSize()) {
+            ru.mesh.expressive.ui.components.ModSlotCards(
+                slot = ru.mesh.expressive.data.model.ModSlot.MARKS_TOP,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            renderMarksContent(Modifier.weight(1f))
+        }
+    } else {
+        renderMarksContent(Modifier)
     }
 }
 
