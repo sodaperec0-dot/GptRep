@@ -6,8 +6,10 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -219,8 +221,14 @@ internal fun buildModSettingsUpdateJs(settingsJson: String): String =
 @SuppressLint("SetJavaScriptEnabled")
 internal fun configureSandboxedModWebView(webView: WebView, allowNetwork: Boolean) {
     webView.apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        setLayerType(View.LAYER_TYPE_HARDWARE, null)
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        overScrollMode = View.OVER_SCROLL_NEVER
+        webChromeClient = WebChromeClient()
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = false
@@ -373,6 +381,8 @@ internal fun buildModDocumentHtml(
           html, body {
             margin: 0;
             padding: 0;
+            width: 100%;
+            height: 100%;
             background: transparent;
             color: var(--remesh-on-surface);
             font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
