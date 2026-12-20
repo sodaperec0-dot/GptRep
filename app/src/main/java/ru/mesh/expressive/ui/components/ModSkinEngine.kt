@@ -2,7 +2,6 @@ package ru.mesh.expressive.ui.components
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import android.view.MotionEvent
@@ -25,8 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -325,16 +322,7 @@ internal fun Modifier.applyComponentModAgsl(shader: ActiveComponentShader?): Mod
     val compiled = remember(shader.modId, shader.agsl) {
         runCatching { RuntimeShader(shader.agsl) }.getOrNull()
     } ?: return this
-    val intensity = shader.intensity
-    return this.graphicsLayer {
-        if (size.width > 1f && size.height > 1f) {
-            renderEffect = runCatching {
-                runCatching { compiled.setFloatUniform("resolution", size.width, size.height) }
-                runCatching { compiled.setFloatUniform("intensity", intensity) }
-                RenderEffect.createRuntimeShaderEffect(compiled, "content").asComposeRenderEffect()
-            }.getOrNull()
-        }
-    }
+    return cachedModEffect(compiled, shader.intensity)
 }
 
 private class NonInteractiveModWebView(context: Context) : WebView(context) {
@@ -466,11 +454,11 @@ private fun ModNonInteractiveHtmlLayer(
         )
     }
     val allowNetwork = ModPermission.NETWORK in mod.permissions
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val policy = LocalModRenderPolicy.current
 
     androidx.compose.runtime.key(mod.id, mod.version, allowNetwork) {
         val webHolder = remember { ModWebViewHolder() }
-        BindModWebViewLifecycle(webHolder, "__remeshLayerBridge")
+        BindModWebViewLifecycle(webHolder, "__remeshLayerBridge", policy?.busy != true)
         AndroidView(
             modifier = modifier.fillMaxSize(),
             factory = { ctx ->
@@ -480,15 +468,11 @@ private fun ModNonInteractiveHtmlLayer(
                     isFocusableInTouchMode = false
                     isLongClickable = false
                     setOnTouchListener { _, _ -> false }
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                    configureSandboxedModWebView(this, allowNetwork)
+                    configureSandboxedModWebView(this, allowNetwork, webHolder)
                     addJavascriptInterface(ModLayerJsBridge(ctx.applicationContext, mod), "__remeshLayerBridge")
                     webHolder.webView = this
                     webHolder.destroyed = false
                     syncModWebViewContent(webHolder, this, documentHtml, settingsJson)
-                    if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        runCatching { onPause() }
-                    }
                 }
             },
             update = { webView ->
@@ -509,8 +493,12 @@ internal fun ModHtmlBackdropLayer(
     layer: ActiveModHtmlLayer?,
     modifier: Modifier = Modifier
 ) {
-    if (layer == null) return
-    ModNonInteractiveHtmlLayer(layer = layer, modifier = modifier)
+    if (layer == null || LocalModRenderPolicy.current?.fullscreen == true) return
+    if (layer.isNativeCyber) {
+        NativeCyberLayer(layer, overlay = false, modifier = modifier)
+    } else {
+        ModNonInteractiveHtmlLayer(layer, modifier)
+    }
 }
 
 @Composable
@@ -518,8 +506,12 @@ internal fun ModHtmlOverlayLayer(
     layer: ActiveModHtmlLayer?,
     modifier: Modifier = Modifier
 ) {
-    if (layer == null) return
-    ModNonInteractiveHtmlLayer(layer = layer, modifier = modifier)
+    if (layer == null || LocalModRenderPolicy.current?.fullscreen == true) return
+    if (layer.isNativeCyber) {
+        NativeCyberLayer(layer, overlay = true, modifier = modifier)
+    } else {
+        ModNonInteractiveHtmlLayer(layer, modifier)
+    }
 }
 
 /**
@@ -541,31 +533,20 @@ internal fun ModSlotCards(
     if (slotMods.isEmpty()) return
     val host = LocalModSlotHost.current ?: return
     val snapshot = host.snapshot()
-    var fullscreenMod by remember(slot) { mutableStateOf<ReMeshModPackage?>(null) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         slotMods.forEach { installed ->
-            ReMeshModDashboardCard(
-                mod = installed.pkg,
-                diarySnapshot = snapshot,
-                onNavigate = host.onNavigate,
-                onOpenFullscreen = { fullscreenMod = installed.pkg }
-            )
+            androidx.compose.runtime.key(installed.pkg.id) {
+                ReMeshModDashboardCard(
+                    mod = installed.pkg,
+                    diarySnapshot = snapshot,
+                    onNavigate = host.onNavigate,
+                )
+            }
         }
     }
 
-    fullscreenMod?.let { pkg ->
-        ReMeshModFullscreenDialog(
-            mod = pkg,
-            diarySnapshot = snapshot,
-            onNavigate = { tab ->
-                fullscreenMod = null
-                host.onNavigate(tab)
-            },
-            onDismiss = { fullscreenMod = null }
-        )
-    }
 }

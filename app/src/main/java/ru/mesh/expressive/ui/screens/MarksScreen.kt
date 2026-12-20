@@ -304,7 +304,7 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                 val wTotal = validMarks.sumOf { safeGradeWeight(it.weight) }
                 if (wTotal > 0.0) validMarks.sumOf { it.effectiveValue * safeGradeWeight(it.weight) } / wTotal else null
             } else {
-                validMarks.map { it.effectiveValue }.average()
+                validMarks.asSequence().map { it.effectiveValue }.average()
             }
         }.filter { it > 0.0 }
         if (subjAverages.isNotEmpty()) subjAverages.average() else 0.0
@@ -338,8 +338,8 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 6).dp),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp + ru.mesh.expressive.ui.components.LocalFloatingDockClearance.current)
+                verticalArrangement = Arrangement.spacedBy(meshSectionGap),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + ru.mesh.expressive.ui.components.LocalFloatingDockClearance.current)
             ) {
                 item(key = "marks_mode", contentType = "marks_mode") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {

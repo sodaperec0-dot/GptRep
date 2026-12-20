@@ -257,8 +257,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)
+            verticalArrangement = Arrangement.spacedBy(meshSectionGap),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
         ) {
         if (selectedSettingsTab.first == "GENERAL") {
         if (ru.mesh.expressive.BuildConfig.TEACHER_DIAGNOSTICS) item(key = "teacher_diagnostic") {

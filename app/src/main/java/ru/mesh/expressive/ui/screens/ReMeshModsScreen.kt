@@ -205,8 +205,8 @@ internal fun ReMeshModsScreen(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(meshSectionGap)
                 ) {
                     item(key = "modrinth_search") {
                         MeshCard(Modifier.fillMaxWidth()) {
@@ -306,7 +306,7 @@ internal fun ReMeshModsScreen(
                             )
                         }
                     } else {
-                        items(filteredEntries, key = { "cat_${it.id}" }) { entry ->
+                        items(filteredEntries, key = { "cat_${it.id}" }, contentType = { "catalog" }) { entry ->
                             val existing = mods.firstOrNull { it.pkg.id == entry.id }
                             CatalogModRow(
                                 entry = entry,
@@ -331,8 +331,8 @@ internal fun ReMeshModsScreen(
             1 -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(meshSectionGap)
                 ) {
                     item(key = "installed_header") {
                         MeshButton(
@@ -353,7 +353,7 @@ internal fun ReMeshModsScreen(
                             )
                         }
                     } else {
-                        items(mods, key = { it.pkg.id }) { installed ->
+                        items(mods, key = { it.pkg.id }, contentType = { "installed" }) { installed ->
                             InstalledModRow(
                                 installed = installed,
                                 onToggle = { enabled ->
@@ -373,8 +373,8 @@ internal fun ReMeshModsScreen(
             2 -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(meshSectionGap)
                 ) {
                     item(key = "mods_repo_settings") {
                         MeshCard(Modifier.fillMaxWidth()) {

@@ -263,7 +263,8 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean, refract: Boo
     val energy = remember(tuning) { Animatable(0f) }
     val hold = remember(tuning) { Animatable(0f) }
     val power = strength.coerceAtMost(1f)
-    val gestures = pointerInput(tuning) {
+    val policy = LocalModRenderPolicy.current
+    val gestures = pointerInput(tuning, policy) {
         val waveMillis = tuning.duration(820)
         val springs = tuning.spring > 0
         val speed = tuning.speed / 100f
@@ -289,12 +290,14 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean, refract: Boo
             }
             awaitEachGesture {
                 val touch = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (policy?.busy == true) return@awaitEachGesture
                 val startPos = touch.position
                 var emitted = false
                 press?.cancel()
                 press = launch {
                     // Defer starting ripple/refraction briefly so fast list scrolls never spawn GPU waves.
                     delay(60L)
+                    if (policy?.busy == true) return@launch
                     point = startPos
                     emitted = true
                     emit(1f)
@@ -321,7 +324,7 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean, refract: Boo
                     press?.cancel()
                     val held = hold.value
                     press = launch {
-                        if (tap) {
+                        if (tap && policy?.busy != true) {
                             point = startPos
                             if (!emitted) {
                                 emit(1f)

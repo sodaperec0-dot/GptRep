@@ -101,4 +101,34 @@ class HomeReadabilityTest {
         // Long subject name -> compact horizontal timer so title is not squeezed
         assertTrue(shouldUseCompactBell(availableWidthDp = 340f, fontScale = 1.0f, remainingSeconds = 1800L, subjectLength = 25))
     }
+
+    @Test
+    fun transparentGlassCannotInvertContrastHalfwayThroughWallpaper() {
+        // Mid-gray ink can pass against both white and black but disappear over gray.
+        val ink = Color(0xFF767676)
+        for (base in listOf(Color.Black, Color.White)) {
+            val alpha = guaranteedGlassAlpha(base, ink, 0f)
+            for (v in 0..255) {
+                val panel = base.copy(alpha = alpha).compositeOver(Color(v, v, v))
+                assertTrue("lost contrast at $v over $base", contrastRatio(ink, panel) >= 4.5f)
+            }
+        }
+    }
+
+    @Test
+    fun focusTextRecoversWhenModHasUnusableForegroundColors() {
+        for (theme in listOf(auroraLight, auroraDark)) {
+            val bad = theme.copy(onSurface = theme.background, onPrimaryContainer = theme.primaryContainer)
+            val palette = homeFocusPalette(bad, UiCustomization(), glass = true, wallpaper = true, liveLesson = true)
+            for (frame in listOf(Color.White, Color.Black, Color.Magenta, Color.Yellow, Color.Gray)) {
+                val stage = palette.stage.compositeOver(frame)
+                val dial = palette.dialCore.compositeOver(stage)
+                assertTrue(contrastRatio(palette.stageInk, stage) >= 4.5f)
+                assertTrue(contrastRatio(palette.dialInk, dial) >= 4.5f)
+                assertTrue(contrastRatio(palette.roomInk, palette.roomContainer.compositeOver(stage)) >= 4.5f)
+                assertTrue(contrastRatio(palette.timeInk, palette.timeContainer.compositeOver(stage)) >= 4.5f)
+                assertTrue(contrastRatio(palette.statusInk, palette.statusContainer.compositeOver(stage)) >= 4.5f)
+            }
+        }
+    }
 }

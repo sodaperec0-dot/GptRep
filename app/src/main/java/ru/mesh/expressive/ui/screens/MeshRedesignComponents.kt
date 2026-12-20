@@ -119,6 +119,10 @@ internal fun MeshTodayPriority(label: String, red: Boolean, onOpen: () -> Unit) 
     }
 }
 
+/** Shared vertical rhythm follows the user’s density setting. */
+internal val meshSectionGap
+    @Composable get() = (LocalUiCustomization.current.spacing + 2).dp
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MeshSectionTitle(title: String, action: String, onAction: () -> Unit) {
@@ -165,8 +169,20 @@ internal fun MeshDailyHero(
     } else {
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) { greeting() }
     }
-    MeshCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, level = MeshCardLevel.FEATURED) {
-        Column(modifier = Modifier.padding(listOf(13.dp, 20.dp, 25.dp)[size]), verticalArrangement = Arrangement.spacedBy(listOf(6.dp, 10.dp, 13.dp)[size])) {
+    val inset = when (size) {
+        0 -> 12.dp
+        1 -> 16.dp
+        else -> 24.dp
+    }
+    MeshCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        level = MeshCardLevel.FEATURED,
+        containerColor = focusPalette.stage,
+        contentColor = focusPalette.stageInk,
+        border = BorderStroke(1.dp, focusPalette.stageBorder)
+    ) {
+        Column(Modifier.padding(inset), verticalArrangement = Arrangement.spacedBy(inset / 2)) {
             val lesson = upcoming?.lesson
             if (lesson == null) {
                 Text(emptyLabel, style = MaterialTheme.typography.bodyMedium)
@@ -176,9 +192,7 @@ internal fun MeshDailyHero(
                     lesson.subject,
                     Modifier.onGloballyPositioned { origin = it.onScreenPosition(view) },
                     style = if (size == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.Bold
                 )
                 LessonStatusBadges(lesson)
                 val timing = listOf(lesson.startTime, lesson.endTime).filter(String::isNotBlank).joinToString("–")
@@ -210,10 +224,10 @@ internal fun MeshDailyHero(
                 }
                 Button(onClick = { onLesson(lesson, origin) }, modifier = Modifier.fillMaxWidth()) { Text("Открыть урок") }
             }
-            HorizontalDivider(color = color.onPrimaryContainer.copy(alpha = 0.18f))
+            HorizontalDivider(color = focusPalette.stageInk.copy(alpha = 0.18f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(homeworkSummary, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onSchedule) { Text("Расписание", color = color.onPrimaryContainer) }
+                TextButton(onClick = onSchedule) { Text("Расписание", color = focusPalette.stageInk) }
             }
         }
     }

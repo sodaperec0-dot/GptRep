@@ -110,9 +110,7 @@ internal fun HomeAgenda(
                                 Text(
                                     label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -120,9 +118,7 @@ internal fun HomeAgenda(
                             lesson.subject.ifBlank { "Урок" },
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = colors.onSurface,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
+                            color = focusPalette.stageInk
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -156,7 +152,7 @@ internal fun HomeAgenda(
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = focusPalette.stage,
-                    contentColor = colors.onSurface,
+                    contentColor = focusPalette.stageInk,
                     border = BorderStroke(1.dp, focusPalette.stageBorder)
                 ) {
                     val stageAnchor = remember { OriginAnchor() }
@@ -249,7 +245,7 @@ internal fun HomeMetaPill(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(icon, null, Modifier.size(15.dp), tint = ink)
-            Text(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, style = style)
         }
     }
 }
@@ -268,7 +264,7 @@ private fun LessonShortcut(label: String, lesson: LessonScheduleItem, open: (Les
 private fun BellProgress(timer: SchoolCountdown, compact: Boolean, palette: HomeFocusPalette) {
     val colors = MaterialTheme.colorScheme
     val contrast = LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1
-    val tint = if (contrast) colors.onSurface else colors.primary
+    val tint = if (contrast) palette.dialInk else colors.primary
     val clock = AuroraFluid.clock(timer.remainingSeconds)
     val progress = animateReMeshProgress(
         AuroraPrism.elapsedFraction(timer.remainingSeconds, timer.durationSeconds),
@@ -284,7 +280,7 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean, palette: Home
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
             shape = MaterialTheme.shapes.medium,
             color = palette.dialCore,
-            contentColor = colors.onSurface,
+            contentColor = palette.dialInk,
             border = BorderStroke(1.dp, palette.stageBorder)
         ) {
             Column(
@@ -299,7 +295,7 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean, palette: Home
                     ReMeshOdometerText(
                         value = clock,
                         style = numbers,
-                        color = colors.onSurface,
+                        color = palette.dialInk,
                         descending = true
                     )
                     Surface(
@@ -319,9 +315,7 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean, palette: Home
                 Text(
                     timer.label,
                     style = MaterialTheme.typography.labelLarge,
-                    color = palette.captionInk,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = palette.captionInk
                 )
                 LinearProgressIndicator(
                     progress = { progress.value },
@@ -354,7 +348,7 @@ private fun BellProgress(timer: SchoolCountdown, compact: Boolean, palette: Home
                 value = clock,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = colors.onSurface,
+                color = palette.dialInk,
                 descending = true
             )
             Text(

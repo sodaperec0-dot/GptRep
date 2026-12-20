@@ -94,7 +94,12 @@ import ru.mesh.expressive.ui.components.TokenRefreshOverlay
 import ru.mesh.expressive.ui.components.ReAuthDialog
 
 import ru.mesh.expressive.ui.components.applyComponentModAgsl
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import ru.mesh.expressive.ui.components.LocalModRenderPolicy
+import ru.mesh.expressive.ui.components.LocalModPageActive
+import ru.mesh.expressive.ui.components.rememberModRenderPolicy
 import ru.mesh.expressive.ui.components.applyModShaderOverlay
+import ru.mesh.expressive.ui.components.isNativeCyber
 import ru.mesh.expressive.ui.components.reMeshDialogEntrance
 import ru.mesh.expressive.ui.components.reMeshMotionEnabled
 import ru.mesh.expressive.ui.components.reMeshTween
@@ -312,7 +317,9 @@ class MainActivity : ComponentActivity() {
                         if (modHighContrast) null
                         else ru.mesh.expressive.ui.components.resolveActiveModOverlayLayer(installedMods)
                     }
+                    val modPolicy = rememberModRenderPolicy()
                     CompositionLocalProvider(
+                        LocalModRenderPolicy provides modPolicy,
                         ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed provides fluidAllowed,
                         ru.mesh.expressive.ui.components.LocalSpringPhysicsEnabled provides (effectiveAppearance.springPhysicsEnabled && !focusMode),
                         ru.mesh.expressive.ui.components.LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
@@ -320,7 +327,9 @@ class MainActivity : ComponentActivity() {
                         ru.mesh.expressive.ui.components.LocalModSkin provides activeModSkin
                     ) {
                         Surface(
-                            modifier = Modifier.fillMaxSize().applyModShaderOverlay(effectiveAppearance.activeShader),
+                            modifier = Modifier.fillMaxSize()
+                                .then(if (installedMods.isEmpty()) Modifier else Modifier.nestedScroll(modPolicy))
+                                .applyModShaderOverlay(effectiveAppearance.activeShader),
                             color = MaterialTheme.colorScheme.background
                         ) {
                             Box(Modifier.fillMaxSize()) {
@@ -332,7 +341,9 @@ class MainActivity : ComponentActivity() {
                                         sessionManager.isMonetEnabled = it
                                     }
                                 )
-                                ru.mesh.expressive.ui.components.ModScreenDecorOverlay(activeModDecor)
+                                if (activeModOverlay?.isNativeCyber != true || activeModDecor?.modId != "gaming-cyber-hud") {
+                                    ru.mesh.expressive.ui.components.ModScreenDecorOverlay(activeModDecor)
+                                }
                                 ru.mesh.expressive.ui.components.ModHtmlOverlayLayer(activeModOverlay)
                             }
                             pendingModInstall.value?.let { pkg ->
@@ -1256,6 +1267,11 @@ fun MeshMainApp(
         val wallpaper = ru.mesh.expressive.ui.screens.AuroraWallpaperStore.read(LocalContext.current, "app")
         val wallpaperVisible = !socialOpen && !drawerState.isOpen && !showAuroraMenu &&
             !aboutOpen && !showRadial && studioSection == null && !hasModalScreen && !detailOpen
+        val modPolicy = LocalModRenderPolicy.current
+        androidx.compose.runtime.SideEffect {
+            modPolicy?.covered = !wallpaperVisible || currentTab == MainTab.AUTH
+        }
+        val freezeForMod = remember(modPolicy) { { modPolicy?.busy == true } }
         val hasWallpaper = wallpaper.name.isNotBlank() || wallpaper.preset.isNotBlank()
         val light = rememberAuroraLight(
             enabled = wallpaperVisible && currentTab != MainTab.AUTH && backdropGlass && backdropOptions.movingGlass &&
@@ -1268,7 +1284,7 @@ fun MeshMainApp(
                 ru.mesh.expressive.ui.components.LocalFluidEffectsAllowed.current
         )
         Box(Modifier.fillMaxSize().blur(if (aboutOpen) 12.dp else 0.dp)) {
-            Box(Modifier.matchParentSize().auroraBackdropSource(opticalBackdrop)) {
+            Box(Modifier.matchParentSize().auroraBackdropSource(opticalBackdrop, freezeWhile = freezeForMod)) {
                 if (backdropGlass && currentTab != MainTab.AUTH) {
                     val globalBlur = if (backdropMotion || opticalBackdrop != null) 0.dp else backdropOptions.glassBlur.dp
                     Box(
@@ -1580,9 +1596,11 @@ fun MeshMainApp(
                 val floatingDock = currentTab in dockTabs && opticalBackdrop != null
                 val dockBackdrop = rememberAuroraBackdrop(floatingDock)
                 val clearance = with(density) { dockHeight.toDp() }
-                val pagerMoving = remember(pagerState) { { pagerState.isScrollInProgress } }
-                val freezeDockBackdrop = remember(pagerState, currentTab) {
-                    { pagerState.isScrollInProgress || currentTab != MainTab.DASHBOARD }
+                val pagerMoving = remember(pagerState, modPolicy) {
+                    { pagerState.isScrollInProgress || modPolicy?.busy == true }
+                }
+                val freezeDockBackdrop = remember(pagerMoving, currentTab) {
+                    { pagerMoving() || currentTab != MainTab.DASHBOARD }
                 }
                 CompositionLocalProvider(
                     LocalFloatingDockClearance provides if (floatingDock) clearance else 0.dp,
@@ -1640,7 +1658,9 @@ fun MeshMainApp(
                             Box(Modifier.fillMaxSize().clipToBounds()) {
                                 Box(pageModifier) {
                                     dockStateHolder.SaveableStateProvider(pageTab.name) {
-                                        TabScreenContent(pageTab, viewModel, isMonetEnabled, onToggleMonet, active = pageTab == currentTab)
+                                        CompositionLocalProvider(LocalModPageActive provides (pageTab == currentTab)) {
+                                            TabScreenContent(pageTab, viewModel, isMonetEnabled, onToggleMonet, active = pageTab == currentTab)
+                                        }
                                     }
                                 }
                             }
@@ -1650,7 +1670,9 @@ fun MeshMainApp(
                     } else {
                         // Separate keys prevent duplicate providers when the user edits the dock.
                         dockStateHolder.SaveableStateProvider("screen.${tab.name}") {
-                            TabScreenContent(tab, viewModel, isMonetEnabled, onToggleMonet, active = tab == currentTab)
+                            CompositionLocalProvider(LocalModPageActive provides (tab == currentTab)) {
+                                TabScreenContent(tab, viewModel, isMonetEnabled, onToggleMonet, active = tab == currentTab)
+                            }
                         }
                     }
                 }

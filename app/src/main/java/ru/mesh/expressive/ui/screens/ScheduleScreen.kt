@@ -92,7 +92,9 @@ internal fun ScheduleContent(
     var headerHeight by remember { mutableIntStateOf(0) }
     // A retained pager page or a predictive back preview must not consume the destination.
     val jump = target.takeIf { active }
-    val selected = jump?.date ?: selectedScheduleDate(now, week, hideExtra, pinned)
+    val selected = jump?.date ?: remember(now, week, hideExtra, pinned) {
+        selectedScheduleDate(now, week, hideExtra, pinned)
+    }
     val mode = jump?.mode(appearance.mode) ?: temporaryMode ?: appearance.mode
     LaunchedEffect(jump) {
         if (jump != null) {
@@ -125,11 +127,11 @@ internal fun ScheduleContent(
         scope.launch { list.scrollToItem(0) }
     }
     val uiOptions = LocalUiCustomization.current
-    val spacing = (uiOptions.spacing + 2).dp
+    val spacing = meshSectionGap
     val density = LocalDensity.current
     val fluid = LocalFluidEffectsAllowed.current && uiOptions[UiOption.FOCUS_MODE] == 0
     val highContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
-    val dayCascade = rememberReMeshCascade(selected to mode)
+    val dayCascade = rememberReMeshCascade(remember(selected, mode) { selected to mode })
     val buttonColors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)
     ExpressivePullToRefreshBox(loading, onRefresh = {
         val currentMonday = today.with(DayOfWeek.MONDAY)
@@ -141,7 +143,7 @@ internal fun ScheduleContent(
             val weekRows = remember(page, columns) { page.chunked(columns) }
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(spacing),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp + LocalFloatingDockClearance.current)) {
+                contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + LocalFloatingDockClearance.current)) {
                 item(key = "week_calendar", contentType = "week_calendar") {
                     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
                         ru.mesh.expressive.ui.components.ModSlotCards(ru.mesh.expressive.data.model.ModSlot.SCHEDULE_TOP)

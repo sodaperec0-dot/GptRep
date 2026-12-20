@@ -144,15 +144,7 @@ internal fun Modifier.applyModShaderOverlay(activeShader: ActiveModShader?): Mod
             runCatching { RuntimeShader(spec.agsl) }.getOrNull()
         }
         if (compiled != null) {
-            return this.graphicsLayer {
-                if (size.width > 1f && size.height > 1f) {
-                    renderEffect = runCatching {
-                        runCatching { compiled.setFloatUniform("resolution", size.width, size.height) }
-                        runCatching { compiled.setFloatUniform("intensity", intensity) }
-                        RenderEffect.createRuntimeShaderEffect(compiled, "content").asComposeRenderEffect()
-                    }.getOrNull()
-                }
-            }
+            return cachedModEffect(compiled, intensity)
         }
     }
 
@@ -309,5 +301,32 @@ internal fun ModSettingsSection(
                 }
             }
         }
+    }
+}
+
+
+// Each layer owns its uniforms. Never share a mutable shader between differently sized cards.
+@androidx.annotation.RequiresApi(33)
+@Composable
+internal fun Modifier.cachedModEffect(shader: RuntimeShader, intensity: Float): Modifier {
+    val cache = remember(shader, intensity) { ModEffectCache(shader, intensity) }
+    return graphicsLayer { renderEffect = cache.forSize(size) }
+}
+
+@androidx.annotation.RequiresApi(33)
+private class ModEffectCache(private val shader: RuntimeShader, private val intensity: Float) {
+    private var previous = androidx.compose.ui.geometry.Size.Unspecified
+    private var effect: androidx.compose.ui.graphics.RenderEffect? = null
+
+    fun forSize(size: androidx.compose.ui.geometry.Size): androidx.compose.ui.graphics.RenderEffect? {
+        if (size == previous) return effect
+        previous = size
+        effect = if (size.width <= 1f || size.height <= 1f) null else runCatching {
+            // Both uniforms are optional in SDK v4.
+            runCatching { shader.setFloatUniform("resolution", size.width, size.height) }
+            runCatching { shader.setFloatUniform("intensity", intensity) }
+            RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+        }.getOrNull()
+        return effect
     }
 }

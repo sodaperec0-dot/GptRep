@@ -1,14 +1,7 @@
 package ru.mesh.expressive.ui.components
 
-import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Spacer
@@ -141,13 +134,13 @@ private fun buildSnowCapPath(width: Float, height: Float, density: Float, intens
     val dp = density
     val cornerInset = (height * 0.24f).coerceIn(14f * dp, 24f * dp).coerceAtMost(width * 0.18f)
     val span = width - cornerInset * 2f
-    val maxHeight = ((4.8f + rng.nextFloat() * 2.0f) * dp * (0.7f + 0.3f * intensity)).coerceIn(3.2f * dp, 8.0f * dp)
+    val maxHeight = ((4.0f + rng.nextFloat() * 1.6f) * dp * (0.7f + 0.3f * intensity)).coerceIn(3.2f * dp, 8.0f * dp)
     val phase1 = rng.nextFloat() * 6.28f
     val phase2 = rng.nextFloat() * 6.28f
     val freq1 = 2.0f + rng.nextFloat() * 2.2f
     val freq2 = 5.0f + rng.nextFloat() * 3.5f
     val steps = (span / (6f * dp)).toInt().coerceIn(16, 64)
-    val baseY = 1.2f * dp
+    val baseY = 0.65f * dp
 
     return Path().apply {
         moveTo(cornerInset, baseY)
@@ -360,15 +353,7 @@ internal fun Modifier.applyModSurfaceDecor(
             runCatching { RuntimeShader(spec.buttonAgsl) }.getOrNull()
         }
         if (shader != null) {
-            Modifier.graphicsLayer {
-                if (size.width >= 1f && size.height >= 1f) {
-                    runCatching {
-                        shader.setFloatUniform("resolution", size.width, size.height)
-                        shader.setFloatUniform("intensity", intensity)
-                        renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
-                    }
-                }
-            }
+            Modifier.cachedModEffect(shader, intensity)
         } else Modifier
     } else Modifier
 
@@ -410,7 +395,9 @@ internal fun Modifier.applyModSurfaceDecor(
                     val builtOutline = shape.createOutline(size, layoutDirection, this)
                     cache.outline = builtOutline
                     cache.clip = Path().apply { addOutline(builtOutline) }
-                    val builtSnow = if (spec.topCapStyle == "snow") {
+                    val builtSnow = if (spec.topCapStyle == "snow" &&
+                        size.width >= 220.dp.toPx() && size.height >= 88.dp.toPx()
+                    ) {
                         buildSnowCapPath(size.width, size.height, density, intensity, itemSeed)
                     } else null
                     cache.snowPath = builtSnow
@@ -666,29 +653,17 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
     val lights = decor.topLights
 
     // Pause/disable garland twinkle when fluid effects are disabled or FOCUS_MODE is active.
-    // Keep State<Float>? and read .value strictly in onDrawBehind so drawWithCache NEVER invalidates per frame!
     val focusMode = LocalUiCustomization.current[UiOption.FOCUS_MODE] == 1
     val twinkleEnabled = spec.garland && reMeshMotionEnabled() && LocalFluidEffectsAllowed.current && !focusMode
-    val twinkleState: State<Float>? = if (twinkleEnabled) {
-        val transition = rememberInfiniteTransition(label = "modGarland")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 6.2831855f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3600, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "garlandPhase"
-        )
-    } else null
+    val twinkleState = rememberDecorPhase(3600, twinkleEnabled)
 
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
             val rng = Random(seedBase)
             val w = size.width
             val h = size.height
-            val stroke = 0.95.dp.toPx()
-            val frostAlpha = (0.24f * intensity).coerceIn(0f, 0.30f)
+            val stroke = 0.78.dp.toPx()
+            val frostAlpha = (0.18f * intensity).coerceIn(0f, 0.24f)
 
             val fernSegments = ArrayList<FrostSegment>(140)
             val screenSpecks = ArrayList<FrostSpeck>(110)
@@ -773,42 +748,6 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
                 Brush.verticalGradient(listOf(Color.Transparent, borderColor.copy(alpha = 0.22f * intensity)), h - vignetteEdge, h)
             } else null
 
-            // Pre-build festive hanging garland catenary wire, bulb positions, and unit-alpha radial glow brushes
-            val garlandTopY = 30.dp.toPx()
-            val garlandSag = 18.dp.toPx()
-            val glowR = 14.dp.toPx()
-            val bulbR = 3.2.dp.toPx()
-            val wireStroke = if (spec.garland) Stroke(width = 1.2.dp.toPx()) else null
-            val wireColor = Color(0xFF94A3B8).copy(alpha = 0.45f * intensity)
-            val garlandPath = if (spec.garland) {
-                Path().apply {
-                    moveTo(0f, garlandTopY)
-                    quadraticBezierTo(w * 0.25f, garlandTopY + garlandSag, w * 0.5f, garlandTopY + garlandSag * 0.35f)
-                    quadraticBezierTo(w * 0.75f, garlandTopY + garlandSag, w, garlandTopY)
-                }
-            } else null
-            val garlandBulbs = if (spec.garland) {
-                List(9) { i ->
-                    val u = (i + 0.5f) / 9f
-                    val bx = w * u
-                    val localU = if (u < 0.5f) u * 2f else (u - 0.5f) * 2f
-                    val sag = sin(localU * Math.PI).toFloat() * garlandSag * 0.68f + garlandSag * 0.16f
-                    val pos = Offset(bx, garlandTopY + sag + 4.dp.toPx())
-                    val c = lights[i % lights.size]
-                    GarlandBulb(
-                        pos = pos,
-                        highlightPos = Offset(pos.x - 1f, pos.y - 1f),
-                        color = c,
-                        glowBrush = Brush.radialGradient(
-                            0f to c,
-                            1f to Color.Transparent,
-                            center = pos,
-                            radius = glowR
-                        )
-                    )
-                }
-            } else emptyList()
-
             onDrawBehind {
                 when (spec.screenBorderPattern) {
                     "frost_lace" -> {
@@ -846,9 +785,54 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
                     }
                 }
 
-                // Hanging festive garland with softly twinkling glowing bulbs (zero per-frame allocations)
+            }
+        }
+    )
+    if (!spec.garland) return
+
+    // A separate display list keeps frost branches and specks static while the bulbs change.
+    Spacer(
+        Modifier.fillMaxSize().graphicsLayer().drawWithCache {
+            val w = size.width
+            // Pre-build festive hanging garland catenary wire, bulb positions, and unit-alpha radial glow brushes
+            val garlandTopY = 30.dp.toPx()
+            val garlandSag = 18.dp.toPx()
+            val glowR = 11.dp.toPx()
+            val bulbR = 2.7.dp.toPx()
+            val wireStroke = if (spec.garland) Stroke(width = 1.2.dp.toPx()) else null
+            val wireColor = Color(0xFF94A3B8).copy(alpha = 0.45f * intensity)
+            val garlandPath = if (spec.garland) {
+                Path().apply {
+                    moveTo(0f, garlandTopY)
+                    quadraticBezierTo(w * 0.25f, garlandTopY + garlandSag, w * 0.5f, garlandTopY + garlandSag * 0.35f)
+                    quadraticBezierTo(w * 0.75f, garlandTopY + garlandSag, w, garlandTopY)
+                }
+            } else null
+            val garlandBulbs = if (spec.garland) {
+                List(9) { i ->
+                    val u = (i + 0.5f) / 9f
+                    val bx = w * u
+                    val localU = if (u < 0.5f) u * 2f else (u - 0.5f) * 2f
+                    val sag = sin(localU * Math.PI).toFloat() * garlandSag * 0.68f + garlandSag * 0.16f
+                    val pos = Offset(bx, garlandTopY + sag + 4.dp.toPx())
+                    val c = lights[i % lights.size]
+                    GarlandBulb(
+                        pos = pos,
+                        highlightPos = Offset(pos.x - 1f, pos.y - 1f),
+                        color = c,
+                        glowBrush = Brush.radialGradient(
+                            0f to c,
+                            1f to Color.Transparent,
+                            center = pos,
+                            radius = glowR
+                        )
+                    )
+                }
+            } else emptyList()
+
+            onDrawBehind {
                 if (spec.garland && garlandPath != null && wireStroke != null) {
-                    val phase = twinkleState?.value ?: 0f
+                    val phase = twinkleState.value * 6.2831855f
                     drawPath(garlandPath, color = wireColor, style = wireStroke)
                     for (idx in garlandBulbs.indices) {
                         val b = garlandBulbs[idx]

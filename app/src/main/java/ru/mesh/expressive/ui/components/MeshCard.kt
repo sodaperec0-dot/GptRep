@@ -44,6 +44,7 @@ internal fun MeshCard(
     border: BorderStroke? = null,
     level: MeshCardLevel = MeshCardLevel.STANDARD,
     raisedGlass: Boolean = level == MeshCardLevel.FEATURED,
+    contentColor: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val options = ru.mesh.expressive.ui.theme.LocalUiCustomization.current
@@ -77,13 +78,20 @@ internal fun MeshCard(
     }
     val panel = if (glass && !contrast && containerColor == Color.Unspecified && modFill == null && tint != Color.Unspecified) tint else fill
     val modInk = resolvedCard?.contentColor
-    val ink = modInk ?: if (contrast) readableOn(fill) else contentColorFor(fill)
+    val ink = when {
+        contentColor != Color.Unspecified -> contentColor
+        modInk != null -> modInk
+        contrast -> readableOn(fill)
+        else -> contentColorFor(fill)
+    }
     val secondary = if (containerColor == Color.Unspecified && level != MeshCardLevel.FEATURED) colors.onSurfaceVariant else ink
     val wallpaper = LocalHasWallpaper.current
-    val opacity = remember(panel, secondary, options, glass, wallpaper, transparency, resolvedCard?.alpha, contrast) {
+    val opacity = remember(panel, fill, secondary, contentColor, options, glass, wallpaper, transparency, resolvedCard?.alpha, contrast) {
         when {
             contrast -> 1f
-            resolvedCard?.alpha != null -> resolvedCard.alpha
+            // An explicit foreground/background pair has already been contrast-checked.
+            contentColor != Color.Unspecified && containerColor != Color.Unspecified -> fill.alpha
+            resolvedCard?.alpha != null -> options.readingAlpha(panel, secondary, resolvedCard.alpha, wallpaper)
             !glass -> fill.alpha
             else -> options.readingAlpha(panel, secondary, fill.alpha * transparency, wallpaper && fill.alpha == 1f)
         }
@@ -102,7 +110,7 @@ internal fun MeshCard(
         val accent = colors.primary
         Modifier.drawWithCache {
             val lift = Brush.linearGradient(
-                0f to Color.White.copy(alpha = if (raisedGlass) (if (dark) .09f else .18f) else (if (dark) .045f else .10f)),
+                0f to Color.White.copy(alpha = if (dark) .045f else .09f),
                 .36f to Color.Transparent,
                 .74f to Color.Transparent,
                 1f to (if (dark) Color.Black.copy(alpha = .09f) else accent.copy(alpha = .05f)),
@@ -114,7 +122,7 @@ internal fun MeshCard(
     } else Modifier
     Surface(
         modifier = modifier
-            .reactiveGlass(shape, enabled = glass && !contrast)
+            .reactiveGlass(shape, enabled = lens && !contrast)
             .auroraGlass(shape, enabled = lens, rim = border == null && modBorder == null && outline == 0 && level != MeshCardLevel.FLAT,
                 raised = raisedGlass)
             .applyComponentModAgsl(if (!contrast && level != MeshCardLevel.FLAT) modSkin?.cardAgsl else null)

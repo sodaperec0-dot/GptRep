@@ -94,7 +94,7 @@ internal fun HomeworkContent(
     val requester = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(false) }
     val changed = subject.isNotBlank() || query.isNotBlank() || filter != initial || reveal
-    val subjects = remember(tasks) { tasks.map { it.subject }.filter(String::isNotBlank).distinct().sorted() }
+    val subjects = remember(tasks) { tasks.asSequence().map { it.subject }.filter(String::isNotBlank).distinct().sorted().toList() }
     val pending = remember(tasks) { tasks.count { it.pendingCompletion != null } }
     val board = remember(tasks, today, next, filter, subject, query, hideCompleted, reveal) {
         buildHomeworkBoard(tasks, today, next, filter, subject, query, hideCompleted && !reveal)
@@ -111,7 +111,7 @@ internal fun HomeworkContent(
     val motion = reMeshMotionEnabled()
     val fluid = LocalFluidEffectsAllowed.current && options[UiOption.FOCUS_MODE] == 0
     val highContrast = options[UiOption.HIGH_CONTRAST] == 1
-    val hwCascade = rememberReMeshCascade(Triple(filter, subject, reveal))
+    val hwCascade = rememberReMeshCascade(remember(filter, subject, reveal) { Triple(filter, subject, reveal) })
     val state = coverage.listState(today, board.total > 0, refreshing, demo, board.days)
     val complete = state == HomeworkListState.READY
     fun choose(choice: HomeworkFilter) {
@@ -137,7 +137,7 @@ internal fun HomeworkContent(
     ExpressivePullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp + LocalFloatingDockClearance.current),
-            verticalArrangement = Arrangement.spacedBy((options.spacing + 2).dp)
+            verticalArrangement = Arrangement.spacedBy(meshSectionGap)
         ) {
             if (hasHomeworkTopMods) item(key = "mod_slot_homework_top", contentType = "remesh_mod_slot") {
                 ru.mesh.expressive.ui.components.ModSlotCards(ru.mesh.expressive.data.model.ModSlot.HOMEWORK_TOP)

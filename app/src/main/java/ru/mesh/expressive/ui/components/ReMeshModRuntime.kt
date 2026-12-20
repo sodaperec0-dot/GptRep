@@ -14,10 +14,15 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import android.view.MotionEvent
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -219,13 +224,12 @@ internal fun buildModSettingsUpdateJs(settingsJson: String): String =
     "(function(){window.ReMeshSettings=$settingsJson;if(window.remesh&&typeof window.remesh==='object'){try{window.remesh.settings=window.ReMeshSettings;}catch(_){}}try{window.dispatchEvent(new CustomEvent('remesh:settings',{detail:window.ReMeshSettings}));}catch(_){}})();"
 
 @SuppressLint("SetJavaScriptEnabled")
-internal fun configureSandboxedModWebView(webView: WebView, allowNetwork: Boolean) {
+internal fun configureSandboxedModWebView(webView: WebView, allowNetwork: Boolean, holder: ModWebViewHolder) {
     webView.apply {
         layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
-        setLayerType(View.LAYER_TYPE_HARDWARE, null)
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
         overScrollMode = View.OVER_SCROLL_NEVER
         webChromeClient = WebChromeClient()
@@ -243,6 +247,14 @@ internal fun configureSandboxedModWebView(webView: WebView, allowNetwork: Boolea
             blockNetworkLoads = !allowNetwork
         }
         webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (holder.destroyed || view !== holder.webView) return
+                holder.loading = false
+                holder.pendingSettings?.let { view.evaluateJavascript(buildModSettingsUpdateJs(it), null) }
+                holder.pendingSettings = null
+                holder.syncVisibility(force = true)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
 
             override fun shouldInterceptRequest(
@@ -271,6 +283,28 @@ internal class ModWebViewHolder {
     var lastDocHash: Int = 0
     var lastDocLength: Int = 0
     var lastPushedSettingsJson: String? = null
+    var pendingSettings: String? = null
+    var loading = false
+    var playing by mutableStateOf(false)
+    var enabled = false
+    var resumed = false
+    private var lastVisible: Boolean? = null
+
+    fun syncVisibility(force: Boolean = false) {
+        val view = webView ?: return
+        val visible = resumed && enabled
+        if (destroyed || (!force && visible == lastVisible)) return
+        if (visible && lastVisible != true) view.onResume()
+        if (!loading) {
+            view.evaluateJavascript(
+                "window.__remeshVisible=$visible;" +
+                    "window.dispatchEvent(new CustomEvent('remesh:visibility',{detail:{visible:$visible}}));",
+                null
+            )
+        }
+        if (!visible && lastVisible != false) view.onPause()
+        lastVisible = visible
+    }
 }
 
 internal fun destroyModWebViewInstance(webView: WebView, jsInterfaceName: String) {
@@ -310,32 +344,38 @@ internal fun syncModWebViewContent(
         holder.lastDocHash = newHash
         holder.lastDocLength = newLen
         holder.lastPushedSettingsJson = settingsJson
+        holder.loading = true
+        holder.pendingSettings = null
         webView.loadDataWithBaseURL("https://mod.remesh.local/", documentHtml, "text/html", "utf-8", null)
     } else if (holder.lastPushedSettingsJson != settingsJson) {
         holder.lastPushedSettingsJson = settingsJson
-        webView.evaluateJavascript(buildModSettingsUpdateJs(settingsJson), null)
+        if (holder.loading) holder.pendingSettings = settingsJson
+        else webView.evaluateJavascript(buildModSettingsUpdateJs(settingsJson), null)
     }
 }
 
 @Composable
 internal fun BindModWebViewLifecycle(
     holder: ModWebViewHolder,
-    jsInterfaceName: String
+    jsInterfaceName: String,
+    active: Boolean,
+    focused: Boolean = LocalWindowInfo.current.isWindowFocused
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, holder) {
-        val observer = LifecycleEventObserver { _, event ->
-            val wv = holder.webView ?: return@LifecycleEventObserver
-            if (holder.destroyed) return@LifecycleEventObserver
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> runCatching { wv.onPause() }
-                Lifecycle.Event.ON_RESUME -> runCatching { wv.onResume() }
-                else -> Unit
-            }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    SideEffect {
+        holder.enabled = active && focused
+        holder.syncVisibility()
+    }
+    DisposableEffect(lifecycle, holder) {
+        val observer = LifecycleEventObserver { _, _ ->
+            holder.resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            holder.syncVisibility()
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
+        lifecycle.addObserver(observer)
         onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+            lifecycle.removeObserver(observer)
+            holder.resumed = false
+            holder.syncVisibility()
         }
     }
     DisposableEffect(holder) {
@@ -418,6 +458,7 @@ internal fun buildModDocumentHtml(
             ui: Object.freeze({
               toast: function(msg) { if (bridge) bridge.toast(String(msg)); },
               openTab: function(tab) { if (bridge) bridge.openTab(String(tab)); },
+              setPlaying: function(value) { if (bridge) bridge.setPlaying(!!value); },
               setHeight: function(dp) { if (bridge) bridge.setHeight(Math.round(Number(dp) || 220)); }
             })
           });
@@ -443,6 +484,7 @@ private class ModJsBridge(
     private val snapshotProvider: () -> String,
     private val onNavigate: (MainTab) -> Unit,
     private val onHeightChanged: (Int) -> Unit,
+    private val onPlaying: (Boolean) -> Unit,
     private val onError: (String) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -489,6 +531,11 @@ private class ModJsBridge(
     }
 
     @JavascriptInterface
+    fun setPlaying(value: Boolean) {
+        mainHandler.post { onPlaying(value) }
+    }
+
+    @JavascriptInterface
     fun setHeight(heightDp: Int) {
         val clamped = heightDp.coerceIn(100, 560)
         mainHandler.post { onHeightChanged(clamped) }
@@ -500,15 +547,23 @@ private class ModJsBridge(
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 internal fun ReMeshModWebSandbox(
     mod: ReMeshModPackage,
     diarySnapshot: ModDiarySnapshot,
     onNavigate: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
+    fullscreen: Boolean = false,
+    expanded: Boolean = false,
+    onCollapse: () -> Unit = {},
     onHeightChanged: (Int) -> Unit = {}
 ) {
+    val policy = LocalModRenderPolicy.current
+    if (!fullscreen && !expanded && (policy?.fullscreen == true || !LocalModPageActive.current)) {
+        Spacer(modifier)
+        return
+    }
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.4f
@@ -539,17 +594,42 @@ internal fun ReMeshModWebSandbox(
         )
     }
     val allowNetwork = ModPermission.NETWORK in mod.permissions
-    val lifecycleOwner = LocalLifecycleOwner.current
 
     Column(modifier = modifier) {
         key(mod.id, mod.version, allowNetwork) {
             val webHolder = remember { ModWebViewHolder() }
-            BindModWebViewLifecycle(webHolder, "__remeshBridge")
+            var inViewport by remember { mutableStateOf(false) }
+            val active = expanded || (inViewport && (fullscreen || policy?.covered != true))
+            val inlineHost = remember(context) { FrameLayout(context) }
+            var dialogFocused by remember(expanded) { mutableStateOf(false) }
+            BindModWebViewLifecycle(
+                webHolder, "__remeshBridge", active,
+                if (expanded) dialogFocused else LocalWindowInfo.current.isWindowFocused
+            )
+            val playing = webHolder.playing && active
+            SideEffect { policy?.setPlaying(webHolder, playing) }
+            DisposableEffect(webHolder, policy) {
+                onDispose { policy?.release(webHolder) }
+            }
             AndroidView(
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = true),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = true)
+                    .onGloballyPositioned { inViewport = !it.boundsInWindow().isEmpty },
                 factory = { ctx ->
-                    WebView(ctx).apply {
-                        configureSandboxedModWebView(this, allowNetwork)
+                    val browser = WebView(ctx).apply {
+                        configureSandboxedModWebView(this, allowNetwork, webHolder)
+                        setOnTouchListener { view, event ->
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    policy?.touch(webHolder, true)
+                                    if (webHolder.playing) view.parent?.requestDisallowInterceptTouchEvent(true)
+                                }
+                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                    policy?.touch(webHolder, false)
+                                    view.parent?.requestDisallowInterceptTouchEvent(false)
+                                }
+                            }
+                            false
+                        }
                         addJavascriptInterface(
                             ModJsBridge(
                                 appContext = ctx.applicationContext,
@@ -557,6 +637,7 @@ internal fun ReMeshModWebSandbox(
                                 snapshotProvider = { latestSnapshotJson },
                                 onNavigate = { latestNavigate(it) },
                                 onHeightChanged = { latestHeight(it) },
+                                onPlaying = { if (!webHolder.destroyed) webHolder.playing = it },
                                 onError = { runtimeError = it }
                             ),
                             "__remeshBridge"
@@ -564,21 +645,40 @@ internal fun ReMeshModWebSandbox(
                         webHolder.webView = this
                         webHolder.destroyed = false
                         syncModWebViewContent(webHolder, this, documentHtml, settingsJson)
-                        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                            runCatching { onPause() }
-                        }
                     }
+                    inlineHost.apply { addView(browser) }
                 },
-                update = { webView ->
-                    syncModWebViewContent(webHolder, webView, documentHtml, settingsJson)
+                update = {
+                    webHolder.webView?.let { syncModWebViewContent(webHolder, it, documentHtml, settingsJson) }
                 },
-                onRelease = { webView ->
-                    if (!webHolder.destroyed) {
-                        webHolder.webView = webView
-                        destroyModWebView(webHolder, "__remeshBridge")
-                    }
-                }
+                onRelease = { destroyModWebView(webHolder, "__remeshBridge") }
             )
+            if (expanded) {
+                // Move the live page between windows so a round and its JS state survive expansion.
+                ModDialogFrame(mod, onCollapse) { viewport ->
+                    val focused = LocalWindowInfo.current.isWindowFocused
+                    SideEffect { dialogFocused = focused }
+                    AndroidView(
+                        modifier = viewport,
+                        factory = { ctx ->
+                            FrameLayout(ctx).apply {
+                                webHolder.webView?.let { browser ->
+                                    inlineHost.removeView(browser)
+                                    addView(browser)
+                                }
+                            }
+                        },
+                        onRelease = { host ->
+                            webHolder.webView?.let { browser ->
+                                if (browser.parent === host) {
+                                    host.removeView(browser)
+                                    inlineHost.addView(browser)
+                                }
+                            }
+                        }
+                    )
+                }
+            }
         }
         runtimeError?.let { err ->
             Text(
@@ -596,14 +696,18 @@ internal fun ReMeshModDashboardCard(
     mod: ReMeshModPackage,
     diarySnapshot: ModDiarySnapshot,
     onNavigate: (MainTab) -> Unit,
-    onOpenFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val policy = LocalModRenderPolicy.current ?: remember { ModRenderPolicy() }
+    val token = remember(mod.id, mod.version) { Any() }
+    val expanded = policy.expandedCard === token
+    val collapse: () -> Unit = { if (policy.expandedCard === token) policy.expandedCard = null }
+    DisposableEffect(policy, token) { onDispose { collapse() } }
     var heightDp by remember(mod.id, mod.cardHeightDp) { mutableIntStateOf(mod.cardHeightDp) }
     MeshCard(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -629,16 +733,21 @@ internal fun ReMeshModDashboardCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onOpenFullscreen, modifier = Modifier.size(32.dp)) {
-                    Icon(ReMeshIcons.OpenInFull, contentDescription = "На весь экран", modifier = Modifier.size(16.dp))
+                IconButton(onClick = { policy.expandedCard = token }, modifier = Modifier.size(48.dp)) {
+                    Icon(ReMeshIcons.OpenInFull, contentDescription = "На весь экран", modifier = Modifier.size(20.dp))
                 }
             }
             ReMeshModWebSandbox(
                 mod = mod,
                 diarySnapshot = diarySnapshot,
-                onNavigate = onNavigate,
+                onNavigate = { tab ->
+                    collapse()
+                    onNavigate(tab)
+                },
+                expanded = expanded,
+                onCollapse = collapse,
                 modifier = Modifier.fillMaxWidth().height(heightDp.dp),
-                onHeightChanged = { heightDp = it }
+                onHeightChanged = { if (!expanded) heightDp = it }
             )
         }
     }
@@ -651,6 +760,32 @@ internal fun ReMeshModFullscreenDialog(
     diarySnapshot: ModDiarySnapshot,
     onNavigate: (MainTab) -> Unit,
     onDismiss: () -> Unit
+) {
+    val policy = LocalModRenderPolicy.current
+    DisposableEffect(policy) {
+        policy?.enterFullscreen()
+        onDispose { policy?.exitFullscreen() }
+    }
+    ModDialogFrame(mod, onDismiss) { viewport ->
+        ReMeshModWebSandbox(
+            mod = mod,
+            diarySnapshot = diarySnapshot,
+            onNavigate = { tab ->
+                onDismiss()
+                onNavigate(tab)
+            },
+            fullscreen = true,
+            modifier = viewport
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModDialogFrame(
+    mod: ReMeshModPackage,
+    onDismiss: () -> Unit,
+    content: @Composable (Modifier) -> Unit
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -679,15 +814,7 @@ internal fun ReMeshModFullscreenDialog(
                     },
                     windowInsets = WindowInsets(0, 0, 0, 0)
                 )
-                ReMeshModWebSandbox(
-                    mod = mod,
-                    diarySnapshot = diarySnapshot,
-                    onNavigate = { tab ->
-                        onDismiss()
-                        onNavigate(tab)
-                    },
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                content(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
     }
