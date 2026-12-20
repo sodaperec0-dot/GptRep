@@ -265,6 +265,10 @@ internal fun Modifier.applyModSurfaceDecor(
     // Lightweight 5-snowflake burst on tap (zero saveLayer, stops loop automatically after 550ms!)
     val burstFlakes = remember(decor.modId, spec.tapBurst) { mutableStateListOf<BurstFlake>() }
     var burstTick by remember { mutableLongStateOf(0L) }
+    // Clear stale burst particles whenever active mod changes or is removed
+    LaunchedEffect(decor.modId, spec.tapBurst) {
+        burstFlakes.clear()
+    }
     if (spec.tapBurst) {
         LaunchedEffect(burstFlakes.size) {
             while (burstFlakes.isNotEmpty()) {
@@ -411,22 +415,36 @@ internal fun Modifier.applyModSurfaceDecor(
                     }
                 }
 
-                // 3. Lightweight tap-burst mini snowflakes
+                // 3. Style-aware tap-burst particles (snowflakes ONLY for snow/frost mods; neon cyber sparks for gaming/neon mods!)
                 if (spec.tapBurst && burstFlakes.isNotEmpty()) {
                     val now = burstTick
+                    val isSnowStyle = spec.topCapStyle == "snow" || spec.cornerPattern == "frost"
                     for (f in burstFlakes) {
                         val p = ((now - f.createdAtMs).coerceAtLeast(0L) / 560f).coerceIn(0f, 1f)
                         val ease = 1f - (1f - p) * (1f - p)
                         val alpha = (1f - p) * 0.92f
                         val cx = f.origin.x + f.vx * ease
-                        val cy = f.origin.y + f.vy * ease + 18f * p * p
+                        val cy = f.origin.y + f.vy * ease + (if (isSnowStyle) 18f else 6f) * p * p
                         val r = f.sizePx * (1f - 0.3f * p)
-                        val c = Color.White.copy(alpha = alpha)
-                        drawLine(c, Offset(cx - r, cy), Offset(cx + r, cy), 1.1.dp.toPx(), StrokeCap.Round)
-                        drawLine(c, Offset(cx, cy - r), Offset(cx, cy + r), 1.1.dp.toPx(), StrokeCap.Round)
-                        val d = r * 0.7f
-                        drawLine(c, Offset(cx - d, cy - d), Offset(cx + d, cy + d), 0.9.dp.toPx(), StrokeCap.Round)
-                        drawLine(c, Offset(cx - d, cy + d), Offset(cx + d, cy - d), 0.9.dp.toPx(), StrokeCap.Round)
+                        if (isSnowStyle) {
+                            val c = Color.White.copy(alpha = alpha)
+                            drawLine(c, Offset(cx - r, cy), Offset(cx + r, cy), 1.1.dp.toPx(), StrokeCap.Round)
+                            drawLine(c, Offset(cx, cy - r), Offset(cx, cy + r), 1.1.dp.toPx(), StrokeCap.Round)
+                            val d = r * 0.7f
+                            drawLine(c, Offset(cx - d, cy - d), Offset(cx + d, cy + d), 0.9.dp.toPx(), StrokeCap.Round)
+                            drawLine(c, Offset(cx - d, cy + d), Offset(cx + d, cy - d), 0.9.dp.toPx(), StrokeCap.Round)
+                        } else {
+                            // Crisp neon cyber pixel-spark / energy shard in mod's own capColor / capAccent
+                            val sparkColor = if ((f.createdAtMs.toInt() + r.toInt()) % 2 == 0) capColor else capAccent
+                            drawCircle(sparkColor.copy(alpha = alpha * 0.35f), r * 1.45f, Offset(cx, cy))
+                            drawLine(
+                                sparkColor.copy(alpha = alpha),
+                                Offset(cx - f.vx * 0.04f, cy - f.vy * 0.04f),
+                                Offset(cx + f.vx * 0.04f, cy + f.vy * 0.04f),
+                                strokeWidth = 2.dp.toPx(),
+                                cap = StrokeCap.Square
+                            )
+                        }
                     }
                 }
             }
