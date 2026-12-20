@@ -142,6 +142,17 @@ internal class GlassEdge(
         else -> null
     }
 
+    private fun DrawScope.drawCausticRay(
+        brush: Brush, x: Float, y: Float, width: Float, height: Float, opacity: Float, boost: Float
+    ) {
+        if (width <= 0f || height <= 0f) return
+        translate(x, y) {
+            scale(width, height, pivot = Offset.Zero) {
+                drawCircle(brush, radius = 1f, center = Offset.Zero, alpha = (light * opacity * boost).coerceIn(0f, 1f))
+            }
+        }
+    }
+
     fun draw(scope: DrawScope, outline: Outline, phase: Float?) = with(scope) {
         if (reflection != null && raised) drawOutline(outline, reflection, style = soft)
         if (curve != null) drawOutline(outline, curve, style = slope)
@@ -154,27 +165,77 @@ internal class GlassEdge(
             val position = size.width * (.12f + p * .76f)
             val spread = minOf(size.width * (if (raised) .34f else .24f), (if (raised) 118 else 76).dp.toPx())
             val boost = if (raised) 1f else .46f
-            fun ray(brush: Brush, x: Float, y: Float, width: Float, height: Float, opacity: Float) {
-                if (width <= 0f || height <= 0f) return
-                translate(x, y) {
-                    scale(width, height, pivot = Offset.Zero) {
-                        drawCircle(brush, radius = 1f, center = Offset.Zero, alpha = (light * opacity * boost).coerceIn(0f, 1f))
-                    }
-                }
-            }
             // Top shoulder pearl specular; full multi-lobe caustics reserved for raised lenses (dock/dialogs/featured).
-            ray(caustic, position, 0f, spread, (if (raised) 7f else 4.5f).dp.toPx(), .64f)
+            drawCausticRay(caustic, position, 0f, spread, (if (raised) 7f else 4.5f).dp.toPx(), .64f, boost)
             if (raised) {
-                ray(caustic, position, 0f, spread * .68f, 2f.dp.toPx(), .94f)
+                drawCausticRay(caustic, position, 0f, spread * .68f, 2f.dp.toPx(), .94f, boost)
                 prismCaustic?.let {
                     val shift = minOf(spread * .28f, 22.dp.toPx())
-                    ray(it, (position + shift).coerceAtMost(size.width), 0f, spread * .56f, 4.2.dp.toPx(), .36f * prismStrength + .14f)
-                    ray(it, (size.width - position - shift).coerceAtLeast(0f), size.height, spread * .52f, 3.6.dp.toPx(), .30f * prismStrength + .10f)
+                    drawCausticRay(it, (position + shift).coerceAtMost(size.width), 0f, spread * .56f, 4.2.dp.toPx(), .36f * prismStrength + .14f, boost)
+                    drawCausticRay(it, (size.width - position - shift).coerceAtLeast(0f), size.height, spread * .52f, 3.6.dp.toPx(), .30f * prismStrength + .10f, boost)
                 }
-                ray(caustic, size.width - position, size.height, spread * .84f, 4.6.dp.toPx(), .70f)
-                ray(caustic, size.width - position, size.height, spread * .46f, 1.5.dp.toPx(), .60f)
+                drawCausticRay(caustic, size.width - position, size.height, spread * .84f, 4.6.dp.toPx(), .70f, boost)
+                drawCausticRay(caustic, size.width - position, size.height, spread * .46f, 1.5.dp.toPx(), .60f, boost)
             }
         }
+    }
+}
+
+/** Lazily allocated on first tap and reused across taps/recompositions so idle cards allocate zero brushes. */
+private class ReactiveGlassBrushes(private val accent: Color, private val dark: Boolean) {
+    private var initialized = false
+    var light: Color = Color.Unspecified
+    var prism: Color = Color.Unspecified
+    lateinit var crestBrush: Brush
+    lateinit var poolBrush: Brush
+    lateinit var glintBrush: Brush
+    lateinit var dimpleBrush: Brush
+    lateinit var bulgeBrush: Brush
+
+    fun ensureInitialized() {
+        if (initialized) return
+        initialized = true
+        light = lerp(accent, Color(0xFFD4FBFF), if (dark) .72f else .58f)
+        prism = lerp(accent, Color(0xFFFFD8F2), .48f)
+        crestBrush = Brush.radialGradient(
+            0f to Color.Transparent,
+            .80f to Color.Transparent,
+            .865f to Color.Black.copy(alpha = if (dark) .14f else .05f),
+            .91f to accent.copy(alpha = if (dark) .10f else .08f),
+            .938f to Color.White.copy(alpha = if (dark) .48f else .58f),
+            .962f to light.copy(alpha = if (dark) .32f else .28f),
+            .984f to prism.copy(alpha = .11f),
+            1f to Color.Transparent,
+            center = Offset.Zero, radius = 1f
+        )
+        poolBrush = Brush.radialGradient(
+            0f to Color.White.copy(alpha = if (dark) .18f else .26f),
+            .36f to light.copy(alpha = if (dark) .11f else .14f),
+            .72f to accent.copy(alpha = if (dark) .04f else .05f),
+            1f to Color.Transparent,
+            center = Offset.Zero, radius = 1f
+        )
+        glintBrush = Brush.radialGradient(
+            0f to Color.White,
+            .42f to light.copy(alpha = .50f),
+            1f to light.copy(alpha = 0f),
+            center = Offset.Zero, radius = 1f
+        )
+        dimpleBrush = Brush.radialGradient(
+            0f to Color.Black.copy(alpha = if (dark) .18f else .08f),
+            .55f to Color.Black.copy(alpha = if (dark) .06f else .03f),
+            .78f to Color.Transparent,
+            .90f to Color.White.copy(alpha = if (dark) .32f else .44f),
+            .96f to light.copy(alpha = .16f),
+            1f to Color.Transparent,
+            center = Offset.Zero, radius = 1f
+        )
+        bulgeBrush = Brush.radialGradient(
+            0f to Color.White.copy(alpha = if (dark) .20f else .28f),
+            .65f to light.copy(alpha = .07f),
+            1f to Color.Transparent,
+            center = Offset.Zero, radius = 1f
+        )
     }
 }
 
@@ -324,59 +385,25 @@ internal fun Modifier.reactiveGlass(shape: Shape, enabled: Boolean, refract: Boo
             }
         }
     }
+    val cachedBrushes = remember(accent, dark) { ReactiveGlassBrushes(accent, dark) }
     val overlay = if (!surfaceActive) Modifier else Modifier.drawWithCache {
         if (size.minDimension <= 0f) return@drawWithCache onDrawWithContent { drawContent() }
+        cachedBrushes.ensureInitialized()
         val outline = shape.createOutline(size, layoutDirection, this)
         val mask = Path().apply { addOutline(outline) }
-        val light = lerp(accent, Color(0xFFD4FBFF), if (dark) .72f else .58f)
-        val prism = lerp(accent, Color(0xFFFFD8F2), .48f)
         val reach = maxOf(110.dp.toPx(), hypot(size.width, size.height) * .96f)
         val pool = maxOf(64.dp.toPx(), size.minDimension * .52f)
         val glintBase = 7.dp.toPx()
-        // Unit-radius brushes, translated and scaled in the draw pass.
-        val crestBrush = Brush.radialGradient(
-            0f to Color.Transparent,
-            .80f to Color.Transparent,
-            .865f to Color.Black.copy(alpha = if (dark) .14f else .05f),
-            .91f to accent.copy(alpha = if (dark) .10f else .08f),
-            .938f to Color.White.copy(alpha = if (dark) .48f else .58f),
-            .962f to light.copy(alpha = if (dark) .32f else .28f),
-            .984f to prism.copy(alpha = .11f),
-            1f to Color.Transparent,
-            center = Offset.Zero, radius = 1f
-        )
-        val poolBrush = Brush.radialGradient(
-            0f to Color.White.copy(alpha = if (dark) .18f else .26f),
-            .36f to light.copy(alpha = if (dark) .11f else .14f),
-            .72f to accent.copy(alpha = if (dark) .04f else .05f),
-            1f to Color.Transparent,
-            center = Offset.Zero, radius = 1f
-        )
-        val glintBrush = Brush.radialGradient(
-            0f to Color.White,
-            .42f to light.copy(alpha = .50f),
-            1f to light.copy(alpha = 0f),
-            center = Offset.Zero, radius = 1f
-        )
-        val dimpleBrush = Brush.radialGradient(
-            0f to Color.Black.copy(alpha = if (dark) .18f else .08f),
-            .55f to Color.Black.copy(alpha = if (dark) .06f else .03f),
-            .78f to Color.Transparent,
-            .90f to Color.White.copy(alpha = if (dark) .32f else .44f),
-            .96f to light.copy(alpha = .16f),
-            1f to Color.Transparent,
-            center = Offset.Zero, radius = 1f
-        )
-        val bulgeBrush = Brush.radialGradient(
-            0f to Color.White.copy(alpha = if (dark) .20f else .28f),
-            .65f to light.copy(alpha = .07f),
-            1f to Color.Transparent,
-            center = Offset.Zero, radius = 1f
-        )
+        // Unit-radius brushes reused from cachedBrushes; only size-dependent rimBrush/mask built here.
+        val crestBrush = cachedBrushes.crestBrush
+        val poolBrush = cachedBrushes.poolBrush
+        val glintBrush = cachedBrushes.glintBrush
+        val dimpleBrush = cachedBrushes.dimpleBrush
+        val bulgeBrush = cachedBrushes.bulgeBrush
         val rimBrush = Brush.linearGradient(
             0f to Color.White.copy(alpha = .88f),
-            .35f to light.copy(alpha = .72f),
-            .72f to prism.copy(alpha = .32f),
+            .35f to cachedBrushes.light.copy(alpha = .72f),
+            .72f to cachedBrushes.prism.copy(alpha = .32f),
             1f to Color.White.copy(alpha = .84f),
             start = Offset.Zero,
             end = Offset(size.width, size.height)

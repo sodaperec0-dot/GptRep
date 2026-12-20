@@ -139,8 +139,8 @@ fun DashboardScreen(
     }
     val epguSyncError by viewModel.epguSyncError.collectAsState()
 
-    val filteredToday = week.lessonsOn(today, hideExtraActivities)
-    val filteredTomorrow = week.lessonsOn(today.plusDays(1), hideExtraActivities)
+    val filteredToday = remember(week, today, hideExtraActivities) { week.lessonsOn(today, hideExtraActivities) }
+    val filteredTomorrow = remember(week, today, hideExtraActivities) { week.lessonsOn(today.plusDays(1), hideExtraActivities) }
 
     var gradePeriod by rememberSaveable(profile.id) { mutableStateOf("Текущий период") }
     var showGradePeriods by remember(profile.id) { mutableStateOf(false) }
@@ -398,17 +398,52 @@ fun DashboardContent(
         }
     }
     var fullscreenMod by remember { mutableStateOf<ru.mesh.expressive.data.model.ReMeshModPackage?>(null) }
-    val modSnapshot = remember(profile, activeGpa, meals, homeworkList, actualToday, dashboardMods.isNotEmpty()) {
+    val activeHomeworkCount = remember(homeworkList) { homeworkList.count { !it.isDone } }
+    val modSnapshot = remember(profile, activeGpa, meals, homeworkList, activeHomeworkCount, actualToday, dashboardMods.isNotEmpty()) {
         if (dashboardMods.isEmpty()) null else ru.mesh.expressive.ui.components.ModDiarySnapshot(
             firstName = profile.firstName,
             className = profile.className,
             gpa = activeGpa,
             mealsBalanceRub = meals.clientBalanceRub,
-            homeworkActiveCount = homeworkList.count { !it.isDone },
+            homeworkActiveCount = activeHomeworkCount,
             homeworkTotalCount = homeworkList.size,
             todayLessons = actualToday,
             homeworkItems = homeworkList
         )
+    }
+    val notices = remember(completions) {
+        completions.filterValues { it == HomeworkSync.SENDING || it == HomeworkSync.UNCONFIRMED }
+    }
+    val noticeTasks = remember(homeworkList, notices) {
+        if (notices.isEmpty()) emptyList() else homeworkList.filter { it.id in notices }
+    }
+    val visibleBlocks = remember(order, focusMode, adaptive, dashboardLayout) {
+        ru.mesh.expressive.shared.AuroraFluid.focusBlocks(order, focusMode)
+            .filter { adaptive || it in dashboardLayout.visible }
+    }
+    val selectedDate = remember(selectedDay, today, next) {
+        when (selectedDay) {
+            DashboardDay.TODAY -> today
+            DashboardDay.TOMORROW -> today.plusDays(1)
+            DashboardDay.NEXT -> next
+        }
+    }
+    val currentSchedule = remember(week, visibleWeek, selectedDay, selectedDate, actualToday, scheduleTomorrow) {
+        if (week.isNotEmpty()) visibleWeek.lessonsOn(selectedDate)
+        else if (selectedDay == DashboardDay.TODAY) actualToday else scheduleTomorrow
+    }
+    val homeworkBlockSize = dashboardLayout.size("HOMEWORK")
+    val keyedHw = remember(displayedHw, homeworkBlockSize) {
+        if (displayedHw.isEmpty()) emptyList() else {
+            val limit = when (homeworkBlockSize) { 0 -> 1; 2 -> 5; else -> 3 }
+            val visibleHw = displayedHw.take(limit)
+            val seenHw = HashMap<String, Int>(visibleHw.size)
+            visibleHw.map { hw ->
+                val n = seenHw[hw.id] ?: 0
+                seenHw[hw.id] = n + 1
+                (if (n == 0) "homework_${hw.id}" else "homework_${hw.id}_$n") to hw
+            }
+        }
     }
 
     ExpressivePullToRefreshBox(
@@ -427,7 +462,7 @@ fun DashboardContent(
             if (hasDashboardTopMods) item(key = "mod_slot_dashboard_top", contentType = "remesh_mod_slot") {
                 ru.mesh.expressive.ui.components.ModSlotCards(ru.mesh.expressive.data.model.ModSlot.DASHBOARD_TOP)
             }
-            if (switchMode != null) item(key = "mode") {
+            if (switchMode != null) item(key = "mode", contentType = "mode_switch") {
                 val modeOptions = LocalUiCustomization.current
                 val glassMode = LocalMeshGlass.current && modeOptions.allowsGlassEffects
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -464,7 +499,7 @@ fun DashboardContent(
                     }
                 }
             }
-            if (switchMode != null || timerMode != null) item(key = "day_agenda") {
+            if (switchMode != null || timerMode != null) item(key = "day_agenda", contentType = "day_agenda") {
                 val timer = if (timerMode != null) ru.mesh.expressive.util.schoolCountdown(actualToday, clock.value.toLocalTime()) else null
                 HomeAgenda(
                     today, agenda, timer, nextLesson,
@@ -483,16 +518,15 @@ fun DashboardContent(
                     onAttendance = { onNavigate(MainTab.ATTENDANCE) }
                 )
             }
-            val notices = completions.filterValues { it == HomeworkSync.SENDING || it == HomeworkSync.UNCONFIRMED }
-            if (notices.isNotEmpty()) item(key = "completion") {
+            if (noticeTasks.isNotEmpty()) item(key = "completion", contentType = "completion_notices") {
                 Column {
-                    homeworkList.filter { it.id in notices }.forEach { task ->
+                    noticeTasks.forEach { task ->
                         TextButton({ onOpenHomeworkDetails(task) }) { Text(task.subject + " · " + notices[task.id]?.label()) }
                     }
                 }
             }
             if (priorityLesson != null || priorityHomework != null) {
-                item(key = "today_priority") {
+                item(key = "today_priority", contentType = "today_priority") {
                     val label = priorityLesson?.let {
                         "${if (it.isReplacement) "Замена" else "Контрольная"} · ${it.startTime} · ${it.subject}"
                     } ?: "Срок сегодня · ${priorityHomework?.subject.orEmpty()}"
@@ -503,7 +537,7 @@ fun DashboardContent(
                 }
             }
             if (!epguSyncError.isNullOrBlank()) {
-                item(key = "epgu_sync_error") {
+                item(key = "epgu_sync_error", contentType = "banner_error") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = if (LocalMeshModern.current) MaterialTheme.shapes.medium else ExpressiveCardShape,
@@ -534,7 +568,7 @@ fun DashboardContent(
 
             // Demo Mode Banner
             if (!isLoggedIn) {
-                item(key = "demo_banner") {
+                item(key = "demo_banner", contentType = "banner_demo") {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -586,11 +620,11 @@ fun DashboardContent(
                 }
             }
 
-            ru.mesh.expressive.shared.AuroraFluid.focusBlocks(order,focusMode).filter { adaptive || it in dashboardLayout.visible }.forEach { blockId ->
+            visibleBlocks.forEach { blockId ->
                 val blockSize = dashboardLayout.size(blockId)
                 when (blockId) {
                     "DAY" -> {
-            if (timerMode == null) item(key = "daily_overview") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+            if (timerMode == null) item(key = "daily_overview", contentType = "daily_overview") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 MeshDailyHero(
                     name = profile.firstName,
                     date = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("ru"))),
@@ -617,10 +651,10 @@ fun DashboardContent(
              }}
                     }
                     "SUMMARY" -> {
-            item(key = "quick_summary") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+            item(key = "quick_summary", contentType = "quick_summary") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 val stats: @Composable (Modifier) -> Unit = { width ->
                     MeshQuickStat("Среднее · ReMesh", if (activeGpa > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", activeGpa) else "—", gradePeriod, ReMeshIcons.Grade, width, compact = blockSize == 0) { onSelectGradePeriod?.invoke() ?: onNavigate(MainTab.MARKS) }
-                    MeshQuickStat("Домашние задания", homeworkState.count(homeworkList.count { !it.isDone }),
+                    MeshQuickStat("Домашние задания", homeworkState.count(activeHomeworkCount),
                         homeworkState.hint.ifEmpty { "Не выполнено" }, ReMeshIcons.EditNote, width, compact = blockSize == 0) { onNavigate(MainTab.HOMEWORK) }
                 }
                 if (blockSize == 2) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -631,7 +665,7 @@ fun DashboardContent(
              }}
                     }
                     "RECENT_MARKS" -> {
-                        item(key = "recent_marks") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+                        item(key = "recent_marks", contentType = "recent_marks") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
                                     MeshSectionTitle("Последние оценки", "Все") { onNavigate(MainTab.MARKS) }
@@ -668,12 +702,7 @@ fun DashboardContent(
                         } }
                     }
                     "SCHEDULE" -> {
-            val selectedDate = when (selectedDay) {
-                DashboardDay.TODAY -> today
-                DashboardDay.TOMORROW -> today.plusDays(1)
-                DashboardDay.NEXT -> next
-            }
-            item(key = "schedule_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+            item(key = "schedule_header", contentType = "section_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         MeshSectionTitle("Расписание", "Вся неделя") { onScheduleWeek(selectedDate) }
@@ -691,10 +720,8 @@ fun DashboardContent(
                     }
                 }
              }}
-            val currentSchedule = if (week.isNotEmpty()) visibleWeek.lessonsOn(selectedDate)
-                else if (selectedDay == DashboardDay.TODAY) actualToday else scheduleTomorrow
             if (currentSchedule.isEmpty()) {
-                item(key = "schedule_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+                item(key = "schedule_empty", contentType = "empty_state") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                     AnimatedContent(
                         targetState = selectedDate,
                         transitionSpec = {
@@ -737,7 +764,7 @@ fun DashboardContent(
             }
                     }
                     "HOMEWORK" -> {
-            item(key = "homework_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+            item(key = "homework_header", contentType = "section_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
                     Column {
                         MeshSectionTitle(sectionTitle, "Все") { onNavigate(MainTab.HOMEWORK) }
@@ -748,7 +775,7 @@ fun DashboardContent(
                 }
              }}
             if (displayedHw.isEmpty()) {
-                item(key = "homework_empty") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+                item(key = "homework_empty", contentType = "empty_state") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                     if (homeworkState != HomeworkListState.READY) {
                         MeshCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp)) {
@@ -763,13 +790,6 @@ fun DashboardContent(
                     }
                  }}
             } else {
-                val visibleHw = displayedHw.take(listOf(1, 3, 5)[blockSize])
-                val seenHw = HashMap<String, Int>(visibleHw.size)
-                val keyedHw = visibleHw.map { hw ->
-                    val n = seenHw[hw.id] ?: 0
-                    seenHw[hw.id] = n + 1
-                    (if (n == 0) "homework_${hw.id}" else "homework_${hw.id}_$n") to hw
-                }
                 itemsIndexed(items = keyedHw, key = { _, pair -> pair.first }, contentType = { _, _ -> "homework" }) { index, (_, hw) ->
                     Box(
                         Modifier
@@ -791,12 +811,12 @@ fun DashboardContent(
             }
                     }
                     "SERVICES" -> {
-            item(key = "services_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+            item(key = "services_header", contentType = "section_header") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 DashboardHeading(dashboardLayout.style(blockId)?.rgb != null) {
                     Text("Школьные сервисы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
             }}
-            item(key = "services") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+            item(key = "services", contentType = "services_card") { DashboardBlockLook(dashboardLayout.style(blockId)) {
                 val stats: @Composable (Modifier) -> Unit = { width ->
                     MeshQuickStat("Москвёнок", String.format(java.util.Locale.getDefault(), "%.2f ₽", meals.clientBalanceRub), "Баланс питания", ReMeshIcons.Restaurant, width, compact = blockSize == 0) { onNavigate(MainTab.MEALS) }
                     MeshQuickStat("Посещаемость", "Входы", "Проходы и пропуски", ReMeshIcons.CheckCircle, width, compact = blockSize == 0) { onNavigate(MainTab.ATTENDANCE) }
@@ -810,7 +830,7 @@ fun DashboardContent(
                     }
                     "VACATIONS" -> {
         // Каникулы и учебные периоды внизу экрана
-        item(key = "vacations_card") { DashboardBlockLook(dashboardLayout.style(blockId)) {
+        item(key = "vacations_card", contentType = "vacations_card") { DashboardBlockLook(dashboardLayout.style(blockId)) {
             Spacer(modifier = Modifier.height(listOf(0.dp, 6.dp, 14.dp)[blockSize]))
             vacationsCard(blockSize)
          }}

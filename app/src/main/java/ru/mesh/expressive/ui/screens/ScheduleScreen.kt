@@ -31,6 +31,9 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+private val scheduleModes = listOf(0, 1, 2)
+private val scheduleModeLabels = listOf("Шкала", "Список", "Неделя")
+
 @Composable
 fun ScheduleScreen(viewModel: MeshMainViewModel, active: Boolean = true) {
     val rawWeek by viewModel.weekSchedule.collectAsState()
@@ -105,8 +108,8 @@ internal fun ScheduleContent(
     val page = remember(selected, today, week, covered, hideEmpty, hideExtra, mode) {
         week.weekPage(selected, today, covered, hideEmpty, hideExtra, mode == 0)
     }
-    val day = page.first { it.date == selected }
-    val missing = page.any { !it.known }
+    val day = remember(page, selected) { page.first { it.date == selected } }
+    val missing = remember(page) { page.any { !it.known } }
     fun reload() = onLoad(range.first, range.second)
     LaunchedEffect(range, active, loggedIn) {
         if (active && loggedIn && missing && range !in reads) reload()
@@ -135,18 +138,19 @@ internal fun ScheduleContent(
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             val columns = if (maxWidth >= 560.dp && density.fontScale <= 1.2f) 2 else 1
             val narrow = maxWidth < 320.dp || density.fontScale > 1.2f
+            val weekRows = remember(page, columns) { page.chunked(columns) }
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(spacing),
                 contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp + LocalFloatingDockClearance.current)) {
-                item(key = "week_calendar") {
+                item(key = "week_calendar", contentType = "week_calendar") {
                     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
                         ru.mesh.expressive.ui.components.ModSlotCards(ru.mesh.expressive.data.model.ModSlot.SCHEDULE_TOP)
                         StudyPanel {
                             DiaryDateControl(selected, weeks = true, move = { shift ->
                                 pick(moveScheduleWeek(selected, shift, today, covered, week, hideEmpty))
                             }, onPick = { pick(it, openDay = true) })
-                            StudySwitch(listOf(0, 1, 2), mode, { listOf("Шкала", "Список", "Неделя")[it] },
-                                ::changeMode, icon = { listOf(ReMeshIcons.Schedule, ReMeshIcons.Subject, ReMeshIcons.CalendarMonth)[it] })
+                            StudySwitch(scheduleModes, mode, { scheduleModeLabels[it] },
+                                ::changeMode, icon = { when (it) { 0 -> ReMeshIcons.Schedule; 1 -> ReMeshIcons.Subject; else -> ReMeshIcons.CalendarMonth } })
                             if (selected != today || pinned != null || (mode != 2 && day.replacements > 0)) {
                                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     if (selected != today) MeshTextButton({ pick(today) }, colors = buttonColors) { Text("Сегодня") }
@@ -175,7 +179,7 @@ internal fun ScheduleContent(
                     }
                 }
                 if (mode == 2) {
-                    itemsIndexed(page.chunked(columns), key = { _, it -> "week_${it.first().date}" }) { rowIndex, row ->
+                    itemsIndexed(weekRows, key = { _, it -> "week_${it.first().date}" }, contentType = { _, _ -> "week_row" }) { rowIndex, row ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -192,7 +196,7 @@ internal fun ScheduleContent(
                     }
                     return@LazyColumn
                 }
-                stickyHeader(key = "selected_day_summary") {
+                stickyHeader(key = "selected_day_summary", contentType = "day_summary") {
                     Surface(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height },
                         shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh) {
                         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
@@ -230,7 +234,7 @@ internal fun ScheduleContent(
                         }
                     }
                 }
-                if (day.lessons.isEmpty()) item(key = "no_lessons_$selected") {
+                if (day.lessons.isEmpty()) item(key = "no_lessons_$selected", contentType = "empty_state") {
                     Box(Modifier.reMeshCascadeItem(dayCascade, 0, stepMillis = 30, maxItems = 1)) {
                         ExpressiveEmptyState(day.description(loading), when {
                             day.filtered -> "Проверьте фильтр дополнительных занятий"
@@ -250,7 +254,7 @@ internal fun ScheduleContent(
                         } else LessonCard(lesson, appearance.compact, elapsed = elapsed, onClick = open)
                     }
                 }
-                item(key = "vacations_card") { vacations() }
+                item(key = "vacations_card", contentType = "vacations_card") { vacations() }
             }
         }
     }

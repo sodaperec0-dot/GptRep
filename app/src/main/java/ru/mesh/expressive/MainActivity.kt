@@ -113,6 +113,9 @@ import ru.mesh.expressive.ui.viewmodel.MainTab
 import ru.mesh.expressive.ui.viewmodel.MarksViewMode
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
+private val DefaultTopBarShape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+private val DefaultDockPillShape = RoundedCornerShape(36.dp)
+
 class MainActivity : ComponentActivity() {
     private val sessionManager get() = (application as MeshApplication).sessionManager
     private val mainViewModel by viewModels<MeshMainViewModel> {
@@ -299,8 +302,8 @@ class MainActivity : ComponentActivity() {
                     }
                     val focusMode = customization[UiOption.FOCUS_MODE] == 1
                     val fluidAllowed = ru.mesh.expressive.ui.components.glassAnimationAllowed() && !focusMode && effectiveAppearance.springPhysicsEnabled
-                    val activeModDecor = remember(installedMods, modStorageRev, customization) {
-                        if (customization[UiOption.HIGH_CONTRAST] == 1) null
+                    val activeModDecor = remember(installedMods, modStorageRev, modHighContrast) {
+                        if (modHighContrast) null
                         else ru.mesh.expressive.ui.components.resolveActiveModDecor(installedMods) { modId, key ->
                             ru.mesh.expressive.data.local.ReMeshModStore.getStorageValue(this@MainActivity, modId, key)
                         }
@@ -1342,19 +1345,13 @@ fun MeshMainApp(
                     Column {
                     val topBarHighContrast = globalOptions[UiOption.HIGH_CONTRAST] == 1
                     val modSkin = if (topBarHighContrast) null else ru.mesh.expressive.ui.components.LocalModSkin.current
-                    val topBarSkin = modSkin?.topBar
-                    val topBarRadius = topBarSkin?.radiusDp ?: 20
-                    val glassShape = RoundedCornerShape(bottomStart = topBarRadius.dp, bottomEnd = topBarRadius.dp)
-                    val topBarBaseColor = ru.mesh.expressive.ui.components.parseModColorHex(topBarSkin?.containerHex)
-                        ?: MaterialTheme.colorScheme.surface
-                    val topBarAlpha = topBarSkin?.alpha
+                    val resolvedTopBar = modSkin?.resolvedTopBar
+                    val glassShape = resolvedTopBar?.shape ?: DefaultTopBarShape
+                    val topBarBaseColor = resolvedTopBar?.containerColor ?: MaterialTheme.colorScheme.surface
+                    val topBarAlpha = resolvedTopBar?.alpha
                         ?: if (LocalMeshGlass.current) globalOptions.glassAlpha(UiOption.GLASS_TOP, LocalMeshGlassOpacity.current) else 1f
-                    val topBarBorder = remember(topBarSkin?.borderHex, topBarSkin?.borderWidthDp) {
-                        val c = ru.mesh.expressive.ui.components.parseModColorHex(topBarSkin?.borderHex)
-                        val w = (topBarSkin?.borderWidthDp ?: 1f).coerceIn(0f, 8f)
-                        if (c != null && w > 0f) androidx.compose.foundation.BorderStroke(w.dp, c) else null
-                    }
-                    val topBarContentColor = ru.mesh.expressive.ui.components.parseModColorHex(topBarSkin?.contentHex)
+                    val topBarBorder = resolvedTopBar?.border
+                    val topBarContentColor = resolvedTopBar?.contentColor
                     Surface(
                         shape = glassShape,
                         color = topBarBaseColor.copy(alpha = topBarAlpha.coerceIn(0f, 1f)),
@@ -1964,14 +1961,12 @@ fun ExpressiveFloatingDock(
     val uiOptions = LocalUiCustomization.current
     val dockHighContrast = uiOptions[UiOption.HIGH_CONTRAST] == 1
     val modSkin = if (dockHighContrast) null else ru.mesh.expressive.ui.components.LocalModSkin.current
-    val dockSkin = modSkin?.dock
+    val resolvedDock = modSkin?.resolvedDock
     val panelStyle = uiOptions[UiOption.DOCK_APPEARANCE]
-    val dockShape = if (dockSkin?.radiusDp != null) {
-        RoundedCornerShape(dockSkin.radiusDp.dp)
-    } else when (panelStyle) {
+    val dockShape = resolvedDock?.shape ?: when (panelStyle) {
         1 -> androidx.compose.ui.graphics.RectangleShape
-        2 -> uiOptions.radius?.let { RoundedCornerShape(it.dp) } ?: MaterialTheme.shapes.extraLarge
-        3 -> RoundedCornerShape(36.dp)
+        2 -> uiOptions.radius?.let { r -> remember(r) { RoundedCornerShape(r.dp) } } ?: MaterialTheme.shapes.extraLarge
+        3 -> DefaultDockPillShape
         else -> MaterialTheme.shapes.extraLarge
     }
     val labels = if (panelStyle == 5) 2 else uiOptions[UiOption.DOCK_LABELS]
@@ -1980,10 +1975,10 @@ fun ExpressiveFloatingDock(
     val colors = MaterialTheme.colorScheme
     val glass = LocalMeshGlass.current || panelStyle == 4
     val baseTrack = if (glass && uiOptions.allowsGlassEffects) rememberGlassTrack() else null
-    val modActiveColor = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.activeHex)
-    val modInactiveColor = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.inactiveHex)
-    val modLensColor = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.lensHex)
-    val modContainerColor = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.containerHex)
+    val modActiveColor = resolvedDock?.activeColor
+    val modInactiveColor = resolvedDock?.inactiveColor
+    val modLensColor = resolvedDock?.lensColor
+    val modContainerColor = resolvedDock?.containerColor
     val track = remember(baseTrack, modContainerColor, modActiveColor, modInactiveColor, modLensColor) {
         baseTrack?.copy(
             base = modContainerColor ?: baseTrack.base,
@@ -1997,14 +1992,10 @@ fun ExpressiveFloatingDock(
     val requested = if (glass) uiOptions.glassAlpha(UiOption.GLASS_DOCK, LocalMeshGlassOpacity.current) else 1f
     val wallpaper = LocalHasWallpaper.current
     val behindContent = wallpaper || LocalAuroraContentBackdrop.current != null
-    val alpha = dockSkin?.alpha?.coerceIn(0f, 1f) ?: remember(fill, passive, uiOptions, requested, behindContent) {
+    val alpha = resolvedDock?.alpha ?: remember(fill, passive, uiOptions, requested, behindContent) {
         uiOptions.readingAlpha(fill, passive, requested, behindContent)
     }
-    val dockModBorder = remember(dockSkin?.borderHex, dockSkin?.borderWidthDp) {
-        val c = ru.mesh.expressive.ui.components.parseModColorHex(dockSkin?.borderHex)
-        val w = (dockSkin?.borderWidthDp ?: 1f).coerceIn(0f, 8f)
-        if (c != null && w > 0f) androidx.compose.foundation.BorderStroke(w.dp, c) else null
-    }
+    val dockModBorder = resolvedDock?.border
     Surface(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = horizontal, vertical = 4.dp)
             .reactiveGlass(dockShape, enabled = glass, refract = false)

@@ -9,10 +9,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -27,8 +29,11 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import org.json.JSONObject
 import ru.mesh.expressive.data.local.ReMeshModStore
 import ru.mesh.expressive.data.model.InstalledReMeshMod
@@ -48,6 +53,47 @@ internal data class ActiveComponentShader(
     val intensity: Float
 )
 
+internal data class ResolvedTopBarSkin(
+    val containerColor: Color? = null,
+    val contentColor: Color? = null,
+    val alpha: Float? = null,
+    val shape: RoundedCornerShape? = null,
+    val border: BorderStroke? = null
+)
+
+internal data class ResolvedDockSkin(
+    val containerColor: Color? = null,
+    val activeColor: Color? = null,
+    val inactiveColor: Color? = null,
+    val lensColor: Color? = null,
+    val alpha: Float? = null,
+    val shape: RoundedCornerShape? = null,
+    val border: BorderStroke? = null
+)
+
+internal data class ResolvedCardSkin(
+    val containerColor: Color? = null,
+    val featuredContainerColor: Color? = null,
+    val contentColor: Color? = null,
+    val border: BorderStroke? = null,
+    val shape: RoundedCornerShape? = null,
+    val alpha: Float? = null,
+    val elevationDp: Dp = 0.dp
+)
+
+internal data class ResolvedButtonSkin(
+    val containerColor: Color? = null,
+    val contentColor: Color? = null,
+    val border: BorderStroke? = null,
+    val shape: RoundedCornerShape? = null
+)
+
+private fun parseModBorder(hex: String?, widthDp: Float?): BorderStroke? {
+    val c = parseModColorHex(hex) ?: return null
+    val w = (widthDp ?: 1f).coerceIn(0f, 8f)
+    return if (w > 0f) BorderStroke(w.dp, c) else null
+}
+
 internal data class ActiveModSkin(
     val topBar: ModTopBarSkin? = null,
     val dock: ModDockSkin? = null,
@@ -57,7 +103,51 @@ internal data class ActiveModSkin(
     val cardAgsl: ActiveComponentShader? = null,
     val dockAgsl: ActiveComponentShader? = null,
     val topBarAgsl: ActiveComponentShader? = null
-)
+) {
+    // Pre-parsed once when ActiveModSkin is created so cards/buttons/topBar/dock allocate zero colors/shapes/borders per recomposition.
+    val resolvedTopBar: ResolvedTopBarSkin? = topBar?.let { tb ->
+        ResolvedTopBarSkin(
+            containerColor = parseModColorHex(tb.containerHex),
+            contentColor = parseModColorHex(tb.contentHex),
+            alpha = tb.alpha?.coerceIn(0f, 1f),
+            shape = tb.radiusDp?.let { RoundedCornerShape(bottomStart = it.dp, bottomEnd = it.dp) },
+            border = parseModBorder(tb.borderHex, tb.borderWidthDp)
+        )
+    }
+
+    val resolvedDock: ResolvedDockSkin? = dock?.let { dk ->
+        ResolvedDockSkin(
+            containerColor = parseModColorHex(dk.containerHex),
+            activeColor = parseModColorHex(dk.activeHex),
+            inactiveColor = parseModColorHex(dk.inactiveHex),
+            lensColor = parseModColorHex(dk.lensHex),
+            alpha = dk.alpha?.coerceIn(0f, 1f),
+            shape = dk.radiusDp?.let { RoundedCornerShape(it.dp) },
+            border = parseModBorder(dk.borderHex, dk.borderWidthDp)
+        )
+    }
+
+    val resolvedCard: ResolvedCardSkin? = card?.let { cd ->
+        ResolvedCardSkin(
+            containerColor = parseModColorHex(cd.containerHex),
+            featuredContainerColor = parseModColorHex(cd.featuredContainerHex),
+            contentColor = parseModColorHex(cd.contentHex),
+            border = parseModBorder(cd.borderHex, cd.borderWidthDp),
+            shape = cd.radiusDp?.let { RoundedCornerShape(it.dp) },
+            alpha = cd.alpha?.coerceIn(0f, 1f),
+            elevationDp = (cd.elevationDp ?: 0f).dp
+        )
+    }
+
+    val resolvedButton: ResolvedButtonSkin? = button?.let { bt ->
+        ResolvedButtonSkin(
+            containerColor = parseModColorHex(bt.containerHex),
+            contentColor = parseModColorHex(bt.contentHex),
+            border = parseModBorder(bt.borderHex, bt.borderWidthDp),
+            shape = bt.radiusDp?.let { RoundedCornerShape(it.dp) }
+        )
+    }
+}
 
 internal data class ActiveModHtmlLayer(
     val mod: ReMeshModPackage,
@@ -264,8 +354,6 @@ private class ModLayerJsBridge(
     }
 }
 
-private class ModLayerWebTag(var docHash: Int, var settingsJson: String)
-
 internal fun wrapModLayerHtml(
     rawHtml: String,
     mod: ReMeshModPackage,
@@ -378,8 +466,11 @@ private fun ModNonInteractiveHtmlLayer(
         )
     }
     val allowNetwork = ModPermission.NETWORK in mod.permissions
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     androidx.compose.runtime.key(mod.id, mod.version, allowNetwork) {
+        val webHolder = remember { ModWebViewHolder() }
+        BindModWebViewLifecycle(webHolder, "__remeshLayerBridge")
         AndroidView(
             modifier = modifier.fillMaxSize(),
             factory = { ctx ->
@@ -392,25 +483,22 @@ private fun ModNonInteractiveHtmlLayer(
                     setLayerType(View.LAYER_TYPE_HARDWARE, null)
                     configureSandboxedModWebView(this, allowNetwork)
                     addJavascriptInterface(ModLayerJsBridge(ctx.applicationContext, mod), "__remeshLayerBridge")
-                    tag = ModLayerWebTag(documentHtml.hashCode(), settingsJson)
-                    loadDataWithBaseURL("https://mod.remesh.local/", documentHtml, "text/html", "utf-8", null)
+                    webHolder.webView = this
+                    webHolder.destroyed = false
+                    syncModWebViewContent(webHolder, this, documentHtml, settingsJson)
+                    if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        runCatching { onPause() }
+                    }
                 }
             },
             update = { webView ->
-                val newHash = documentHtml.hashCode()
-                val prev = webView.tag as? ModLayerWebTag
-                if (prev == null || prev.docHash != newHash) {
-                    webView.tag = ModLayerWebTag(newHash, settingsJson)
-                    webView.loadDataWithBaseURL("https://mod.remesh.local/", documentHtml, "text/html", "utf-8", null)
-                } else if (prev.settingsJson != settingsJson) {
-                    prev.settingsJson = settingsJson
-                    webView.evaluateJavascript(buildModSettingsUpdateJs(settingsJson), null)
-                }
+                syncModWebViewContent(webHolder, webView, documentHtml, settingsJson)
             },
             onRelease = { webView ->
-                webView.removeJavascriptInterface("__remeshLayerBridge")
-                webView.stopLoading()
-                webView.destroy()
+                if (!webHolder.destroyed) {
+                    webHolder.webView = webView
+                    destroyModWebView(webHolder, "__remeshLayerBridge")
+                }
             }
         )
     }

@@ -291,8 +291,10 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
     var showGpaInfoDialog by remember { mutableStateOf(false) }
 
 
-    val subjectMean = displaySubjectSummaries.map { it.averageMark }
-        .filter { it > 0.0 }.takeIf { it.isNotEmpty() }?.average() ?: 0.0
+    val subjectMean = remember(displaySubjectSummaries) {
+        displaySubjectSummaries.map { it.averageMark }
+            .filter { it > 0.0 }.takeIf { it.isNotEmpty() }?.average() ?: 0.0
+    }
     // Локальный расчёт строго по оценкам выбранного периода (четверти / всего года)
     val localGpa = remember(displaySubjectSummaries, showWeightedGpa) {
         val subjAverages = displaySubjectSummaries.mapNotNull { subj ->
@@ -339,13 +341,13 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                 verticalArrangement = Arrangement.spacedBy((ru.mesh.expressive.ui.theme.LocalUiCustomization.current.spacing + 6).dp),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp + ru.mesh.expressive.ui.components.LocalFloatingDockClearance.current)
             ) {
-                item(key = "marks_mode") {
+                item(key = "marks_mode", contentType = "marks_mode") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         MarksModeSelector(MarksViewMode.BY_SUBJECT, viewModel::setMarksViewMode)
                     }
                 }
                 // 2. Плашка выбора четверти / семестра (Material 3 Expressive Chips с автоопределением)
-                item(key = "study_period_selector") {
+                item(key = "study_period_selector", contentType = "period_selector") {
                     StudyPeriodSelectorRow(
                         periods = periodOptions,
                         selectedPeriod = selectedPeriod,
@@ -353,7 +355,7 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                     )
                 }
 
-                item(key = "gpa_hero_card") {
+                item(key = "gpa_hero_card", contentType = "gpa_hero") {
                     MeshProgressHero(
                         title = "ReMesh · среднее по предметам",
                         value = if (subjectMean > 0.0) String.format(java.util.Locale.getDefault(), "%.2f", subjectMean) else "—",
@@ -366,11 +368,11 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                     }
                 }
 
-                item(key = "subject_header") {
+                item(key = "subject_header", contentType = "section_header") {
                     Text("Предметов: ${displaySubjectSummaries.size}", style = MaterialTheme.typography.titleMedium)
                 }
                 if (fixableMarks.isNotEmpty()) {
-                    item(key = "fixable_marks_top") {
+                    item(key = "fixable_marks_top", contentType = "fixable_marks") {
                         val fixableAnchor = remember { OriginAnchor() }
                         Box(
                             Modifier
@@ -383,7 +385,7 @@ private fun MarksBySubjectScreen(viewModel: MeshMainViewModel) {
                 }
 
                 if (displaySubjectSummaries.isEmpty()) {
-                    item(key = "marks_empty") {
+                    item(key = "marks_empty", contentType = "empty_state") {
                         Box(Modifier.reMeshCascadeItem(periodCascade, 0, stepMillis = 28, maxItems = 1)) {
                             ru.mesh.expressive.ui.components.ExpressiveEmptyState(
                                 title = "Здесь ничего нет",
@@ -816,19 +818,23 @@ fun DateMarksGroupCard(
     }
 }
 
+private val ATTESTATION_PASS_VALUES = setOf("5", "А", "З", "ЗАЧЕТ", "ЗАЧТЕНО", "АТТЕСТОВАН", "АТТ")
+private val ATTESTATION_FAIL_VALUES = setOf("2", "1", "Н/А", "Н/З", "НЕАТТЕСТОВАН", "НЕЗАЧЕТ", "НЕ АТТЕСТОВАН", "НЕ ЗАЧТЕНО")
+private val ATTESTATION_EXEMPT_VALUES = setOf("ОСВ", "ОСВОБОЖДЕН", "ОСВОБОЖДЕНА", "ОСВ.")
+
 fun getAttestationColors(value: String?, isDark: Boolean): Pair<Color, Color> {
     val clean = value?.trim()?.uppercase() ?: return (Color.Transparent to Color.Unspecified)
     val num = clean.toIntOrNull()
     return when {
-        clean in listOf("5", "А", "З", "ЗАЧЕТ", "ЗАЧТЕНО", "АТТЕСТОВАН", "АТТ") || (num != null && num >= 5) ->
+        clean in ATTESTATION_PASS_VALUES || (num != null && num >= 5) ->
             (if (isDark) ScoreGreenContainerDark else ScoreGreenContainerLight) to (if (isDark) ScoreGreenDark else ScoreGreenLight)
         clean == "4" || (num == 4) ->
             (if (isDark) ScoreBlueContainerDark else ScoreBlueContainerLight) to (if (isDark) ScoreBlueDark else ScoreBlueLight)
         clean == "3" || (num == 3) ->
             (if (isDark) ScoreOrangeContainerDark else ScoreOrangeContainerLight) to (if (isDark) ScoreOrangeDark else ScoreOrangeLight)
-        clean in listOf("2", "1", "Н/А", "Н/З", "НЕАТТЕСТОВАН", "НЕЗАЧЕТ", "НЕ АТТЕСТОВАН", "НЕ ЗАЧТЕНО") || (num != null && num <= 2) ->
+        clean in ATTESTATION_FAIL_VALUES || (num != null && num <= 2) ->
             (if (isDark) ScoreRedContainerDark else ScoreRedContainerLight) to (if (isDark) ScoreRedDark else ScoreRedLight)
-        clean in listOf("ОСВ", "ОСВОБОЖДЕН", "ОСВОБОЖДЕНА", "ОСВ.") ->
+        clean in ATTESTATION_EXEMPT_VALUES ->
             (if (isDark) Color(0xFF33383F) else Color(0xFFE0E3E8)) to (if (isDark) Color(0xFFB0B8C4) else Color(0xFF5A606A))
         else ->
             (if (isDark) ScoreBlueContainerDark else ScoreBlueContainerLight) to (if (isDark) ScoreBlueDark else ScoreBlueLight)
@@ -848,16 +854,31 @@ fun SubjectMarksCard(
     var isExpanded by remember { mutableStateOf(false) }
 
     val effAvg = subjectSummary.getEffectiveAverage(showWeightedGpa)
-    val validMarks = subjectSummary.marks.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
-    val localAvg = if (validMarks.isNotEmpty()) {
-        if (showWeightedGpa) {
-            val wSum = validMarks.sumOf { it.effectiveValue * safeGradeWeight(it.weight) }
-            val wTotal = validMarks.sumOf { safeGradeWeight(it.weight) }
-            if (wTotal > 0.0) wSum / wTotal else 0.0
-        } else {
-            validMarks.map { it.effectiveValue }.average()
+    val validMarks = remember(subjectSummary.marks) {
+        subjectSummary.marks.filter { (!it.isPoint || it.isPointExpired) && it.effectiveValue in 2..5 }
+    }
+    val localAvg = remember(validMarks, showWeightedGpa) {
+        if (validMarks.isNotEmpty()) {
+            if (showWeightedGpa) {
+                val wSum = validMarks.sumOf { it.effectiveValue * safeGradeWeight(it.weight) }
+                val wTotal = validMarks.sumOf { safeGradeWeight(it.weight) }
+                if (wTotal > 0.0) wSum / wTotal else 0.0
+            } else {
+                validMarks.map { it.effectiveValue }.average()
+            }
+        } else 0.0
+    }
+    val recent = remember(validMarks) {
+        validMarks.filter { it.date.isNotBlank() }.sortedBy { it.date }.takeLast(8)
+    }
+    val breakdownText = remember(validMarks, showWeightedGpa) {
+        if (validMarks.isEmpty()) "" else {
+            "В расчёте ReMesh · " + validMarks.groupBy { it.effectiveValue }
+                .toSortedMap(compareByDescending { it }).entries.joinToString("   ") { (value, marks) ->
+                    "$value × " + if (showWeightedGpa) marks.sumOf { safeGradeWeight(it.weight) }.toString() else marks.size.toString()
+                }
         }
-    } else 0.0
+    }
     val hasFinalMark = !subjectSummary.finalMark.isNullOrBlank()
     val finalVal = subjectSummary.finalMark.orEmpty()
 
@@ -888,12 +909,9 @@ fun SubjectMarksCard(
             .expressiveBounceClick(scaleDown = 0.985f) { isExpanded = !isExpanded }
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            val recent = validMarks.filter { it.date.isNotBlank() }.sortedBy { it.date }.takeLast(8)
             if (recent.isNotEmpty()) {
-                if (validMarks.isNotEmpty()) {
-                    Text("В расчёте ReMesh · " + validMarks.groupBy { it.effectiveValue }.toSortedMap(compareByDescending { it }).entries.joinToString("   ") { (value, marks) ->
-                        "$value × " + if (showWeightedGpa) marks.sumOf { safeGradeWeight(it.weight) }.toString() else marks.size.toString()
-                    }, style = MaterialTheme.typography.bodySmall)
+                if (breakdownText.isNotEmpty()) {
+                    Text(breakdownText, style = MaterialTheme.typography.bodySmall)
                 }
                 SubjectTrend(recent, target, subjectAccent(subjectSummary.subject))
                 Spacer(Modifier.height(12.dp))

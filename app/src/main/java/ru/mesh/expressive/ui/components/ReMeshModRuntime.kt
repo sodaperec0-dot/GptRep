@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -13,6 +14,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -253,7 +257,85 @@ internal fun configureSandboxedModWebView(webView: WebView, allowNetwork: Boolea
     }
 }
 
-private class ModWebTag(var docHash: Int, var settingsJson: String)
+internal class ModWebViewHolder {
+    var webView: WebView? = null
+    var destroyed: Boolean = false
+    var lastDocHash: Int = 0
+    var lastDocLength: Int = 0
+    var lastPushedSettingsJson: String? = null
+}
+
+internal fun destroyModWebViewInstance(webView: WebView, jsInterfaceName: String) {
+    runCatching { webView.removeJavascriptInterface(jsInterfaceName) }
+    runCatching { webView.onPause() }
+    runCatching { webView.stopLoading() }
+    runCatching { webView.loadUrl("about:blank") }
+    runCatching { webView.clearHistory() }
+    runCatching { webView.removeAllViews() }
+    runCatching { (webView.parent as? ViewGroup)?.removeView(webView) }
+    runCatching { webView.destroy() }
+}
+
+internal fun destroyModWebView(holder: ModWebViewHolder, jsInterfaceName: String) {
+    if (holder.destroyed) return
+    holder.destroyed = true
+    val wv = holder.webView
+    holder.webView = null
+    holder.lastPushedSettingsJson = null
+    holder.lastDocHash = 0
+    holder.lastDocLength = 0
+    if (wv != null) {
+        destroyModWebViewInstance(wv, jsInterfaceName)
+    }
+}
+
+internal fun syncModWebViewContent(
+    holder: ModWebViewHolder,
+    webView: WebView,
+    documentHtml: String,
+    settingsJson: String
+) {
+    if (holder.destroyed) return
+    val newHash = documentHtml.hashCode()
+    val newLen = documentHtml.length
+    if (holder.lastPushedSettingsJson == null || holder.lastDocHash != newHash || holder.lastDocLength != newLen) {
+        holder.lastDocHash = newHash
+        holder.lastDocLength = newLen
+        holder.lastPushedSettingsJson = settingsJson
+        webView.loadDataWithBaseURL("https://mod.remesh.local/", documentHtml, "text/html", "utf-8", null)
+    } else if (holder.lastPushedSettingsJson != settingsJson) {
+        holder.lastPushedSettingsJson = settingsJson
+        webView.evaluateJavascript(buildModSettingsUpdateJs(settingsJson), null)
+    }
+}
+
+@Composable
+internal fun BindModWebViewLifecycle(
+    holder: ModWebViewHolder,
+    jsInterfaceName: String
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, holder) {
+        val observer = LifecycleEventObserver { _, event ->
+            val wv = holder.webView ?: return@LifecycleEventObserver
+            if (holder.destroyed) return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> runCatching { wv.onPause() }
+                Lifecycle.Event.ON_RESUME -> runCatching { wv.onResume() }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+    DisposableEffect(holder) {
+        onDispose {
+            destroyModWebView(holder, jsInterfaceName)
+        }
+    }
+}
 
 internal fun buildModDocumentHtml(
     mod: ReMeshModPackage,
@@ -447,45 +529,47 @@ internal fun ReMeshModWebSandbox(
         )
     }
     val allowNetwork = ModPermission.NETWORK in mod.permissions
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     Column(modifier = modifier) {
-        AndroidView(
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = true),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    configureSandboxedModWebView(this, allowNetwork)
-                    addJavascriptInterface(
-                        ModJsBridge(
-                            appContext = ctx.applicationContext,
-                            mod = mod,
-                            snapshotProvider = { latestSnapshotJson },
-                            onNavigate = { latestNavigate(it) },
-                            onHeightChanged = { latestHeight(it) },
-                            onError = { runtimeError = it }
-                        ),
-                        "__remeshBridge"
-                    )
-                    tag = ModWebTag(documentHtml.hashCode(), settingsJson)
-                    loadDataWithBaseURL("https://mod.remesh.local/", documentHtml, "text/html", "utf-8", null)
+        key(mod.id, mod.version, allowNetwork) {
+            val webHolder = remember { ModWebViewHolder() }
+            BindModWebViewLifecycle(webHolder, "__remeshBridge")
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = true),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        configureSandboxedModWebView(this, allowNetwork)
+                        addJavascriptInterface(
+                            ModJsBridge(
+                                appContext = ctx.applicationContext,
+                                mod = mod,
+                                snapshotProvider = { latestSnapshotJson },
+                                onNavigate = { latestNavigate(it) },
+                                onHeightChanged = { latestHeight(it) },
+                                onError = { runtimeError = it }
+                            ),
+                            "__remeshBridge"
+                        )
+                        webHolder.webView = this
+                        webHolder.destroyed = false
+                        syncModWebViewContent(webHolder, this, documentHtml, settingsJson)
+                        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            runCatching { onPause() }
+                        }
+                    }
+                },
+                update = { webView ->
+                    syncModWebViewContent(webHolder, webView, documentHtml, settingsJson)
+                },
+                onRelease = { webView ->
+                    if (!webHolder.destroyed) {
+                        webHolder.webView = webView
+                        destroyModWebView(webHolder, "__remeshBridge")
+                    }
                 }
-            },
-            update = { webView ->
-                val newHash = documentHtml.hashCode()
-                val prev = webView.tag as? ModWebTag
-                if (prev == null || prev.docHash != newHash) {
-                    webView.tag = ModWebTag(newHash, settingsJson)
-                    webView.loadDataWithBaseURL("https://mod.remesh.local/", documentHtml, "text/html", "utf-8", null)
-                } else if (prev.settingsJson != settingsJson) {
-                    prev.settingsJson = settingsJson
-                    webView.evaluateJavascript(buildModSettingsUpdateJs(settingsJson), null)
-                }
-            },
-            onRelease = { webView ->
-                webView.removeJavascriptInterface("__remeshBridge")
-                webView.stopLoading()
-                webView.destroy()
-            }
-        )
+            )
+        }
         runtimeError?.let { err ->
             Text(
                 text = "Ошибка скрипта мода: $err",

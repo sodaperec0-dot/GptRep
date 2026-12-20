@@ -65,8 +65,9 @@ fun HomeworkScreen(viewModel: MeshMainViewModel) {
     val today = currentDiaryDate()
     val session = viewModel.sessionManager
     val steps = remember(revision, session.vipHistoryScope, tasks) { session.homeworkSteps }
+    val nextDay = remember(today, schedule) { nextLessonDate(today, schedule) }
     HomeworkContent(
-        tasks, today, nextLessonDate(today, schedule), coverage, sync, hidden, refreshing, !viewModel.isLoggedIn,
+        tasks, today, nextDay, coverage, sync, hidden, refreshing, !viewModel.isLoggedIn,
         steps = steps, onRefresh = { viewModel.refreshData() },
         onOpen = { hw, origin -> viewModel.openHomeworkDetails(hw, origin = origin) }, onToggle = viewModel::toggleHomework
     )
@@ -141,7 +142,7 @@ internal fun HomeworkContent(
             if (hasHomeworkTopMods) item(key = "mod_slot_homework_top", contentType = "remesh_mod_slot") {
                 ru.mesh.expressive.ui.components.ModSlotCards(ru.mesh.expressive.data.model.ModSlot.HOMEWORK_TOP)
             }
-            item(key = "homework_header") {
+            item(key = "homework_header", contentType = "homework_header") {
                 StudyPanel {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         AnimatedContent(
@@ -250,13 +251,13 @@ internal fun HomeworkContent(
                     }
                 }
             }
-            if (pending > 0 && filter != HomeworkFilter.PENDING) item(key = "pending") {
+            if (pending > 0 && filter != HomeworkFilter.PENDING) item(key = "pending", contentType = "pending_banner") {
                 StudyLink(ReMeshIcons.Sync, "Синхронизация · $pending",
                     if (sync.values.any { it == HomeworkSync.UNCONFIRMED }) "Есть неподтверждённые отметки" else "Отправляем отметки") {
                     clear(HomeworkFilter.PENDING)
                 }
             }
-            if (board.total == 0 && complete) item(key = "empty") {
+            if (board.total == 0 && complete) item(key = "empty", contentType = "empty_state") {
                 val search = subject.isNotBlank() || query.isNotBlank()
                 val empty = when {
                     search -> "Совпадений нет"

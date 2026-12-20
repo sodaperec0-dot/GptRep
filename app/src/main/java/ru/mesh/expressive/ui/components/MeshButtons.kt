@@ -32,9 +32,9 @@ import ru.mesh.expressive.ui.theme.allowsGlassEffects
 @Composable
 private fun meshShape(requested: Shape): Shape {
     val contrast = LocalUiCustomization.current[UiOption.HIGH_CONTRAST] == 1
-    val modRadius = if (contrast) null else LocalModSkin.current?.button?.radiusDp
+    val modShape = if (contrast) null else LocalModSkin.current?.resolvedButton?.shape
     if (requested == PillShape || requested == CircleShape || requested == ButtonDefaults.shape) {
-        return if (modRadius != null) RoundedCornerShape(modRadius.dp) else MaterialTheme.shapes.medium
+        return modShape ?: MaterialTheme.shapes.medium
     }
     return requested
 }
@@ -42,10 +42,7 @@ private fun meshShape(requested: Shape): Shape {
 @Composable
 private fun modButtonBorder(contrast: Boolean): BorderStroke? {
     if (contrast) return null
-    val btnSkin = LocalModSkin.current?.button ?: return null
-    val c = parseModColorHex(btnSkin.borderHex) ?: return null
-    val w = (btnSkin.borderWidthDp ?: 1f).coerceIn(0f, 8f)
-    return if (w > 0f) BorderStroke(w.dp, c) else null
+    return LocalModSkin.current?.resolvedButton?.border
 }
 
 @Composable
@@ -55,9 +52,9 @@ private fun applyModButtonColors(
     contrast: Boolean
 ): ButtonColors {
     if (contrast || requested != defaults) return requested
-    val btnSkin = LocalModSkin.current?.button ?: return requested
-    val c = parseModColorHex(btnSkin.containerHex)
-    val ink = parseModColorHex(btnSkin.contentHex)
+    val resolvedBtn = LocalModSkin.current?.resolvedButton ?: return requested
+    val c = resolvedBtn.containerColor
+    val ink = resolvedBtn.contentColor
     if (c == null && ink == null) return requested
     return defaults.copy(
         containerColor = c ?: defaults.containerColor,
@@ -106,9 +103,11 @@ fun MeshButton(
     val resolvedShape = meshShape(shape)
     val effectiveColors = applyModButtonColors(colors, ButtonDefaults.buttonColors(), contrast)
     val glassActive = LocalMeshGlass.current && enabled && options.allowsGlassEffects
+    val rimColor = MaterialTheme.colorScheme.onPrimary
     val resolvedBorder = border ?: modButtonBorder(contrast) ?: if (glassActive && options[UiOption.OUTLINE] != 2) {
-        val rim = MaterialTheme.colorScheme.onPrimary
-        BorderStroke(1.dp, Brush.verticalGradient(listOf(rim.copy(alpha = 0.42f), rim.copy(alpha = 0.14f))))
+        remember(rimColor) {
+            BorderStroke(1.dp, Brush.verticalGradient(listOf(rimColor.copy(alpha = 0.42f), rimColor.copy(alpha = 0.14f))))
+        }
     } else null
     val resolvedElevation = elevation ?: if (glassActive) {
         ButtonDefaults.buttonElevation(
@@ -151,16 +150,19 @@ fun MeshFilledTonalButton(
     val resolvedShape = meshShape(shape)
     val effectiveColors = applyModButtonColors(colors, ButtonDefaults.filledTonalButtonColors(), contrast)
     val glassActive = LocalMeshGlass.current && enabled && options.allowsGlassEffects
+    val primaryColor = MaterialTheme.colorScheme.primary
     val resolvedBorder = border ?: modButtonBorder(contrast) ?: if (glassActive && options[UiOption.OUTLINE] == 0) {
-        BorderStroke(
-            1.dp,
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.34f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        remember(primaryColor) {
+            BorderStroke(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.34f),
+                        primaryColor.copy(alpha = 0.14f)
+                    )
                 )
             )
-        )
+        }
     } else null
     FilledTonalButton(
         onClick = onClick,

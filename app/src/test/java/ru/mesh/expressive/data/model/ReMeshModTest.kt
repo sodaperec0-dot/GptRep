@@ -369,6 +369,10 @@ class ReMeshModTest {
         assertEquals("zip.sdk.v4", resolved?.cardAgsl?.modId)
         assertEquals("zip.sdk.v4", resolved?.dockAgsl?.modId)
         assertEquals("zip.sdk.v4", resolved?.topBarAgsl?.modId)
+        // Pre-parsed skin objects are materialized once on ActiveModSkin
+        assertNotNull(resolved?.resolvedCard?.containerColor)
+        assertNotNull(resolved?.resolvedCard?.shape)
+        assertNotNull(resolved?.resolvedDock?.lensColor)
 
         // Backdrop respects wallpaper default and backdropKey toggle
         assertNotNull(resolveActiveModBackdropLayer(installed, hasWallpaper = false) { _, _ -> "true" })

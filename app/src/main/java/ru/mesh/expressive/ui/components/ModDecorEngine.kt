@@ -25,14 +25,21 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import ru.mesh.expressive.data.model.InstalledReMeshMod
 import ru.mesh.expressive.data.model.ModPermission
 import ru.mesh.expressive.data.model.ReMeshModDecor
+import ru.mesh.expressive.ui.theme.LocalUiCustomization
+import ru.mesh.expressive.ui.theme.UiOption
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+
+private val DEFAULT_GARLAND_LIGHTS = listOf(
+    Color(0xFFFFD166), Color(0xFF7DD3FC), Color(0xFFFF7B9C), Color(0xFF8CE6C3), Color(0xFFFFFFFF)
+)
 
 internal data class ActiveModDecor(
     val modId: String,
@@ -40,15 +47,18 @@ internal data class ActiveModDecor(
     val intensity: Float,
     val fogIntensity: Float = intensity,
     val backdropEnabled: Boolean = true
-)
+) {
+    val topCapColor: Color = parseModColorHex(spec.topCapColorHex) ?: Color.White
+    val topCapAccent: Color = parseModColorHex(spec.topCapAccentHex) ?: Color(0xFF7BB8E8)
+    val cornerColor: Color = parseModColorHex(spec.cornerColorHex) ?: Color.White
+    val screenBorderColor: Color = parseModColorHex(spec.screenBorderColorHex) ?: Color.White
+    val topLights: List<Color> = if (spec.topLightsHex.isNotEmpty()) {
+        spec.topLightsHex.map { parseModColorHex(it) ?: Color.White }
+    } else DEFAULT_GARLAND_LIGHTS
+}
 
 internal val LocalModDecor = staticCompositionLocalOf<ActiveModDecor?> { null }
 private val decorSessionSeed: Int = Random.nextInt(1, 999_999)
-
-private fun parseDecorColor(hex: String?, fallback: Color): Color {
-    if (hex.isNullOrBlank()) return fallback
-    return runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
-}
 
 internal fun resolveActiveModDecor(
     installedMods: List<InstalledReMeshMod>,
@@ -91,6 +101,40 @@ private data class BurstFlake(
     val sizePx: Float,
     val createdAtMs: Long
 )
+
+private data class CachedSparkle(val x: Float, val y: Float, val r: Float)
+
+private data class GarlandBulb(
+    val pos: Offset,
+    val highlightPos: Offset,
+    val color: Color,
+    val glowBrush: Brush
+)
+
+private class SurfaceDecorCacheHolder {
+    var modId: String = ""
+    var spec: ReMeshModDecor? = null
+    var shape: Shape? = null
+    var layoutDirection: LayoutDirection? = null
+    var size: androidx.compose.ui.geometry.Size = androidx.compose.ui.geometry.Size.Unspecified
+    var density: Float = -1f
+    var intensity: Float = -1f
+    var fogIntensity: Float = -1f
+    var minWidthPx: Float = -1f
+    var itemSeed: Int = 0
+
+    var eligible: Boolean = false
+    var outline: Outline? = null
+    var clip: Path? = null
+    var snowPath: Path? = null
+    var snowBrush: Brush? = null
+    var cachedFrost: CachedCardFrost? = null
+    var neonBrush: Brush? = null
+    var rimBrush: Brush? = null
+    var rimStroke: Stroke? = null
+    var strokeW: Float = 0f
+    var sparkles: List<CachedSparkle> = emptyList()
+}
 
 private fun buildSnowCapPath(width: Float, height: Float, density: Float, intensity: Float, seed: Int): Path {
     val rng = Random(seed)
@@ -263,21 +307,25 @@ internal fun Modifier.applyModSurfaceDecor(
     }
 
     // Lightweight 5-snowflake burst on tap (zero saveLayer, stops loop automatically after 550ms!)
-    val burstFlakes = remember(decor.modId, spec.tapBurst) { mutableStateListOf<BurstFlake>() }
-    var burstTick by remember { mutableLongStateOf(0L) }
+    val burstFlakes = remember(decor.modId, spec.tapBurst) { ArrayList<BurstFlake>(20) }
+    var burstActive by remember(decor.modId, spec.tapBurst) { mutableStateOf(false) }
+    val burstTickState = remember(decor.modId, spec.tapBurst) { mutableLongStateOf(0L) }
     // Clear stale burst particles whenever active mod changes or is removed
     LaunchedEffect(decor.modId, spec.tapBurst) {
         burstFlakes.clear()
+        burstActive = false
     }
     if (spec.tapBurst) {
-        LaunchedEffect(burstFlakes.size) {
+        LaunchedEffect(burstActive) {
+            if (!burstActive) return@LaunchedEffect
             while (burstFlakes.isNotEmpty()) {
                 val now = System.currentTimeMillis()
-                burstTick = now
                 burstFlakes.removeAll { now - it.createdAtMs > 560L }
+                burstTickState.longValue = now
                 if (burstFlakes.isEmpty()) break
                 delay(24L)
             }
+            burstActive = false
         }
     }
 
@@ -287,7 +335,6 @@ internal fun Modifier.applyModSurfaceDecor(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val now = System.currentTimeMillis()
-                burstTick = now
                 repeat(5) { idx ->
                     val angle = Math.toRadians((idx * 72.0) + Random.nextDouble(-24.0, 24.0))
                     val speed = (36f + Random.nextFloat() * 36f) * dp
@@ -301,7 +348,9 @@ internal fun Modifier.applyModSurfaceDecor(
                         )
                     )
                 }
-                if (burstFlakes.size > 20) burstFlakes.removeRange(0, burstFlakes.size - 20)
+                if (burstFlakes.size > 20) burstFlakes.subList(0, burstFlakes.size - 20).clear()
+                burstTickState.longValue = now
+                burstActive = true
             }
         }
     } else Modifier
@@ -323,43 +372,104 @@ internal fun Modifier.applyModSurfaceDecor(
         } else Modifier
     } else Modifier
 
-    val capColor = remember(spec.topCapColorHex) { parseDecorColor(spec.topCapColorHex, Color.White) }
-    val capAccent = remember(spec.topCapAccentHex) { parseDecorColor(spec.topCapAccentHex, Color(0xFF7BB8E8)) }
-    val cornerColor = remember(spec.cornerColorHex) { parseDecorColor(spec.cornerColorHex, Color.White) }
+    val capColor = decor.topCapColor
+    val capAccent = decor.topCapAccent
+    val cornerColor = decor.cornerColor
+    val cache = remember { SurfaceDecorCacheHolder() }
 
     return this
         .then(buttonShaderMod)
         .then(tapBurstMod)
         .drawWithCache {
             val minW = minWidth.toPx()
-            val eligible = size.width >= minW && size.height >= 40.dp.toPx()
-            if (!eligible) {
+            if (cache.modId != decor.modId ||
+                cache.spec != spec ||
+                cache.shape != shape ||
+                cache.layoutDirection != layoutDirection ||
+                cache.size != size ||
+                cache.density != density ||
+                cache.intensity != intensity ||
+                cache.fogIntensity != fogIntensity ||
+                cache.minWidthPx != minW ||
+                cache.itemSeed != itemSeed
+            ) {
+                cache.modId = decor.modId
+                cache.spec = spec
+                cache.shape = shape
+                cache.layoutDirection = layoutDirection
+                cache.size = size
+                cache.density = density
+                cache.intensity = intensity
+                cache.fogIntensity = fogIntensity
+                cache.minWidthPx = minW
+                cache.itemSeed = itemSeed
+
+                val eligible = size.width >= minW && size.height >= 40.dp.toPx()
+                cache.eligible = eligible
+                if (eligible) {
+                    val builtOutline = shape.createOutline(size, layoutDirection, this)
+                    cache.outline = builtOutline
+                    cache.clip = Path().apply { addOutline(builtOutline) }
+                    val builtSnow = if (spec.topCapStyle == "snow") {
+                        buildSnowCapPath(size.width, size.height, density, intensity, itemSeed)
+                    } else null
+                    cache.snowPath = builtSnow
+                    cache.snowBrush = if (builtSnow != null) {
+                        Brush.verticalGradient(
+                            0f to capColor.copy(alpha = (0.95f * intensity).coerceAtMost(0.96f)),
+                            0.72f to lerp(capColor, capAccent, 0.16f).copy(alpha = (0.88f * intensity).coerceAtMost(0.92f)),
+                            1f to lerp(capColor, capAccent, 0.36f).copy(alpha = (0.58f * intensity).coerceAtMost(0.70f)),
+                            startY = -8.dp.toPx(),
+                            endY = 2.dp.toPx()
+                        )
+                    } else null
+                    cache.cachedFrost = if (spec.cornerPattern == "frost") {
+                        CachedCardFrost(size.width, size.height, density, intensity, fogIntensity, cornerColor, itemSeed)
+                    } else null
+                    cache.strokeW = 0.85.dp.toPx()
+                    cache.neonBrush = if (spec.topCapStyle == "neon_bar") {
+                        Brush.horizontalGradient(listOf(Color.Transparent, capColor, capAccent, Color.Transparent))
+                    } else null
+                    cache.rimBrush = if (spec.topCapStyle == "glow_rim") {
+                        Brush.linearGradient(listOf(capColor.copy(alpha = 0.85f * intensity), capAccent.copy(alpha = 0.55f * intensity)))
+                    } else null
+                    cache.rimStroke = if (spec.topCapStyle == "glow_rim") Stroke(width = 1.6.dp.toPx()) else null
+                    cache.sparkles = if (spec.cornerPattern == "sparkles") {
+                        val rng = Random(itemSeed + 53)
+                        List(6) {
+                            val x = if (it % 2 == 0) rng.nextFloat() * size.width * 0.25f else size.width * (0.75f + rng.nextFloat() * 0.25f)
+                            val y = rng.nextFloat() * size.height
+                            val r = (2.2f + rng.nextFloat() * 2.5f).dp.toPx()
+                            CachedSparkle(x, y, r)
+                        }
+                    } else emptyList()
+                } else {
+                    cache.outline = null
+                    cache.clip = null
+                    cache.snowPath = null
+                    cache.snowBrush = null
+                    cache.cachedFrost = null
+                    cache.neonBrush = null
+                    cache.rimBrush = null
+                    cache.rimStroke = null
+                    cache.sparkles = emptyList()
+                }
+            }
+
+            if (!cache.eligible) {
                 return@drawWithCache onDrawWithContent { drawContent() }
             }
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val clip = Path().apply { addOutline(outline) }
-            val snowPath = if (spec.topCapStyle == "snow") {
-                buildSnowCapPath(size.width, size.height, density, intensity, itemSeed)
-            } else null
-            val snowBrush = if (snowPath != null) {
-                Brush.verticalGradient(
-                    0f to capColor.copy(alpha = (0.95f * intensity).coerceAtMost(0.96f)),
-                    0.72f to lerp(capColor, capAccent, 0.16f).copy(alpha = (0.88f * intensity).coerceAtMost(0.92f)),
-                    1f to lerp(capColor, capAccent, 0.36f).copy(alpha = (0.58f * intensity).coerceAtMost(0.70f)),
-                    startY = -8.dp.toPx(),
-                    endY = 2.dp.toPx()
-                )
-            } else null
-            val cachedFrost = if (spec.cornerPattern == "frost") {
-                CachedCardFrost(size.width, size.height, density, intensity, fogIntensity, cornerColor, itemSeed)
-            } else null
-            val strokeW = 0.85.dp.toPx()
-            val neonBrush = if (spec.topCapStyle == "neon_bar") {
-                Brush.horizontalGradient(listOf(Color.Transparent, capColor, capAccent, Color.Transparent))
-            } else null
-            val rimBrush = if (spec.topCapStyle == "glow_rim") {
-                Brush.linearGradient(listOf(capColor.copy(alpha = 0.85f * intensity), capAccent.copy(alpha = 0.55f * intensity)))
-            } else null
+            val outline = cache.outline!!
+            val clip = cache.clip!!
+            val snowPath = cache.snowPath
+            val snowBrush = cache.snowBrush
+            val cachedFrost = cache.cachedFrost
+            val strokeW = cache.strokeW
+            val neonBrush = cache.neonBrush
+            val rimBrush = cache.rimBrush
+            val rimStroke = cache.rimStroke
+            val cachedSparkles = cache.sparkles
+            val isSnowStyle = spec.topCapStyle == "snow" || spec.cornerPattern == "frost"
 
             onDrawWithContent {
                 drawContent()
@@ -393,7 +503,7 @@ internal fun Modifier.applyModSurfaceDecor(
                                 }
                             }
                             "cyber_brackets" -> drawCyberBrackets(intensity, cornerColor)
-                            "sparkles" -> drawCornerSparkles(intensity, itemSeed, cornerColor)
+                            "sparkles" -> drawCachedSparkles(cachedSparkles, intensity, cornerColor)
                         }
                     }
                 }
@@ -410,16 +520,16 @@ internal fun Modifier.applyModSurfaceDecor(
                         drawLine(neonBrush, Offset(pad, y), Offset(size.width - pad, y), strokeWidth = 5.dp.toPx(), alpha = 0.26f * intensity, cap = StrokeCap.Round)
                         drawLine(neonBrush, Offset(pad, y), Offset(size.width - pad, y), strokeWidth = 2.dp.toPx(), alpha = 0.9f * intensity, cap = StrokeCap.Round)
                     }
-                    "glow_rim" -> if (rimBrush != null) {
-                        drawOutline(outline, rimBrush, style = Stroke(width = 1.6.dp.toPx()))
+                    "glow_rim" -> if (rimBrush != null && rimStroke != null) {
+                        drawOutline(outline, rimBrush, style = rimStroke)
                     }
                 }
 
                 // 3. Style-aware tap-burst particles (snowflakes ONLY for snow/frost mods; neon cyber sparks for gaming/neon mods!)
                 if (spec.tapBurst && burstFlakes.isNotEmpty()) {
-                    val now = burstTick
-                    val isSnowStyle = spec.topCapStyle == "snow" || spec.cornerPattern == "frost"
-                    for (f in burstFlakes) {
+                    val now = burstTickState.longValue
+                    for (i in burstFlakes.indices) {
+                        val f = burstFlakes[i]
                         val p = ((now - f.createdAtMs).coerceAtLeast(0L) / 560f).coerceIn(0f, 1f)
                         val ease = 1f - (1f - p) * (1f - p)
                         val alpha = (1f - p) * 0.92f
@@ -468,15 +578,13 @@ private fun DrawScope.drawCyberBrackets(intensity: Float, color: Color) {
     drawLine(c, Offset(w - m, h - m - len), Offset(w - m, h - m), sw, StrokeCap.Square)
 }
 
-private fun DrawScope.drawCornerSparkles(intensity: Float, seed: Int, color: Color) {
-    val rng = Random(seed + 53)
-    val alpha = 0.75f * intensity
-    repeat(6) {
-        val x = if (it % 2 == 0) rng.nextFloat() * size.width * 0.25f else size.width * (0.75f + rng.nextFloat() * 0.25f)
-        val y = rng.nextFloat() * size.height
-        val r = (2.2f + rng.nextFloat() * 2.5f).dp.toPx()
-        drawLine(color.copy(alpha = alpha), Offset(x - r, y), Offset(x + r, y), 1.dp.toPx(), StrokeCap.Round)
-        drawLine(color.copy(alpha = alpha), Offset(x, y - r), Offset(x, y + r), 1.dp.toPx(), StrokeCap.Round)
+private fun DrawScope.drawCachedSparkles(sparkles: List<CachedSparkle>, intensity: Float, color: Color) {
+    val c = color.copy(alpha = 0.75f * intensity)
+    val sw = 1.dp.toPx()
+    for (i in sparkles.indices) {
+        val sp = sparkles[i]
+        drawLine(c, Offset(sp.x - sp.r, sp.y), Offset(sp.x + sp.r, sp.y), sw, StrokeCap.Round)
+        drawLine(c, Offset(sp.x, sp.y - sp.r), Offset(sp.x, sp.y + sp.r), sw, StrokeCap.Round)
     }
 }
 
@@ -554,14 +662,14 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
     if (spec.screenBorderPattern == "none" && spec.topLightsHex.isEmpty() && !spec.garland) return
     val intensity = decor.intensity
     val seedBase = if (spec.randomizePerSession) decorSessionSeed else 42_137
-    val borderColor = remember(spec.screenBorderColorHex) { parseDecorColor(spec.screenBorderColorHex, Color.White) }
-    val lights = remember(spec.topLightsHex) {
-        if (spec.topLightsHex.isNotEmpty()) spec.topLightsHex.map { parseDecorColor(it, Color.White) }
-        else listOf(Color(0xFFFFD166), Color(0xFF7DD3FC), Color(0xFFFF7B9C), Color(0xFF8CE6C3), Color(0xFFFFFFFF))
-    }
+    val borderColor = decor.screenBorderColor
+    val lights = decor.topLights
 
-    // Gentle twinkling phase for hanging garland bulbs
-    val twinklePhase = if (spec.garland && reMeshMotionEnabled()) {
+    // Pause/disable garland twinkle when fluid effects are disabled or FOCUS_MODE is active.
+    // Keep State<Float>? and read .value strictly in onDrawBehind so drawWithCache NEVER invalidates per frame!
+    val focusMode = LocalUiCustomization.current[UiOption.FOCUS_MODE] == 1
+    val twinkleEnabled = spec.garland && reMeshMotionEnabled() && LocalFluidEffectsAllowed.current && !focusMode
+    val twinkleState: State<Float>? = if (twinkleEnabled) {
         val transition = rememberInfiniteTransition(label = "modGarland")
         transition.animateFloat(
             initialValue = 0f,
@@ -571,8 +679,8 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
                 repeatMode = RepeatMode.Restart
             ),
             label = "garlandPhase"
-        ).value
-    } else 0f
+        )
+    } else null
 
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
@@ -656,9 +764,22 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
                 }
             }
 
-            // Pre-build festive hanging garland catenary wire & bulb anchor positions
+            // Pre-cache vignette brushes (zero per-frame allocations)
+            val vignetteEdge = 36.dp.toPx()
+            val vignetteTopBrush = if (spec.screenBorderPattern == "vignette_glow") {
+                Brush.verticalGradient(listOf(borderColor.copy(alpha = 0.22f * intensity), Color.Transparent), 0f, vignetteEdge)
+            } else null
+            val vignetteBottomBrush = if (spec.screenBorderPattern == "vignette_glow") {
+                Brush.verticalGradient(listOf(Color.Transparent, borderColor.copy(alpha = 0.22f * intensity)), h - vignetteEdge, h)
+            } else null
+
+            // Pre-build festive hanging garland catenary wire, bulb positions, and unit-alpha radial glow brushes
             val garlandTopY = 30.dp.toPx()
             val garlandSag = 18.dp.toPx()
+            val glowR = 14.dp.toPx()
+            val bulbR = 3.2.dp.toPx()
+            val wireStroke = if (spec.garland) Stroke(width = 1.2.dp.toPx()) else null
+            val wireColor = Color(0xFF94A3B8).copy(alpha = 0.45f * intensity)
             val garlandPath = if (spec.garland) {
                 Path().apply {
                     moveTo(0f, garlandTopY)
@@ -666,13 +787,25 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
                     quadraticBezierTo(w * 0.75f, garlandTopY + garlandSag, w, garlandTopY)
                 }
             } else null
-            val bulbAnchors = if (spec.garland) {
+            val garlandBulbs = if (spec.garland) {
                 List(9) { i ->
                     val u = (i + 0.5f) / 9f
                     val bx = w * u
                     val localU = if (u < 0.5f) u * 2f else (u - 0.5f) * 2f
                     val sag = sin(localU * Math.PI).toFloat() * garlandSag * 0.68f + garlandSag * 0.16f
-                    Offset(bx, garlandTopY + sag + 4.dp.toPx())
+                    val pos = Offset(bx, garlandTopY + sag + 4.dp.toPx())
+                    val c = lights[i % lights.size]
+                    GarlandBulb(
+                        pos = pos,
+                        highlightPos = Offset(pos.x - 1f, pos.y - 1f),
+                        color = c,
+                        glowBrush = Brush.radialGradient(
+                            0f to c,
+                            1f to Color.Transparent,
+                            center = pos,
+                            radius = glowR
+                        )
+                    )
                 }
             } else emptyList()
 
@@ -706,33 +839,38 @@ internal fun ModScreenDecorOverlay(decor: ActiveModDecor? = LocalModDecor.curren
                         drawLine(c, Offset(w - m, h - m - arm), Offset(w - m, h - m), sw)
                     }
                     "vignette_glow" -> {
-                        val edge = 36.dp.toPx()
-                        val a = 0.22f * intensity
-                        drawRect(Brush.verticalGradient(listOf(borderColor.copy(alpha = a), Color.Transparent), 0f, edge), size = androidx.compose.ui.geometry.Size(w, edge))
-                        drawRect(Brush.verticalGradient(listOf(Color.Transparent, borderColor.copy(alpha = a)), h - edge, h), topLeft = Offset(0f, h - edge), size = androidx.compose.ui.geometry.Size(w, edge))
+                        if (vignetteTopBrush != null && vignetteBottomBrush != null) {
+                            drawRect(vignetteTopBrush, size = androidx.compose.ui.geometry.Size(w, vignetteEdge))
+                            drawRect(vignetteBottomBrush, topLeft = Offset(0f, h - vignetteEdge), size = androidx.compose.ui.geometry.Size(w, vignetteEdge))
+                        }
                     }
                 }
 
-                // Hanging festive garland with softly twinkling glowing bulbs
-                if (spec.garland && garlandPath != null) {
-                    drawPath(garlandPath, color = Color(0xFF94A3B8).copy(alpha = 0.45f * intensity), style = Stroke(width = 1.2.dp.toPx()))
-                    val glowR = 14.dp.toPx()
-                    val bulbR = 3.2.dp.toPx()
-                    bulbAnchors.forEachIndexed { idx, pos ->
-                        val c = lights[idx % lights.size]
-                        val wave = 0.55f + 0.45f * sin(twinklePhase + idx * 0.9f)
+                // Hanging festive garland with softly twinkling glowing bulbs (zero per-frame allocations)
+                if (spec.garland && garlandPath != null && wireStroke != null) {
+                    val phase = twinkleState?.value ?: 0f
+                    drawPath(garlandPath, color = wireColor, style = wireStroke)
+                    for (idx in garlandBulbs.indices) {
+                        val b = garlandBulbs[idx]
+                        val wave = 0.55f + 0.45f * sin(phase + idx * 0.9f)
                         drawCircle(
-                            brush = Brush.radialGradient(
-                                0f to c.copy(alpha = 0.42f * wave * intensity),
-                                1f to Color.Transparent,
-                                center = pos,
-                                radius = glowR
-                            ),
+                            brush = b.glowBrush,
                             radius = glowR,
-                            center = pos
+                            center = b.pos,
+                            alpha = (0.42f * wave * intensity).coerceIn(0f, 1f)
                         )
-                        drawCircle(c.copy(alpha = (0.72f + 0.28f * wave) * intensity), bulbR, pos)
-                        drawCircle(Color.White.copy(alpha = 0.75f * wave * intensity), bulbR * 0.45f, Offset(pos.x - 1f, pos.y - 1f))
+                        drawCircle(
+                            color = b.color,
+                            radius = bulbR,
+                            center = b.pos,
+                            alpha = ((0.72f + 0.28f * wave) * intensity).coerceIn(0f, 1f)
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = bulbR * 0.45f,
+                            center = b.highlightPos,
+                            alpha = (0.75f * wave * intensity).coerceIn(0f, 1f)
+                        )
                     }
                 }
             }
