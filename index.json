@@ -1,4 +1,40 @@
 {
-  "schema": "remesh-mods-index-v1",
-  "mods": []
+  "schemaVersion": 1,
+  "mods": [
+    {
+      "id": "gaming-cyber-hud",
+      "name": "Cyber HUD · OVERDRIVE",
+      "version": "2.1.0",
+      "author": "ReMesh Team",
+      "description": "CYBER OVERDRIVE v2.0: неоновый скин, 3D-сетка с кометами, HUD-оверлей, O(1) AGSL-шейдер и 3-вкладочная консоль — RPG-профиль с WebAudio SFX, Аркада (Кибер-Аим + Неон-Змейка) и 5 секретных пасхалок с кодами RM-CYB.",
+      "category": "Официальные",
+      "placement": "dashboard_card",
+      "permissions": [
+        "diary.read",
+        "storage",
+        "theme.override",
+        "settings.ui",
+        "shader.effect"
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/sodaperec0-dot/GptRep/mods-catalog/mods/gaming-cyber-hud.remeshmod",
+      "sha256": "ca1a5b69b3481ce0c3a449bbf77a8637b9356e1ccb61d3c15ac4536711526235"
+    },
+    {
+      "id": "winter-frost",
+      "name": "Зимний иней · Новый год",
+      "version": "1.3.3",
+      "author": "ReMesh Team",
+      "description": "Новогодняя гирлянда, снежные шапки, изморозь, снежинки по тапу, зимний aurora-фон, фильтр освещения, карточка с отсчётом, предсказанием дня и 2 новогодними пасхалками.",
+      "category": "Официальные",
+      "placement": "dashboard_card",
+      "permissions": [
+        "theme.override",
+        "shader.effect",
+        "settings.ui",
+        "storage"
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/sodaperec0-dot/GptRep/mods-catalog/mods/winter-frost.remeshmod",
+      "sha256": "1f3674c1109b438b051b3ce7a080f4700120995c50fa4487001cf7ce5a239634"
+    }
+  ]
 }
