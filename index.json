@@ -4,7 +4,7 @@
     {
       "id": "compact-focus",
       "name": "Compact Focus · Lite",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "ReMesh Team",
       "description": "Максимальная компактность и скорость: отключает тяжёлые blur/шейдеры и лишние эффекты, переводит Liquid Glass в облегчённый стиль Crisp Glass и оставляет только главное — таймер до звонка, уроки, ДЗ и настройки.",
       "category": "Официальные",
@@ -16,7 +16,7 @@
         "settings.ui"
       ],
       "downloadUrl": "https://raw.githubusercontent.com/sodaperec0-dot/GptRep/mods-catalog/mods/compact-focus.remeshmod",
-      "sha256": "83ee015acc21ee70ab9dd08b8ba12df5828f5aee85a560988f142bd715e38618"
+      "sha256": "5174e2880348ad16c0ab71e343abd257e3c40816452a4dfa1135fbd02ed7536b"
     },
     {
       "id": "gaming-cyber-hud",
