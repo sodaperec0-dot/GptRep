@@ -807,7 +807,7 @@ fun MeshMainApp(
             DrawerEntry(it, dockLabels.getValue(it), dockIcon(it))
         }
         shortcuts + listOf(
-            DrawerEntry(MainTab.MEALS, "Питание «Москвёнок»", ReMeshIcons.Restaurant),
+            DrawerEntry(MainTab.MEALS, "Еда и «Москвёнок»", ReMeshIcons.Restaurant),
             DrawerEntry(MainTab.ATTENDANCE, "Посещаемость и ЕМИАС", ReMeshIcons.CheckCircle),
             DrawerEntry(MainTab.CLASSMATES, "Мой класс", ReMeshIcons.Groups),
             DrawerEntry(MainTab.NOTES, "Заметки", ReMeshIcons.EditNote),
@@ -1393,7 +1393,7 @@ fun MeshMainApp(
                                         MainTab.CLASSMATES -> "Мой класс"
                                         MainTab.RATING -> "Рейтинг"
                                         MainTab.ATTENDANCE -> "Посещаемость"
-                                        MainTab.MEALS -> "Москвёнок"
+                                        MainTab.MEALS -> "Еда"
                                         MainTab.TOMORROW -> "Подготовка"
                                         MainTab.DIARY_TOOLS -> "Инструменты"
                                         MainTab.NOTES -> "Заметки"
@@ -1858,7 +1858,7 @@ private fun tabTitle(tab: MainTab): String = when (tab) {
     MainTab.CLASSMATES -> "Мой класс"
     MainTab.RATING -> "Рейтинг класса"
     MainTab.ATTENDANCE -> "Посещаемость и справки"
-    MainTab.MEALS -> "Москвёнок и буфет"
+    MainTab.MEALS -> "Еда и «Москвёнок»"
     MainTab.TOMORROW -> "Подготовка"
     MainTab.DIARY_TOOLS -> "Инструменты"
                                         MainTab.NOTES -> "Заметки"

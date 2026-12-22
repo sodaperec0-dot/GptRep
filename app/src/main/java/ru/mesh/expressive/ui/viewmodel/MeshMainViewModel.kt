@@ -524,6 +524,13 @@ class MeshMainViewModel(
     val ratingInfo: StateFlow<RatingInfo> = repository.ratingInfo
     val academicClassRanks: StateFlow<List<AcademicClassRankItem>> = repository.academicClassRanks
     val mealsBalance: StateFlow<MealsBalance> = repository.mealsBalance
+    val canteenMenu: StateFlow<CanteenMenuState> = repository.canteenMenu
+
+    fun loadCanteenMenu(dateIso: String, forceRefresh: Boolean = false) {
+        viewModelScope.launch {
+            repository.loadCanteenMenu(dateIso = dateIso, forceRefresh = forceRefresh)
+        }
+    }
     val attendance: StateFlow<AttendanceSummary> = repository.attendance
     val periodsSchedules: StateFlow<List<PeriodScheduleItemDTO>> = repository.periodsSchedules
     val corePeriods: StateFlow<List<CorePeriodItemDTO>> = repository.corePeriods

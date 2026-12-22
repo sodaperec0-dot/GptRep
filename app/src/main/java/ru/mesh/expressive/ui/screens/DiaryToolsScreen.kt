@@ -91,7 +91,7 @@ internal fun DiarySearch(viewModel: MeshMainViewModel) {
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.HOMEWORK, "Домашние задания", "ДЗ, ЦДЗ, сроки и выполнение"),
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.MARKS, "Оценки", "Успеваемость, средний балл, периоды"),
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.SETTINGS, "Настройки", "UI Studio, оформление, обои, темы, Liquid Glass, Motion Studio, подписки"),
-                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.MEALS, "Питание", "Москвёнок, баланс"),
+                Triple(ru.mesh.expressive.ui.viewmodel.MainTab.MEALS, "Еда", "Меню столовой, Москвёнок и баланс"),
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.ATTENDANCE, "Посещаемость", "Пропуски и отсутствия"),
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.CLASSMATES, "Мой класс", "Одноклассники"),
                 Triple(ru.mesh.expressive.ui.viewmodel.MainTab.RATING, "Рейтинг", "Успеваемость и рейтинг"),

@@ -500,6 +500,182 @@ object DemoMockDataProvider {
         )
     )
 
+    fun demoCanteenMenu(dateIso: String): Pair<List<CanteenComplex>, List<CanteenDish>> {
+        val complexes = listOf(
+            CanteenComplex(
+                id = 101L,
+                name = "Завтрак горячий",
+                category = "Завтрак",
+                priceRub = 135.0,
+                startDate = dateIso,
+                endDate = dateIso,
+                kind = 1,
+                preorderAllowed = true,
+                items = listOf(
+                    CanteenDish(
+                        id = 1001L,
+                        code = "BR-01",
+                        name = "Сырники со сгущённым молоком",
+                        priceRub = 85.0,
+                        ingredients = "Творог 9%, мука пшеничная, яйцо куриное, сахар, масло сливочное, молоко сгущённое",
+                        calories = 310.0,
+                        weight = "150/30 г",
+                        protein = 16.4,
+                        fat = 11.2,
+                        carbohydrates = 36.0
+                    ),
+                    CanteenDish(
+                        id = 1002L,
+                        code = "BR-02",
+                        name = "Какао на молоке",
+                        priceRub = 35.0,
+                        ingredients = "Молоко пастеризованное 3.2%, какао-порошок, сахар, вода питьевая",
+                        calories = 142.0,
+                        weight = "200 мл",
+                        protein = 5.2,
+                        fat = 4.8,
+                        carbohydrates = 19.6
+                    ),
+                    CanteenDish(
+                        id = 1003L,
+                        code = "BR-03",
+                        name = "Яблоко сезонное свежее",
+                        priceRub = 15.0,
+                        ingredients = "Яблоко свежее мытое",
+                        calories = 52.0,
+                        weight = "110 г",
+                        protein = 0.4,
+                        fat = 0.4,
+                        carbohydrates = 11.8
+                    )
+                )
+            ),
+            CanteenComplex(
+                id = 102L,
+                name = "Обед комплексный",
+                category = "Обед",
+                priceRub = 245.0,
+                startDate = dateIso,
+                endDate = dateIso,
+                kind = 2,
+                preorderAllowed = true,
+                items = listOf(
+                    CanteenDish(
+                        id = 2001L,
+                        code = "LN-01",
+                        name = "Суп картофельный с фрикадельками",
+                        priceRub = 75.0,
+                        ingredients = "Бульон, картофель, фрикадельки из говядины, морковь, лук репчатый, зелень",
+                        calories = 188.0,
+                        weight = "250 г",
+                        protein = 9.4,
+                        fat = 7.1,
+                        carbohydrates = 21.5
+                    ),
+                    CanteenDish(
+                        id = 2002L,
+                        code = "LN-02",
+                        name = "Куриное филе запечённое с пюре",
+                        priceRub = 125.0,
+                        ingredients = "Филе грудки цыплёнка, картофель, молоко, масло сливочное, соль йодированная",
+                        calories = 345.0,
+                        weight = "100/180 г",
+                        protein = 25.6,
+                        fat = 12.0,
+                        carbohydrates = 33.2
+                    ),
+                    CanteenDish(
+                        id = 2003L,
+                        code = "LN-03",
+                        name = "Салат из свежих огурцов и томатов",
+                        priceRub = 30.0,
+                        ingredients = "Огурцы свежие, томаты, масло растительное, зелень укропа",
+                        calories = 64.0,
+                        weight = "100 г",
+                        protein = 1.2,
+                        fat = 4.5,
+                        carbohydrates = 4.6
+                    ),
+                    CanteenDish(
+                        id = 2004L,
+                        code = "LN-04",
+                        name = "Компот из ягод шиповника",
+                        priceRub = 15.0,
+                        ingredients = "Плоды шиповника, сахар, вода питьевая, кислота лимонная",
+                        calories = 78.0,
+                        weight = "200 мл",
+                        protein = 0.2,
+                        fat = 0.0,
+                        carbohydrates = 19.2
+                    )
+                )
+            ),
+            CanteenComplex(
+                id = 103L,
+                name = "Полдник",
+                category = "Полдник",
+                priceRub = 95.0,
+                startDate = dateIso,
+                endDate = dateIso,
+                kind = 3,
+                preorderAllowed = false,
+                items = listOf(
+                    CanteenDish(
+                        id = 3001L,
+                        code = "SN-01",
+                        name = "Булочка с корицей свежая",
+                        priceRub = 55.0,
+                        ingredients = "Мука пшеничная в/с, молоко, сахар, масло сливочное, корица",
+                        calories = 265.0,
+                        weight = "80 г",
+                        protein = 6.1,
+                        fat = 8.4,
+                        carbohydrates = 41.0
+                    ),
+                    CanteenDish(
+                        id = 3002L,
+                        code = "SN-02",
+                        name = "Йогурт питьевой клубничный",
+                        priceRub = 40.0,
+                        ingredients = "Молоко нормализованное, закваска, наполнитель клубничный",
+                        calories = 132.0,
+                        weight = "180 г",
+                        protein = 5.4,
+                        fat = 3.6,
+                        carbohydrates = 19.8
+                    )
+                )
+            )
+        )
+        val buffet = listOf(
+            CanteenDish(
+                id = 4001L,
+                code = "BF-01",
+                name = "Пицца школьная с курицей и сыром",
+                priceRub = 95.0,
+                ingredients = "Тесто дрожжевое, филе куриное, сыр моцарелла, соус томатный",
+                calories = 290.0,
+                weight = "110 г",
+                protein = 13.5,
+                fat = 11.0,
+                carbohydrates = 34.0
+            ),
+            CanteenDish(
+                id = 4002L,
+                code = "BF-02",
+                name = "Сок яблочный без добавления сахара",
+                priceRub = 55.0,
+                ingredients = "Сок яблочный прямого отжима",
+                calories = 92.0,
+                weight = "200 мл",
+                protein = 0.4,
+                fat = 0.0,
+                carbohydrates = 22.0
+            )
+        )
+        return complexes to buffet
+    }
+
     val ratingInfo = RatingInfo(classRank = 3, totalInClass = 28, parallelRank = 12, totalInParallel = 115, score = 88, rankChange = 2)
 
     val attendance = AttendanceSummary(
@@ -693,6 +869,12 @@ class MeshRepository(val sessionManager: SessionManager) {
 
     private val _mealsBalance = MutableStateFlow(MealsBalance())
     val mealsBalance: StateFlow<MealsBalance> = _mealsBalance.asStateFlow()
+
+    private val _canteenMenu = MutableStateFlow(
+        CanteenMenuState(dateIso = java.time.LocalDate.now().toString())
+    )
+    val canteenMenu: StateFlow<CanteenMenuState> = _canteenMenu.asStateFlow()
+    private val canteenMenuCache = java.util.concurrent.ConcurrentHashMap<String, Pair<List<CanteenComplex>, List<CanteenDish>>>()
 
     private val _attendance = MutableStateFlow(AttendanceSummary())
     val attendance: StateFlow<AttendanceSummary> = _attendance.asStateFlow()
@@ -2071,6 +2253,9 @@ class MeshRepository(val sessionManager: SessionManager) {
                     _mealsBalance.value = updated
                     sessionManager.cachedMealsBalance = updated
                 }
+
+                // Предзагрузка меню столовой на сегодня (не блокирует и не роняет загрузку)
+                runCatching { loadCanteenMenu(todayStr, forceRefresh = false) }
             }
         } catch (_: Exception) {}
 
@@ -2501,8 +2686,171 @@ class MeshRepository(val sessionManager: SessionManager) {
         _rewards.value = DemoMockDataProvider.rewards
         _works.value = DemoMockDataProvider.works
         _mealsBalance.value = DemoMockDataProvider.mealsBalance
+        val demoToday = java.time.LocalDate.now().toString()
+        val (demoComplexes, demoBuffet) = DemoMockDataProvider.demoCanteenMenu(demoToday)
+        _canteenMenu.value = CanteenMenuState(
+            dateIso = demoToday,
+            complexes = demoComplexes,
+            buffetItems = demoBuffet,
+            isLoading = false,
+            errorMessage = null,
+            isRegionUnsupported = false
+        )
         _ratingInfo.value = DemoMockDataProvider.ratingInfo
         _attendance.value = DemoMockDataProvider.attendance
+    }
+
+    suspend fun loadCanteenMenu(dateIso: String, forceRefresh: Boolean = false) = withContext(Dispatchers.IO) {
+        val cleanDate = dateIso.trim().ifBlank { java.time.LocalDate.now().toString() }
+        val token = sessionManager.authToken
+        if (token.isNullOrBlank()) {
+            val (demoComplexes, demoBuffet) = DemoMockDataProvider.demoCanteenMenu(cleanDate)
+            _canteenMenu.value = CanteenMenuState(
+                dateIso = cleanDate,
+                complexes = demoComplexes,
+                buffetItems = demoBuffet,
+                isLoading = false,
+                errorMessage = null,
+                isRegionUnsupported = false
+            )
+            return@withContext
+        }
+
+        if (!RegionRegistry.currentRegion.supportsMoscowExclusiveFeatures) {
+            _canteenMenu.value = CanteenMenuState(
+                dateIso = cleanDate,
+                complexes = emptyList(),
+                buffetItems = emptyList(),
+                isLoading = false,
+                errorMessage = null,
+                isRegionUnsupported = true
+            )
+            return@withContext
+        }
+
+        if (!forceRefresh) {
+            canteenMenuCache[cleanDate]?.let { (cachedComplexes, cachedBuffet) ->
+                _canteenMenu.value = CanteenMenuState(
+                    dateIso = cleanDate,
+                    complexes = cachedComplexes,
+                    buffetItems = cachedBuffet,
+                    isLoading = false,
+                    errorMessage = null,
+                    isRegionUnsupported = false
+                )
+                return@withContext
+            }
+        }
+
+        val personGuid = _studentProfile.value.contingentGuid
+            .ifBlank { sessionManager.cachedProfile?.contingentGuid.orEmpty() }
+        if (personGuid.isBlank()) {
+            _canteenMenu.value = CanteenMenuState(
+                dateIso = cleanDate,
+                isLoading = false,
+                errorMessage = "Не найден идентификатор ученика для загрузки меню"
+            )
+            return@withContext
+        }
+
+        _canteenMenu.value = _canteenMenu.value.copy(
+            dateIso = cleanDate,
+            isLoading = true,
+            errorMessage = null,
+            isRegionUnsupported = false
+        )
+
+        val bearerToken = if (token.startsWith("Bearer ", ignoreCase = true)) token else "Bearer $token"
+        val rawToken = token.removePrefix("Bearer ").removePrefix("bearer ").trim()
+        val pid = sessionManager.profileId?.toLongOrNull() ?: 0L
+        val sid = sessionManager.studentId
+        val rowLimit = if (pid > 0L || sid > 0L) {
+            MeshNetworkClient.computeRowLimit(pid, sid)
+        } else {
+            "27"
+        }
+
+        try {
+            val complexesResp = MeshNetworkClient.canteenMenuApi.getMenuComplexes(
+                token = bearerToken,
+                authToken = rawToken,
+                subsystem = "familymp",
+                clientType = "diary-mobile",
+                acceptLanguage = "ru",
+                rowLimit = rowLimit,
+                onDate = cleanDate,
+                personId = personGuid
+            )
+
+            val complexes = if (complexesResp.isSuccessful && complexesResp.body() != null) {
+                CanteenMenuMapper.mapComplexes(complexesResp.body()!!.items)
+            } else {
+                ru.mesh.expressive.util.RegionDiagnosticsLog.log(
+                    "MEALS_MENU",
+                    "getMenuComplexes($cleanDate) failed: HTTP ${complexesResp.code()}"
+                )
+                emptyList()
+            }
+
+            // Буфет — опциональный эндпоинт: если школа не отдаёт, не ломаем комплексы
+            val buffetItems = try {
+                val buffetResp = MeshNetworkClient.canteenMenuApi.getMenuBuffet(
+                    token = bearerToken,
+                    authToken = rawToken,
+                    subsystem = "familymp",
+                    clientType = "diary-mobile",
+                    acceptLanguage = "ru",
+                    rowLimit = rowLimit,
+                    onDate = cleanDate,
+                    personId = personGuid
+                )
+                if (buffetResp.isSuccessful && buffetResp.body() != null) {
+                    CanteenMenuMapper.parseBuffetJson(buffetResp.body()!!)
+                } else {
+                    emptyList()
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+
+            if (complexesResp.isSuccessful) {
+                canteenMenuCache[cleanDate] = complexes to buffetItems
+                _canteenMenu.value = CanteenMenuState(
+                    dateIso = cleanDate,
+                    complexes = complexes,
+                    buffetItems = buffetItems,
+                    isLoading = false,
+                    errorMessage = null,
+                    isRegionUnsupported = false
+                )
+            } else {
+                val errMsg = when (complexesResp.code()) {
+                    401, 403 -> "Нет доступа к меню столовой (HTTP ${complexesResp.code()})"
+                    404 -> null
+                    else -> "Не удалось загрузить меню (HTTP ${complexesResp.code()})"
+                }
+                _canteenMenu.value = CanteenMenuState(
+                    dateIso = cleanDate,
+                    complexes = complexes,
+                    buffetItems = buffetItems,
+                    isLoading = false,
+                    errorMessage = errMsg,
+                    isRegionUnsupported = false
+                )
+            }
+        } catch (e: Exception) {
+            ru.mesh.expressive.util.RegionDiagnosticsLog.log(
+                "MEALS_MENU",
+                "loadCanteenMenu($cleanDate) exception: ${e.message}"
+            )
+            _canteenMenu.value = CanteenMenuState(
+                dateIso = cleanDate,
+                complexes = emptyList(),
+                buffetItems = emptyList(),
+                isLoading = false,
+                errorMessage = "Ошибка сети при загрузке меню"
+            )
+        }
     }
 
     suspend fun claimDailyGift(): String = withContext(Dispatchers.IO) {

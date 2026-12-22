@@ -1023,6 +1023,48 @@ data class MealTransaction(
 )
 
 /**
+ * Меню школьной столовой МЭШ (/api/meals/v2/menu/complexes и буфет)
+ */
+data class CanteenDish(
+    val id: Long = 0L,
+    val code: String = "",
+    val name: String = "",
+    val priceRub: Double = 0.0,
+    val ingredients: String? = null,
+    val calories: Double? = null,
+    val weight: String? = null,
+    val protein: Double? = null,
+    val fat: Double? = null,
+    val carbohydrates: Double? = null
+)
+
+data class CanteenComplex(
+    val id: Long = 0L,
+    val name: String = "",
+    val category: String = "Комплекс",
+    val priceRub: Double = 0.0,
+    val startDate: String = "",
+    val endDate: String = "",
+    val kind: Int = 0,
+    val paymentType: Int = 0,
+    val preorderAllowed: Boolean = false,
+    val allowSelectItems: Boolean = false,
+    val items: List<CanteenDish> = emptyList()
+) {
+    val totalCalories: Int
+        get() = items.sumOf { it.calories ?: 0.0 }.toInt()
+}
+
+data class CanteenMenuState(
+    val dateIso: String = "",
+    val complexes: List<CanteenComplex> = emptyList(),
+    val buffetItems: List<CanteenDish> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val isRegionUnsupported: Boolean = false
+)
+
+/**
  * Посещаемость и ЕМИАС
  */
 data class AttendanceSummary(

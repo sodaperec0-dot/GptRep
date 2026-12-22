@@ -876,6 +876,83 @@ interface MeshMealsApi {
     ): Response<OrdersHistoryResponse>
 }
 
+data class MealEntryDTO(
+    @SerializedName("id")
+    val id: Long = 0L,
+    @SerializedName("code")
+    val code: String? = null,
+    @SerializedName("name")
+    val name: String? = null,
+    @SerializedName("price")
+    val price: Int? = null,
+    @SerializedName("ingredients")
+    val ingredients: String? = null,
+    @SerializedName("calories")
+    val calories: Double? = null,
+    @SerializedName("weight")
+    val weight: String? = null,
+    @SerializedName("protein")
+    val protein: Double? = null,
+    @SerializedName("fat")
+    val fat: Double? = null,
+    @SerializedName("carbohydrates")
+    val carbohydrates: Double? = null
+)
+
+data class MealComplexDTO(
+    @SerializedName("id")
+    val id: Long = 0L,
+    @SerializedName("name")
+    val name: String? = null,
+    @SerializedName("startDate")
+    val startDate: String? = null,
+    @SerializedName("endDate")
+    val endDate: String? = null,
+    @SerializedName("price")
+    val price: Int? = null,
+    @SerializedName("kind")
+    val kind: Int? = null,
+    @SerializedName("paymentType")
+    val paymentType: Int? = null,
+    @SerializedName("preorderAllowed")
+    val preorderAllowed: Boolean? = null,
+    @SerializedName("allowSelectItems")
+    val allowSelectItems: Boolean? = null,
+    @SerializedName("items")
+    val items: List<MealEntryDTO> = emptyList()
+)
+
+data class MealComplexesResponseDTO(
+    @SerializedName("items")
+    val items: List<MealComplexDTO> = emptyList()
+)
+
+interface MeshCanteenMenuApi {
+    @GET("api/meals/v2/menu/complexes")
+    suspend fun getMenuComplexes(
+        @Header("Authorization") token: String,
+        @Header("Auth-Token") authToken: String,
+        @Header("X-Mes-Subsystem") subsystem: String = "familymp",
+        @Header("client-type") clientType: String = "diary-mobile",
+        @Header("Accept-Language") acceptLanguage: String = "ru",
+        @Header("x-row-limit") rowLimit: String = "27",
+        @Query("onDate") onDate: String,
+        @Query("personId") personId: String
+    ): Response<MealComplexesResponseDTO>
+
+    @GET("api/meals/v2/menu/buffet")
+    suspend fun getMenuBuffet(
+        @Header("Authorization") token: String,
+        @Header("Auth-Token") authToken: String,
+        @Header("X-Mes-Subsystem") subsystem: String = "familymp",
+        @Header("client-type") clientType: String = "diary-mobile",
+        @Header("Accept-Language") acceptLanguage: String = "ru",
+        @Header("x-row-limit") rowLimit: String = "27",
+        @Query("onDate") onDate: String,
+        @Query("personId") personId: String
+    ): Response<com.google.gson.JsonElement>
+}
+
 data class AdditionalMaterialsRequest(
     @SerializedName("materials") val materials: List<MaterialRequestItem>
 )
@@ -1095,7 +1172,8 @@ object MeshNetworkClient {
             path.startsWith("/api/family/materials/") ||
             path.startsWith("/api/ej/rating/") ||
             path.startsWith("/api/profeducation/rating/") ||
-            path.startsWith("/api/avatarmanagement/")
+            path.startsWith("/api/avatarmanagement/") ||
+            path.startsWith("/api/meals/")
         if (needsAuthToken &&
             authHeader != null &&
             authHeader.startsWith("Bearer ", ignoreCase = true) &&
@@ -1246,6 +1324,15 @@ object MeshNetworkClient {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
             .create(MeshMealsApi::class.java)
+    }
+
+    val canteenMenuApi: MeshCanteenMenuApi by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://school.mos.ru/")
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create(gson))
+            .build()
+            .create(MeshCanteenMenuApi::class.java)
     }
 
     val emiasApi: MeshEmiasApi by lazy {
