@@ -244,16 +244,23 @@ class OAuthManager(
             val code = uri.getQueryParameter("code")
                 ?: return@withContext Result.failure(IllegalArgumentException("Параметр 'code' отсутствует в ссылке возврата"))
             val state = uri.getQueryParameter("state")
-            if (!sessionManager.consumeOAuthState(state)) {
+            val stateValid = if (expected == AuthCallback.REGIONAL) {
+                // Региональные серверы МЭШ подставляют собственный серверный state на шаге ЕСИА.
+                sessionManager.consumeRegionalOAuthSession()
+            } else {
+                sessionManager.consumeOAuthState(state)
+            }
+            if (!stateValid) {
                 return@withContext Result.failure(IllegalStateException("Несовпадение параметра state (CSRF защита)"))
             }
 
             if (expected == AuthCallback.REGIONAL) {
-                val tokenUrl = Uri.parse("${region.apiSchoolUrl.trimEnd('/')}/v3/auth/token").buildUpon()
+                val tokenUrlBuilder = Uri.parse("${region.apiSchoolUrl.trimEnd('/')}/v3/auth/token").buildUpon()
                     .appendQueryParameter("code", code)
-                    .appendQueryParameter("state", state)
-                    .build()
-                    .toString()
+                if (!state.isNullOrBlank()) {
+                    tokenUrlBuilder.appendQueryParameter("state", state)
+                }
+                val tokenUrl = tokenUrlBuilder.build().toString()
 
                 val req = Request.Builder()
                     .url(tokenUrl)
