@@ -243,24 +243,26 @@ class OAuthManager(
             require(authCallback(uri) == expected) { "Ссылка возврата не соответствует выбранному способу входа" }
             val code = uri.getQueryParameter("code")
                 ?: return@withContext Result.failure(IllegalArgumentException("Параметр 'code' отсутствует в ссылке возврата"))
-            val state = uri.getQueryParameter("state")
-            val stateValid = if (expected == AuthCallback.REGIONAL) {
-                // Региональные серверы МЭШ подставляют собственный серверный state на шаге ЕСИА.
-                sessionManager.consumeRegionalOAuthSession()
+            val returnedState = uri.getQueryParameter("state")
+            val effectiveState = if (expected == AuthCallback.REGIONAL) {
+                // Региональные серверы МЭШ могут не возвращать state в deep link authRegionRedirect,
+                // но требуют параметр state в /v3/auth/token (иначе HTTP 499 request is invalid).
+                val savedState = sessionManager.consumeRegionalOAuthSession()
+                    ?: return@withContext Result.failure(IllegalStateException("Несовпадение параметра state (CSRF защита)"))
+                returnedState?.takeIf { it.isNotBlank() } ?: savedState
             } else {
-                sessionManager.consumeOAuthState(state)
-            }
-            if (!stateValid) {
-                return@withContext Result.failure(IllegalStateException("Несовпадение параметра state (CSRF защита)"))
+                if (!sessionManager.consumeOAuthState(returnedState)) {
+                    return@withContext Result.failure(IllegalStateException("Несовпадение параметра state (CSRF защита)"))
+                }
+                returnedState ?: ""
             }
 
             if (expected == AuthCallback.REGIONAL) {
-                val tokenUrlBuilder = Uri.parse("${region.apiSchoolUrl.trimEnd('/')}/v3/auth/token").buildUpon()
+                val tokenUrl = Uri.parse("${region.apiSchoolUrl.trimEnd('/')}/v3/auth/token").buildUpon()
                     .appendQueryParameter("code", code)
-                if (!state.isNullOrBlank()) {
-                    tokenUrlBuilder.appendQueryParameter("state", state)
-                }
-                val tokenUrl = tokenUrlBuilder.build().toString()
+                    .appendQueryParameter("state", effectiveState)
+                    .build()
+                    .toString()
 
                 val req = Request.Builder()
                     .url(tokenUrl)

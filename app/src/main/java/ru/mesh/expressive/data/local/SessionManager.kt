@@ -178,18 +178,21 @@ class SessionManager internal constructor(
     }
 
     /**
-     * Региональные серверы МЭШ (Башкортостан, Подмосковье, Татарстан и др.) на шаге
-     * /v3/auth/esia/login игнорируют клиентский state и генерируют собственный UUID для ЕСИА.
-     * Для них проверяем наличие активной непогашенной сессии входа (не старше 30 минут).
+     * Региональные серверы МЭШ (Башкортостан, Подмосковье, Татарстан и др.) не возвращают
+     * параметр state в deep link authRegionRedirect, но требуют наш исходный state в /v3/auth/token.
+     * Проверяем наличие активной непогашенной сессии входа (не старше 30 минут) и возвращаем сохранённый state.
      */
-    internal fun consumeRegionalOAuthSession(): Boolean = synchronized(oauthLock) {
+    internal fun consumeRegionalOAuthSession(): String? = synchronized(oauthLock) {
         val expected = oauthState
         val started = prefs.getLong("oauth_state_started", 0L)
         val age = System.currentTimeMillis() - started
         if (expected.isNullOrBlank() || started == 0L || age !in 0..1_800_000L) {
-            return@synchronized false
+            return@synchronized null
         }
-        prefs.edit().remove("oauth_state_started").commit()
+        if (!prefs.edit().remove("oauth_state_started").commit()) {
+            return@synchronized null
+        }
+        expected
     }
 
     var mosAccessToken: String?
